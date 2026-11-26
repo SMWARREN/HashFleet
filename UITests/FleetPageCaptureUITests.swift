@@ -115,7 +115,7 @@ final class FleetPageCaptureUITests: XCTestCase {
         // History is now prominent, not hidden behind a disclosure.
         let chart = app.descendants(matching: .any)["dashboard.historyChart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 5))
-        reveal(chart, in: app)
+        reveal(chart, in: app, towardTop: true)
         saveScreenshot("07_dashboard_history_visible", app: app)
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).tap()
         XCTAssertTrue(app.staticTexts["dashboard.historySelection.timestamp"].waitForExistence(timeout: 5))
