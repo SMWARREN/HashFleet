@@ -195,29 +195,25 @@ enum FleetHistoryPresentation {
         return lower...upper
     }
 
-    /// Keeps the recent-range picker honest while a new miner is accumulating history. The one
-    /// minute view is always available as the first-reading view. Longer windows appear only after
-    /// the recorded points span the requested duration. Coverage is anchored to the newest saved
-    /// reading instead of wall-clock now, so a short monitoring gap does not turn a useful saved
-    /// chart into an empty one-minute view.
+    /// The main live ranges show whatever readings are available within the selected period.
+    /// Offer the additional ranges once the recorded history spans their duration.
     static func availableRecentRanges(
         for points: [HashratePoint], now: Date, minimumCoverage: TimeInterval = 0
     ) -> [FleetRecentRange] {
-        let validDates = points.lazy
-            .filter { $0.value.isFinite && $0.value >= 0 && $0.date <= now }
-            .map(\.date)
-        guard let latestDate = validDates.max() else { return [.oneMinute] }
-
-        var ranges: [FleetRecentRange] = [.oneMinute]
-        for range in FleetRecentRange.allCases.dropFirst() {
-            let cutoff = latestDate.addingTimeInterval(-range.interval)
-            guard let first = validDates.filter({ $0 >= cutoff }).min(),
-                  latestDate.timeIntervalSince(first) >= max(range.interval, minimumCoverage) else {
-                break
-            }
-            ranges.append(range)
+        var oldest: Date?
+        var newest: Date?
+        for point in points where point.value.isFinite && point.value >= 0
+            && point.date.timeIntervalSinceReferenceDate.isFinite && point.date <= now {
+            oldest = min(oldest ?? point.date, point.date)
+            newest = max(newest ?? point.date, point.date)
         }
-        return ranges
+        let span = newest?.timeIntervalSince(oldest ?? now) ?? 0
+        return FleetRecentRange.allCases.filter { range in
+            switch range {
+            case .oneMinute, .hour, .fiveHours: true
+            case .fifteenMinutes, .day: span >= max(range.interval, minimumCoverage)
+            }
+        }
     }
 
     /// This is a mean of individual recorded samples, not a fleet-total or time-weighted average.

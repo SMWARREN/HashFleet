@@ -5,16 +5,20 @@ import HashFleetCore
 
 /// Timeframe windows supported by the fleet history chart.
 enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
-    case daily
-    case weekly
-    case monthly
-    case yearly
+    case daily = 0
+    case savedDay = 4
+    case weekly = 1
+    case monthly = 2
+    case yearly = 3
 
     var id: Int { rawValue }
+
+    static var savedRanges: [Self] { allCases.filter { $0 != .daily } }
 
     var identifier: String {
         switch self {
         case .daily: "daily"
+        case .savedDay: "savedDay"
         case .weekly: "weekly"
         case .monthly: "monthly"
         case .yearly: "yearly"
@@ -24,6 +28,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
     var heading: String {
         switch self {
         case .daily: "24h"
+        case .savedDay: "1d"
         case .weekly: "7d"
         case .monthly: "30d"
         case .yearly: "365d"
@@ -33,6 +38,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
     var rangeTitle: String {
         switch self {
         case .daily: "Last 24 hours"
+        case .savedDay: "Last day"
         case .weekly: "Last 7 days"
         case .monthly: "Last 30 days"
         case .yearly: "Last 365 days"
@@ -41,7 +47,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
 
     var summaryLabel: String {
         switch self {
-        case .daily: "Daily average"
+        case .daily, .savedDay: "Daily average"
         case .weekly: "Weekly average"
         case .monthly: "Monthly average"
         case .yearly: "Yearly average"
@@ -50,7 +56,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
 
     var interval: TimeInterval {
         switch self {
-        case .daily: return 24 * 60 * 60
+        case .daily, .savedDay: return 24 * 60 * 60
         case .weekly: return 7 * 24 * 60 * 60
         case .monthly: return 30 * 24 * 60 * 60
         case .yearly: return 365 * 24 * 60 * 60
@@ -60,7 +66,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
     /// Bounded tolerance when snapping a scrub coordinate to the nearest valid point.
     var selectionTolerance: TimeInterval {
         switch self {
-        case .daily: return 30 * 60  // 30 minutes
+        case .daily, .savedDay: return 30 * 60  // 30 minutes
         case .weekly: return 4 * 3600  // 4 hours
         case .monthly: return 24 * 3600  // 24 hours
         case .yearly: return 7 * 24 * 3600  // 7 days
@@ -71,6 +77,8 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
         switch self {
         case .daily:
             return recentRange == .oneMinute ? .dateTime.hour().minute().second() : .dateTime.hour().minute()
+        case .savedDay:
+            return .dateTime.hour().minute()
         case .weekly, .monthly, .yearly:
             return .dateTime.month().day()
         }
@@ -81,9 +89,7 @@ enum HistoryWindow: Int, CaseIterable, Identifiable, Sendable {
         switch self {
         case .daily:
             return .dateTime.hour().minute().second()
-        case .weekly:
-            return .dateTime.month().day().hour().minute()
-        case .monthly:
+        case .savedDay, .weekly, .monthly:
             return .dateTime.month().day().hour().minute()
         case .yearly:
             return .dateTime.year().month().day()

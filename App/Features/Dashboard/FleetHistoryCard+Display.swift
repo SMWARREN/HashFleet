@@ -76,7 +76,7 @@ extension FleetHistoryCard {
                 if showsHistoryControls { savedHistoryOptions }
             }
         } else {
-            numberFirstRangeBar(columns: min(3, visibleRecentRanges.count + 1)) {
+            numberFirstRangeBar(columns: numberFirstHasSingleRangeRow ? 4 : 3) {
                 recentRangeButtons
                 historyDisplayControl
             }
@@ -103,7 +103,7 @@ extension FleetHistoryCard {
     // When additional recent ranges need two rows, draw each capsule on its own button
     // rather than painting one tall block behind the whole grid.
     private var numberFirstUsesRangeMenu: Bool { isEssentials || (isMinerDetail && selectedMetric != .hashrate) }
-    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 3 }
+    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 4 }
     private var numberFirstRangeRailHeight: CGFloat { 24 }
 
     private func numberFirstSegment(_ title: String, selected: Bool, symbol: String? = nil,
@@ -172,7 +172,7 @@ extension FleetHistoryCard {
             Text("Saved history")
                 .fleetFont(.caption, weight: .semibold)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(HistoryWindow.allCases.filter { $0 != .daily }) { window in
+            ForEach(HistoryWindow.savedRanges) { window in
                 let selected = window == selectedWindow
                 Button { selectedWindow = window } label: {
                     Label(window.rangeTitle, systemImage: selected ? "checkmark" : "clock")
@@ -371,8 +371,7 @@ extension FleetHistoryCard {
         }
     }
 
-    /// Start with the one-minute view, then reveal longer windows as local readings or saved logs
-    /// cover them. This keeps a new session from opening on an empty 15-minute or day chart.
+    /// Keep the primary ranges available and reveal additional ranges as history accumulates.
     private var visibleRecentRanges: [FleetRecentRange] {
         let now = Date()
         let identity = FleetHistoryRangeIdentity(
@@ -499,7 +498,7 @@ private struct FleetHistoryOptionsSheet: View {
         .foregroundStyle(FleetTheme.ink)
         .background(FleetTheme.canvas)
         .presentationBackground(FleetTheme.canvas)
-        .fleetMinerDialog(width: 520, height: showsComparison ? 400 : 310, startsCompactOnPhone: true)
+        .fleetMinerDialog(width: 520, height: showsComparison ? 452 : 362, startsCompactOnPhone: true)
         #if os(iOS)
         .presentationDragIndicator(.visible)
         #endif
@@ -569,7 +568,7 @@ private struct FleetHistoryOptionsSheet: View {
                 .fleetFont(.headline)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 4)
-            ForEach(HistoryWindow.allCases.filter { $0 != .daily }) { range in
+            ForEach(HistoryWindow.savedRanges) { range in
                 let selected = range == window
                 Button {
                     window = range

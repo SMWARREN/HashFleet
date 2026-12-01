@@ -144,8 +144,9 @@ struct AddMinerScanRadar: View {
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: progress)
 
             Image(systemName: "wifi")
-                .fleetFont(.caption, weight: .semibold)
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(FleetTheme.accent)
+                .symbolEffect(.variableColor.iterative.reversing, isActive: !reduceMotion)
         }
     }
 

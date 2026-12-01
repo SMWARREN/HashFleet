@@ -30,7 +30,7 @@ struct FleetHistoryCard: View {
     @State var selectedMetric: MinerHistoryMetric = .hashrate
 
     init(devices: [MinerDevice], snapshots: [UUID: MinerSnapshot], isDemo: Bool,
-         initialDisplay: FleetHistoryDisplay = .fleet, initialRecentRange: FleetRecentRange = .hour,
+         initialDisplay: FleetHistoryDisplay = .fleet, initialRecentRange: FleetRecentRange = .oneMinute,
          database: MinerTelemetryDatabase? = nil, isMinerDetail: Bool = false,
          isCompactDashboard: Bool = false, uptime: MinerUptimeHeatmap? = nil,
          dashboardMode: FleetPreferences.DashboardMode = .full, numberFirst: Bool = false,
@@ -359,7 +359,7 @@ struct FleetHistoryCard: View {
         // TabView keeps neighboring pages alive for swipe navigation. Keep those pages as empty
         // shells so their charts, stored-history merges, and fleet alignment are not rebuilt on
         // every dashboard observation update. The selected page is recomputed when the binding
-        // changes, preserving the existing swipe behavior without paying for four charts at once.
+        // changes, preserving the existing swipe behavior without building every chart at once.
         if window == selectedWindow, let selectedPage {
             periodPageContent(for: window, page: selectedPage, activeSelection: activeSelection)
         } else {

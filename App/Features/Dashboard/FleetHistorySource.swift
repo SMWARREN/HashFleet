@@ -6,6 +6,7 @@ enum FleetRecentRange: String, CaseIterable, Identifiable {
     case oneMinute = "1m"
     case fifteenMinutes = "15m"
     case hour = "1h"
+    case fiveHours = "5h"
     case day = "24h"
 
     var id: String { rawValue }
@@ -14,6 +15,7 @@ enum FleetRecentRange: String, CaseIterable, Identifiable {
         case .oneMinute: "Last minute"
         case .fifteenMinutes: "Last 15 minutes"
         case .hour: "Last hour"
+        case .fiveHours: "Last 5 hours"
         case .day: "Last 24 hours"
         }
     }
@@ -22,6 +24,7 @@ enum FleetRecentRange: String, CaseIterable, Identifiable {
         case .oneMinute: "oneMinute"
         case .fifteenMinutes: "fifteenMinutes"
         case .hour: "hour"
+        case .fiveHours: "fiveHours"
         case .day: "daily"
         }
     }
@@ -30,6 +33,7 @@ enum FleetRecentRange: String, CaseIterable, Identifiable {
         case .oneMinute: 60
         case .fifteenMinutes: 15 * 60
         case .hour: 60 * 60
+        case .fiveHours: 5 * 60 * 60
         case .day: 24 * 60 * 60
         }
     }
@@ -38,6 +42,7 @@ enum FleetRecentRange: String, CaseIterable, Identifiable {
         case .oneMinute: "1-minute average"
         case .fifteenMinutes: "15-minute average"
         case .hour: "Hourly average"
+        case .fiveHours: "5-hour average"
         case .day: "Daily average"
         }
     }
