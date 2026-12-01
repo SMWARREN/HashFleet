@@ -115,7 +115,8 @@ extension DashboardView {
             .padding(.horizontal, FleetLayout.cardPadding)
             .padding(.top, FleetLayout.cardPadding)
             .padding(.bottom, 4)
-            .fleetCard(padding: 0, fill: FleetTheme.raised, border: FleetTheme.separator, cornerRadius: 24)
+            .fleetCard(padding: 0, fill: usesDemoDashboardPresentation ? FleetTheme.surface : FleetTheme.raised,
+                       border: FleetTheme.separator, cornerRadius: usesDemoDashboardPresentation ? 20 : 24)
             .transition(
                 reduceMotion
                     ? .identity
@@ -132,6 +133,7 @@ extension DashboardView {
         .fleetTourTarget("guide.miner.\(device.id.uuidString)")
         .contextMenu {
             Button("Remove miner", systemImage: "trash", role: .destructive) { minerToRemove = device }
+                .accessibilityIdentifier("dashboard.removeMiner.menu")
         }
         .accessibilityAction(named: "Remove miner") { minerToRemove = device }
     }
@@ -311,7 +313,8 @@ struct FleetObservedMinerOverviewCard: View {
             isLive: store.liveConnectedDeviceIDs.contains(device.id),
             liveConnectionError: store.liveConnectionErrors[device.id],
             marketData: insights.coinMarkets,
-            numberFirst: numberFirst
+            numberFirst: numberFirst,
+            noticeDefaults: store.defaults
         )
     }
 }

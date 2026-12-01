@@ -17,6 +17,149 @@ extension MinerSettingsView {
         MinerControlsHeader(title: title, subtitle: subtitle, symbol: symbol)
     }
 
+    func settingsMasthead(
+        _ title: String = "Miner settings",
+        symbol: String = "slider.horizontal.3",
+        titleID: String = "settings.hubTitle",
+        editingNote: String = "Save or confirm to send edits to this miner.",
+        showsAddress: Bool = false,
+        showsEditingNote: Bool = true
+    ) -> some View {
+        settingsMasthead(title, titleID: titleID, editingNote: showsEditingNote ? editingNote : nil, showsAddress: showsAddress) {
+            Image(systemName: symbol)
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 52, height: 52)
+                .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityHidden(true)
+        }
+    }
+
+    func settingsMasthead<Accessory: View>(
+        _ title: String,
+        titleID: String,
+        editingNote: String?,
+        showsAddress: Bool = false,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        let inset: CGFloat = FleetLayout.isMac ? 22 : 16
+        return VStack(alignment: .leading, spacing: 12) {
+            if store.isDemo {
+                Label("DEMO · READ ONLY", systemImage: "sparkles")
+                    .fleetFont(.caption, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(FleetTheme.accent)
+            }
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .fleetFont(.largeTitle, weight: .bold)
+                        .tracking(-0.8)
+                        .foregroundStyle(FleetTheme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier(titleID)
+                    Text(device.name)
+                        .fleetFont(.subheadline, weight: .medium)
+                        .foregroundStyle(FleetTheme.secondary)
+                    if showsAddress {
+                        Text(device.address)
+                            .fleetFont(.caption, design: .monospaced)
+                            .foregroundStyle(FleetTheme.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    accessory()
+                }
+            }
+            if !store.isDemo, !offlineReadOnly, let editingNote {
+                Label(editingNote, systemImage: "checkmark.shield")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(inset)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay {
+            shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30))
+                .allowsHitTesting(false)
+        }
+    }
+
+    func settingsHubGroup<Rows: View>(
+        _ title: String,
+        @ViewBuilder rows: () -> Rows
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 2)
+            if FleetLayout.isMac {
+                FleetMinerDetailGrid(
+                    maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : 3,
+                    minimumColumnWidth: 300,
+                    spacing: 10
+                ) {
+                    rows()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8, content: rows)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    func settingsHubTile(
+        _ title: String, subtitle: String, symbol: String, showsChevron: Bool = true
+    ) -> some View {
+        let tint: Color = switch symbol {
+        case "fan", "display", "stethoscope": FleetTheme.chartThird
+        case "network", "checkmark.seal": FleetTheme.positive
+        case "arrow.clockwise": FleetTheme.warning
+        default: FleetTheme.accent
+        }
+        return HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(tint)
+                .frame(width: settingsIconColumnWidth + 12, height: settingsIconColumnWidth + 12)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                Text(subtitle)
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 2)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .fleetFont(.caption2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: FleetLayout.isMac ? 66 : 56, maxHeight: .infinity,
+               alignment: .leading)
+        .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(FleetTheme.separator.opacity(0.85))
+                .allowsHitTesting(false)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+    }
+
     func settingsHubRow(_ title: String, value: String?, symbol: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
@@ -39,23 +182,18 @@ extension MinerSettingsView {
         id: String,
         destination: @escaping () -> AnyView
     ) -> some View {
-        NavigationLink(destination: destination()) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .foregroundStyle(FleetTheme.accent)
-                    .frame(width: settingsIconColumnWidth)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(FleetTheme.ink)
-                    Text(subtitle).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(FleetTheme.secondary)
-            }
+        let link = NavigationLink(destination: destination()) {
+            settingsHubTile(title, subtitle: subtitle, symbol: symbol)
         }
         .buttonStyle(.plain)
-        .fleetFont(.subheadline)
-        .padding(.vertical, 7)
+        .fleetPointerHover()
         .accessibilityIdentifier(id)
+        #if os(macOS)
+        // Keep the destination-closure link opaque to the custom desktop Layout.
+        return AnyView(link)
+        #else
+        return link
+        #endif
     }
 
     func reviewQuickChanges() {
@@ -85,36 +223,6 @@ extension MinerSettingsView {
         return "Neither read is served by this firmware"
     }
 
-    func settingsPage<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        FleetSettingsForm {
-            FleetSettingsSection {
-                Text("Review the exact change before confirming. Nothing is sent automatically.")
-                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                if store.isDemo { Label("Demo settings are previews only", systemImage: "lock.fill") }
-                if offlineReadOnly { MinerOfflineSettingsNotice(snapshot: store.snapshot(for: device.id)) }
-                if let error { Text(error).foregroundStyle(FleetTheme.warning) }
-            }
-            .listRowBackground(FleetTheme.surface)
-            content()
-                .disabled(offlineReadOnly)
-        }
-        .navigationTitle(title)
-        .fleetPerformanceScreen(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden).background(FleetTheme.canvas).tint(FleetTheme.accent)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                MinerNavigationTitle(pageTitle: title)
-            }
-        }
-        .environment(\.minerNavigationIdentity, navigationIdentity)
-        .onAppear { error = nil }
-        .navigationDestination(item: $draft) { request in draftDestination(request) }
-    }
-
     func draftDestination(_ draft: MinerSettingsDraft) -> some View {
         MinerEndpointView(
             device: device,
@@ -140,29 +248,43 @@ extension MinerSettingsView {
         showsSaveFeedback: Bool = true,
         @ViewBuilder content: () -> Content
     ) -> some View {
+        settingsEditorPage(title, showsSaveFeedback: showsSaveFeedback) {
+            minerIdentityHeader
+                .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
+
+            if store.isDemo {
+                FleetStatusBadge(title: "DEMO · READ ONLY", color: FleetTheme.accent)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
+            }
+
+            pageTitle(title, subtitle: subtitle)
+                .fleetStaggeredEntrance(index: store.isDemo ? 2 : 1, reduceMotion: reduceMotion)
+            Text(
+                "Nothing is sent while you edit. Save sends only the reviewed changes shown here; "
+                    + "hardware, pool, firmware and raw requests require explicit confirmation."
+            )
+                .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
+                .fleetStaggeredEntrance(index: store.isDemo ? 3 : 2, reduceMotion: reduceMotion)
+            if store.isDemo {
+                Label("Demo settings are previews only", systemImage: "lock.fill")
+                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
+            }
+        } content: {
+            content()
+        }
+    }
+
+    func settingsEditorPage<Header: View, Content: View, Footer: View>(
+        _ title: String,
+        showsSaveFeedback: Bool = true,
+        @ViewBuilder header: () -> Header,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Footer = { EmptyView() }
+    ) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                minerIdentityHeader
-                    .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
-
-                if store.isDemo {
-                    FleetStatusBadge(title: "DEMO · READ ONLY", color: FleetTheme.accent)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
-                }
-
-                pageTitle(title, subtitle: subtitle)
-                    .fleetStaggeredEntrance(index: store.isDemo ? 2 : 1, reduceMotion: reduceMotion)
-                Text(
-                    "Nothing is sent while you edit. Save sends only the reviewed changes shown here; "
-                        + "hardware, pool, firmware and raw requests require explicit confirmation."
-                )
-                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                    .fleetStaggeredEntrance(index: store.isDemo ? 3 : 2, reduceMotion: reduceMotion)
-                if store.isDemo {
-                    Label("Demo settings are previews only", systemImage: "lock.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                }
+                header()
                 if offlineReadOnly { MinerOfflineSettingsNotice(snapshot: store.snapshot(for: device.id)) }
                 if showsSaveFeedback {
                     if let error { Text(error).fleetFont(.footnote).foregroundStyle(FleetTheme.warning) }
@@ -170,6 +292,7 @@ extension MinerSettingsView {
                 }
                 content()
                     .disabled(offlineReadOnly)
+                footer()
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
@@ -185,8 +308,10 @@ extension MinerSettingsView {
         .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                MinerNavigationTitle(pageTitle: title)
+            if initialCategory != .general && initialCategory != .display && initialCategory != .pools && initialCategory != .advanced {
+                ToolbarItem(placement: .principal) {
+                    MinerNavigationTitle(pageTitle: title)
+                }
             }
         }
         .environment(\.minerNavigationIdentity, navigationIdentity)

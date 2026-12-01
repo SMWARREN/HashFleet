@@ -85,8 +85,10 @@ extension DashboardCardInteractionUITests {
         // it is not reliably delivered to the page gesture. Reveal and use the accessible
         // page control, which is also the reliable VoiceOver path.
         staleApp.chooseSavedHistoryWindow("weekly")
-        XCTAssertTrue(staleApp.staticTexts["7d · GH/s"].waitForExistence(timeout: 5))
-        XCTAssertTrue(staleApp.staticTexts["No readings in this time window yet."].exists)
+        let recent = staleApp.buttons["dashboard.historyEmpty.recent"]
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        XCTAssertTrue((staleApp.buttons["dashboard.historyDisplay"].value as? String ?? "").contains("Last 7 days"))
+        XCTAssertTrue(staleApp.staticTexts["dashboard.historyEmpty.title"].exists)
         staleApp.terminate()
 
         let emptyApp = XCUIApplication()
@@ -98,6 +100,7 @@ extension DashboardCardInteractionUITests {
         XCTAssertTrue(emptyApp.buttons["dashboard.historyRange.oneMinute"].waitForExistence(timeout: 5))
         let emptyWindow = emptyApp.staticTexts["No readings in this time window yet."]
         XCTAssertTrue(emptyWindow.waitForExistence(timeout: 5))
+        XCTAssertFalse(emptyApp.buttons["dashboard.historyEmpty.recent"].exists)
         XCTAssertFalse(emptyApp.staticTexts["Your history will appear here over time."].exists)
         reveal(emptyWindow, in: emptyApp)
         XCTAssertTrue(emptyWindow.isHittable)

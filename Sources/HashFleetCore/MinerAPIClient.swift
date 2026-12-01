@@ -46,6 +46,32 @@ public enum MinerWebSocketMessage: Hashable, Sendable {
     public func json() throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: data) }
 }
 
+/// The body and capability headers from a miner's API preflight check.
+public struct MinerAPIPreflightResult: Sendable {
+    public let body: Data
+    /// Absent when the firmware adapter uses a status read in place of OPTIONS.
+    public let statusCode: Int?
+    public let allowedMethods: String?
+    public let crossOriginMethods: String?
+    public let allowedOrigin: String?
+    public let allowedRequestHeaders: String?
+
+    init(body: Data, response: HTTPURLResponse? = nil) {
+        func header(_ name: String) -> String? {
+            guard let value = response?.value(forHTTPHeaderField: name)?.trimmingCharacters(in: .whitespaces),
+                  !value.isEmpty else { return nil }
+            return value
+        }
+
+        self.body = body
+        statusCode = response?.statusCode
+        allowedMethods = header("Allow")
+        crossOriginMethods = header("Access-Control-Allow-Methods")
+        allowedOrigin = header("Access-Control-Allow-Origin")
+        allowedRequestHeaders = header("Access-Control-Allow-Headers")
+    }
+}
+
 /// Explicit, one-shot requests. No retries, discovery, polling or automatic mutations.
 public struct MinerAPIClient: Sendable {
     public let device: MinerDevice
@@ -110,6 +136,18 @@ public struct MinerAPIClient: Sendable {
         body: Data? = nil,
         query: [URLQueryItem] = []
     ) async throws -> Data {
+        let (data, _) = try await executeHTTP(endpoint, body: body, query: query)
+        return data
+    }
+
+    func executePreflight(query: [URLQueryItem]) async throws -> MinerAPIPreflightResult {
+        let (body, response) = try await executeHTTP(.options, body: nil, query: query)
+        return MinerAPIPreflightResult(body: body, response: response)
+    }
+
+    private func executeHTTP(
+        _ endpoint: MinerEndpoint, body: Data?, query: [URLQueryItem]
+    ) async throws -> (Data, HTTPURLResponse) {
         guard !endpoint.isWebSocket else { throw MinerAPIError.webSocketRequired }
         if endpoint.isBinaryUpload && (body == nil || body?.isEmpty == true) {
             throw MinerAPIError.binaryBodyRequired
@@ -124,7 +162,7 @@ public struct MinerAPIClient: Sendable {
                 body: data
             )
         }
-        return data
+        return (data, http)
     }
 
     /// JSON convenience. For text/HTML/OTA results use execute instead.

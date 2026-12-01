@@ -99,9 +99,7 @@ struct FleetHistoryEvaluationTests {
                         initialDisplay: .miners, dashboardMode: mode, numberFirst: numberFirst
                     )
                     evaluate(card.savedHistoryOptions)
-                    evaluate(card.historyOptionsPanel)
-                    evaluate(card.historyOptionsPopoverContent)
-                    evaluate(card.previewHistoryDisplayChoices)
+                    evaluate(card.historyOptionsSheet)
                     evaluate(card.essentialsRangeMenu)
                     evaluate(card.historyControlsButton)
                 }
@@ -239,7 +237,7 @@ struct FleetHistoryEvaluationTests {
         model.connect(device: firstDevice, endpoint: .liveWebSocket, isDemo: true)
         #expect(!model.isConnected)
         model.disconnect()
-        model.clear()
+        model.clear(for: .liveWebSocket)
     }
 
     @Test func evaluateMinerSensorHistoryPlot() throws {

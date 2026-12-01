@@ -69,7 +69,7 @@ extension MinerFirmwareAdapter {
             )
         case .statistics, .dashboardStatistics:
             return try await sendCustomHTTPData(
-                method: "GET", path: "/api/v1/history", body: nil, query: query
+                method: "GET", path: statisticsReadPath(for: endpoint) ?? endpoint.path, body: nil, query: query
             )
         case .settings:
             return try await MinerAPIClient(device: device, session: session)
@@ -121,7 +121,9 @@ extension MinerFirmwareAdapter {
         case .asic:
             return try await sendCustomHTTPData(method: "GET", path: "/api/settings", body: nil, query: query)
         case .statistics, .dashboardStatistics:
-            return try await sendCustomHTTPData(method: "GET", path: "/api/history", body: nil, query: query)
+            return try await sendCustomHTTPData(
+                method: "GET", path: statisticsReadPath(for: endpoint) ?? endpoint.path, body: nil, query: query
+            )
         case .scoreboard:
             return try await sendCustomHTTPData(method: "GET", path: "/api/scoreboard", body: nil, query: query)
         case .wifiScan:

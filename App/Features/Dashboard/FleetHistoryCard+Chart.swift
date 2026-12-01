@@ -33,6 +33,8 @@ struct MinerSensorHistoryPlot: View {
     let isDemo: Bool
     let database: MinerTelemetryDatabase
     let height: CGFloat
+    var onViewHashrate: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private struct Query: Equatable {
         let deviceID: UUID
@@ -52,7 +54,7 @@ struct MinerSensorHistoryPlot: View {
         let query = Query(deviceID: deviceID, interval: interval, observationMinute: observationMinute)
         VStack(alignment: .leading, spacing: 6) {
             if isDemo {
-                empty("Sample miners don’t store temperature or power history.")
+                emptyHistory
             } else if let result, result.query.deviceID == query.deviceID, result.query.interval == query.interval {
                 let points = result.samples.compactMap { sample -> HashratePoint? in
                     metric.sensorValue(sample).map { HashratePoint(date: sample.date, value: $0) }
@@ -78,7 +80,7 @@ struct MinerSensorHistoryPlot: View {
                     Text("Points average saved readings. Times without readings are blank.")
                         .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
                 } else {
-                    empty("No saved \(metric.title.lowercased()) readings in this range.")
+                    emptyHistory
                 }
             } else {
                 ProgressView("Loading saved readings…")
@@ -95,14 +97,47 @@ struct MinerSensorHistoryPlot: View {
         }
     }
 
-    private func empty(_ message: String) -> some View {
-        Text(message)
-            .fleetFont(.subheadline)
-            .foregroundStyle(FleetTheme.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .accessibilityIdentifier("detail.sensorHistoryEmpty")
+    private var emptyHistory: some View {
+        let layout = FleetLayout.isMac && !typeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        return layout {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: metric == .temperature ? "thermometer.medium" : "bolt")
+                    .fleetFont(.headline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 38, height: 38)
+                    .background(FleetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No saved \(metric.title.lowercased()) readings")
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.sensorHistoryEmpty.title")
+                    Text(isDemo
+                         ? "Sample miners don’t store temperature or power history."
+                         : "Hash Fleet builds this chart from readings saved on this device. Try another time range.")
+                        .fleetFont(.caption)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("detail.sensorHistoryEmpty.guidance")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onViewHashrate {
+                Button("View hashrate trend", systemImage: "chart.xyaxis.line", action: onViewHashrate)
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
+                                                        fullWidth: !FleetLayout.isMac || typeSize.isAccessibilitySize))
+                    .accessibilityIdentifier("detail.sensorHistoryEmpty.hashrate")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.accent.opacity(0.18), cornerRadius: 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.sensorHistoryEmpty")
     }
 }
 
@@ -311,7 +346,7 @@ extension FleetHistoryCard {
     ) -> some ChartContent {
         RuleMark(x: .value("Selected Time", selection.selectedDate))
             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            .foregroundStyle(FleetTheme.separator)
+            .foregroundStyle(chartAccent.opacity(0.65))
             .accessibilityHidden(true)
 
         ForEach(selection.seriesValues) { item in

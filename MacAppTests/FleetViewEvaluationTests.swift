@@ -128,11 +128,11 @@ struct FleetViewEvaluationTests {
             draft.edit(.frequency, "550")
             if let review = draft.review {
                 evaluate(MinerTuningPreviewReview(
-                    request: review, canConfirm: true, isLive: false,
+                    request: review, target: device.name, canConfirm: true, isLive: false,
                     attemptMessage: "Verification succeeded", confirm: {}
                 ))
                 evaluate(MinerTuningPreviewReview(
-                    request: review, canConfirm: false, isLive: true,
+                    request: review, target: device.name, canConfirm: false, isLive: true,
                     attemptMessage: "Error occurred", confirm: {}
                 ))
             }
@@ -281,9 +281,10 @@ struct FleetViewEvaluationTests {
             isDemo: store.isDemo
         ))
         evaluate(DeveloperTipJarSection(service: DeveloperTipJarService(startUpdatesListener: false)))
-        evaluate(DeveloperSupportSection())
+        evaluate(DeveloperSupportSection(onFailure: { _ in }))
         evaluate(FleetWidgetSettingsPage(store: store, coordinator: coordinator))
         evaluate(FleetLiveActivitySettingsPage(store: store, coordinator: coordinator))
+        evaluate(FleetSystemFeaturesView(sharesSavedReadings: coordinator.sharesWithWidgets))
     }
 
     @Test func evaluateNetworkViews() {
@@ -329,6 +330,8 @@ struct FleetViewEvaluationTests {
             FleetCelebration(kind: .bestShareSession, deviceID: id, minerName: "Rig 2", value: "950 MH/s", detail: "Difficulty 950M"),
             FleetCelebration(kind: .blockFound, deviceID: id, minerName: "Rig 3", value: "Block #840,000", detail: "Mined block #840000")
         ]
+        evaluate(FleetCelebrationQueueSheet(celebrations: celebrations, totalCount: 3, onClearAll: {}))
+        evaluate(FleetCelebrationQueueSheet(celebrations: celebrations, totalCount: 35, onClearAll: {}))
 
         for celebration in celebrations {
             evaluate(FleetCelebrationView(

@@ -297,7 +297,7 @@ extension HashFleetUITests {
 
     func testOnboardingRejectsAddressWithPath() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-test-discovery=empty"]
         app.launch()
         XCTAssertTrue(app.buttons["dashboard.connectFirstMiner"].waitForExistence(timeout: 10))
         app.buttons["dashboard.addMiner"].tap()
@@ -306,11 +306,12 @@ extension HashFleetUITests {
         reveal(address, in: app)
         address.tap()
         address.typeText("http://127.0.0.1/path\n")
-        let error = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Unable to add miner'")).firstMatch
+        let error = app.descendants(matching: .any)["addMiner.validationError"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertTrue(error.label.contains("Paths, credentials"))
         XCTAssertTrue(app.navigationBars["Add a miner"].exists)
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.buttons["dashboard.exploreDemo"].exists)
+        app.buttons["addMiner.dismiss"].tap()
+        XCTAssertTrue(app.buttons["dashboard.exploreDemo"].waitForExistence(timeout: 5))
     }
 
     func testFleetPreferencesAndSearchStayLocal() throws {

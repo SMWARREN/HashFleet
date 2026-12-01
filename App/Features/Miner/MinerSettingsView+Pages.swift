@@ -2,92 +2,184 @@ import SwiftUI
 import HashFleetCore
 
 extension MinerSettingsView {
-    var generalPage: some View {
-            proposalPage("General", subtitle: "Network identity and on-device history.") {
-            settingsHubCard {
-                settingsHubHeader(
-                        "Network identity",
-                        subtitle: "Hostname used to reach this miner on your network.",
-                    symbol: "person.crop.circle"
-                )
-                Divider().overlay(FleetTheme.separator)
-                Text("Network hostname").fleetFont(.subheadline).foregroundStyle(FleetTheme.ink)
-                TextField("Network hostname", text: $hostname)
-                    .focused(editingFocus, equals: .hostname)
-                    .submitLabel(.done)
-                    .onSubmit { editingFocus.wrappedValue = nil }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("settings.general.hostname")
-                    .id(EditingField.hostname)
-                Text("Used to identify this miner on your network.")
-                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                fieldNote("hostname", label: "the device name")
-                proposalReviewButton(everydayTitle(review: "Review hostname change", save: "Save name")) {
-                    guard !hostname.isEmpty, hostname.range(of: "^[a-zA-Z0-9-]+$", options: .regularExpression) != nil
-                    else {
-                        error = "Hostname may contain only letters, digits and hyphens."
-                        return
-                    }
-                    submit(.settings, object: ["hostname": hostname])
-                }
-                if !savesDirectly {
-                    Text("Review and confirm before sending to your miner.")
-                        .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-            }
-            .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
+    /// The pushed editor owns its draft and save alerts on both settings hub routes.
+    var generalSettingsDestination: some View {
+        MinerSettingsView(device: device, store: store, insights: insights, initialCategory: .general)
+    }
 
-            settingsHubCard {
-                settingsHubHeader(
-                    "On-device history",
-                    subtitle: "Stored by miner firmware, separate from app refresh.",
-                    symbol: "clock"
+    var generalPage: some View {
+        settingsEditorPage("General") {
+            settingsMasthead(
+                "General",
+                symbol: "gearshape",
+                titleID: "settings.general.title",
+                editingNote: "Save applies each edit to this miner."
+            )
+        } content: {
+            FleetMinerDetailGrid(
+                maximumColumns: FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize ? 2 : 1,
+                minimumColumnWidth: 340,
+                spacing: 14
+            ) {
+                generalHostnameCard
+                generalHistoryCard
+            }
+        } footer: {
+            generalHistoryHelp
+        }
+    }
+
+    private var generalHostnameCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            settingsHubHeader("Network identity", subtitle: "Identify this miner on your network.", symbol: "network")
+            VStack(alignment: .leading, spacing: 6) {
+                fieldLabel("Network hostname")
+                    .accessibilityHidden(true)
+                settingsInputSurface(
+                    TextField("Network hostname", text: $hostname)
+                        .textFieldStyle(.plain)
+                        .fleetFont(.body, design: .monospaced)
+                        .foregroundStyle(FleetTheme.ink)
+                        .focused(editingFocus, equals: .hostname)
+                        .submitLabel(.done)
+                        .onSubmit { editingFocus.wrappedValue = nil }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("settings.general.hostname"),
+                    focused: editingFocus.wrappedValue == .hostname
                 )
-                Divider().overlay(FleetTheme.separator)
-                Text("Statistics interval").fleetFont(.subheadline).foregroundStyle(FleetTheme.ink)
-                Picker("Statistics interval", selection: $statsFrequency) {
-                    Text("Choose an interval").tag(Optional<Int>.none)
-                    ForEach(
-                        MinerTuningDraft.statsFrequencyOptions(reported: reportedFields?["statsFrequency"]),
-                        id: \.self
-                    ) { seconds in
-                        Text(MinerTuningDraft.statsFrequencyLabel(seconds)).tag(Optional(seconds))
-                    }
+                .id(EditingField.hostname)
+                Text("Use letters, numbers and hyphens.")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                fieldNote("hostname", label: "the device name")
+            }
+            Spacer(minLength: 0)
+            generalSaveButton("Save name", id: "settings.general.saveHostname", hasEdits: hostname != (info?.hostname ?? "")) {
+                guard !hostname.isEmpty, hostname.range(of: "^[a-zA-Z0-9-]+$", options: .regularExpression) != nil else {
+                    error = "Hostname may contain only letters, digits and hyphens."
+                    return
                 }
-                .pickerStyle(.menu)
-                .onChange(of: statsFrequency) { FleetHaptics.selection() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                fieldNote("statsFrequency", label: "the statistics interval")
-                if let statsFrequency, let history = MinerTuningDraft.statsHistoryLabel(statsFrequency) {
-                    Text(
-                        ("The miner keeps roughly \(MinerTuningDraft.statsHistorySampleCount) samples, "
-                        + "about \(history) of history at this interval. "
-                            + "Thinning is approximate and history is lost on restart.")
-                    )
-                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                }
-                Text(
-                    ("This is the miner\'s own statistics logging, stored on the device and read by its charts. "
-                    + "It is separate from the app's optional Realtime miner readings setting in Fleet preferences. "
-                        + "Disabled frees the on-device buffer and stops logging. Firmware support varies.")
-                )
-                .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                proposalReviewButton(everydayTitle(review: "Review statistics interval", save: "Save interval")) {
-                    do { submit(.settings, json: try MinerTuningDraft.statsFrequencyPayload(statsFrequency)) } catch {
-                        self.error = error.localizedDescription
-                    }
-                }
-                if !savesDirectly {
-                    Text("Review and confirm before sending to your miner.")
-                        .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                submit(.settings, object: ["hostname": hostname])
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: FleetSurfaceSpacing.cardInset, border: FleetTheme.separator, cornerRadius: 20)
+    }
+
+    private var generalHistoryCard: some View {
+        let intervalChanges = statsFrequency != nil && statsFrequency.map(Double.init) != info?.raw["statsFrequency"]?.doubleValue
+        return VStack(alignment: .leading, spacing: 12) {
+            settingsHubHeader("On-device history", subtitle: "Set how often the miner logs readings.", symbol: "clock")
+            VStack(alignment: .leading, spacing: 6) {
+                fieldLabel("Statistics interval").accessibilityHidden(true)
+                generalIntervalPicker
+            }
+            fieldNote("statsFrequency", label: "the statistics interval")
+            generalHistoryEstimate
+            Spacer(minLength: 0)
+            generalSaveButton("Save interval", id: "settings.general.saveInterval", hasEdits: intervalChanges) {
+                do { submit(.settings, json: try MinerTuningDraft.statsFrequencyPayload(statsFrequency)) } catch {
+                    self.error = error.localizedDescription
                 }
             }
-            .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: FleetSurfaceSpacing.cardInset, border: FleetTheme.separator, cornerRadius: 20)
+    }
+
+    private var generalIntervalPicker: some View {
+        let selected = statsFrequency.map(MinerTuningDraft.statsFrequencyLabel) ?? "Choose an interval"
+        return Menu {
+            Picker("Statistics interval", selection: $statsFrequency) {
+                Text("Choose an interval").tag(Optional<Int>.none)
+                ForEach(MinerTuningDraft.statsFrequencyOptions(reported: reportedFields?["statsFrequency"]), id: \.self) { seconds in
+                    Text(MinerTuningDraft.statsFrequencyLabel(seconds)).tag(Optional(seconds))
+                }
+            }
+        } label: {
+            settingsInputSurface(
+                HStack(spacing: 8) {
+                    Text(selected).fleetFont(.body, weight: .semibold)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .fleetFont(.caption, weight: .semibold)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(FleetTheme.accent)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fleetDesignedMenu()
+        .onChange(of: statsFrequency) { FleetHaptics.selection() }
+        .accessibilityLabel("Statistics interval")
+        .accessibilityValue(selected)
+        .accessibilityIdentifier("settings.general.interval")
+    }
+
+    private var generalHistoryEstimate: some View {
+        let retained = statsFrequency.flatMap(MinerTuningDraft.statsHistoryLabel)
+        let value = retained.map { "About \($0)" } ?? (statsFrequency == 0 ? "Logging off" : "Choose an interval")
+        return VStack(alignment: .leading, spacing: 4) {
+            Label("Estimated history", systemImage: "chart.line.uptrend.xyaxis")
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.chartThird)
+            Text(value)
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+            if retained != nil {
+                Text("Roughly \(MinerTuningDraft.statsHistorySampleCount) samples · clears on restart")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+            } else if statsFrequency == 0 {
+                Text("The miner stops logging and frees its statistics buffer.")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(FleetTheme.chartThird.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.general.retention")
+    }
+
+    private var generalHistoryHelp: some View {
+        DisclosureGroup {
+            Text("The miner stores these readings for its own charts. "
+                 + "Hash Fleet’s Realtime miner readings setting is separate. "
+                 + "Firmware support and sample thinning affect how much history the miner keeps.")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+                .padding(.top, 6)
+        } label: {
+            Text("About on-device history")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 16)
+    }
+
+    func settingsInputSurface<Content: View>(_ field: Content, focused: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12)
+        return field
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(FleetTheme.canvas, in: shape)
+            .overlay {
+                shape.strokeBorder(focused ? FleetTheme.accent : FleetTheme.separator)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    private func generalSaveButton(_ title: String, id: String, hasEdits: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(FleetPrimaryButtonStyle(tone: hasEdits ? .accent : .secondary, size: .compact, fullWidth: true))
+            .disabled(isSaving)
+            .accessibilityIdentifier(id)
     }
 
     var coolingPage: AnyView {
@@ -97,11 +189,14 @@ extension MinerSettingsView {
                     target: "\(device.name) (\(device.address))", save: saveLiveCooling
                 )
                 return AnyView(MinerCoolingPreview(
-                    mode: store.preferences.dashboardMode, info: info, canEdit: canWriteLiveCooling, live: destination
+                    mode: store.preferences.dashboardMode, info: info, canEdit: canWriteLiveCooling,
+                    minerName: device.name, live: destination
                 ).id(device))
             }
             let canEdit = info.map { NumberFirstPreview.minerAvailability($0).cooling } == true
-            return AnyView(MinerCoolingPreview(mode: store.preferences.dashboardMode, info: info, canEdit: canEdit))
+            return AnyView(MinerCoolingPreview(
+                mode: store.preferences.dashboardMode, info: info, canEdit: canEdit, minerName: device.name
+            ))
         }
         return AnyView(reviewedCoolingPage)
     }
@@ -157,62 +252,12 @@ extension MinerSettingsView {
     }
 
     private var reviewedCoolingPage: some View {
-        let temperatureReading = info?.raw["temp"]?.intValue.map { "\($0) °C" } ?? "Not reported"
-        let fanSpeedReading = info?.raw["fanspeed"]?.intValue.map { "\($0) %" } ?? "Not reported"
-        return proposalPage("Cooling", subtitle: "Thermal and fan controls.") {
-            settingsHubCard {
-                HStack(alignment: .center, spacing: 8) {
-                    settingsHubHeader(
-                        "Current readings",
-                        subtitle: "Last values reported by this miner.",
-                        symbol: "thermometer"
-                    )
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        Spacer(minLength: 4)
-                        FleetAnimatedArt(
-                            .minerCooling,
-                            size: CGSize(width: 72, height: 72),
-                            accessibilityIdentifier: "settings.cooling.artwork"
-                        )
-                    }
-                }
-                Divider().overlay(FleetTheme.separator)
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 12) {
-                        coolingReading(
-                            temperatureReading,
-                            label: "Chip temperature",
-                            accessibilityIdentifier: "settings.cooling.temperatureReading"
-                        )
-                        Divider().overlay(FleetTheme.separator)
-                        coolingReading(
-                            fanSpeedReading,
-                            label: "Fan speed",
-                            accessibilityIdentifier: "settings.cooling.fanSpeedReading"
-                        )
-                    }
-                } else {
-                    HStack {
-                        coolingReading(
-                            temperatureReading,
-                            label: "Chip temperature",
-                            accessibilityIdentifier: "settings.cooling.temperatureReading"
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Divider().frame(height: 42).overlay(FleetTheme.separator)
-
-                        coolingReading(
-                            fanSpeedReading,
-                            label: "Fan speed",
-                            accessibilityIdentifier: "settings.cooling.fanSpeedReading"
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
-
+        settingsEditorPage("Cooling") {
+            MinerCoolingOverview(
+                info: info, minerName: device.name, isDemo: store.isDemo, isCurrent: !offlineReadOnly,
+                animatesArtwork: true
+            )
+        } content: {
             settingsHubCard {
                 settingsHubHeader("Fan control", subtitle: "Automatic fan, speed and temperature.", symbol: "fan")
                 Divider().overlay(FleetTheme.separator)
@@ -325,112 +370,167 @@ extension MinerSettingsView {
         }
     }
 
-    private func coolingReading(
-        _ value: String,
-        label: String,
-        accessibilityIdentifier: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value)
-                .fleetFont(.title3, weight: .bold)
-                .foregroundStyle(FleetTheme.ink)
-                .fleetNumericUpdate(value)
-                .accessibilityIdentifier(accessibilityIdentifier)
-            Text(label)
-                .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
-        }
+    /// The pushed editor owns its draft and save alerts on both settings hub routes.
+    var displaySettingsDestination: some View {
+        MinerSettingsView(device: device, store: store, insights: insights, initialCategory: .display)
     }
 
     var displayPage: some View {
-        proposalPage("Display", subtitle: "Rotation, colors and screen timeout.", showsSaveFeedback: !showsDisplayFeedbackByButton) {
-            settingsHubCard {
-                settingsHubHeader(
-                    "Screen rotation",
-                    subtitle: "Orientation of the miner's built-in screen.",
-                    symbol: "display"
-                )
-                Divider().overlay(FleetTheme.separator)
-                HStack {
-                    Text("Screen rotation").foregroundStyle(FleetTheme.ink)
-                    Spacer()
-                    Picker("Screen rotation", selection: $screenRotation) {
-                        Text("Choose rotation").tag(Optional<Int>.none)
-                        ForEach([0, 90, 180, 270], id: \.self) { value in Text("\(value)°").tag(Optional(value)) }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .onChange(of: screenRotation) { FleetHaptics.selection() }
+        settingsEditorPage("Display", showsSaveFeedback: !showsDisplayFeedbackByButton) {
+            settingsMasthead(
+                "Display",
+                titleID: "settings.display.title",
+                editingNote: "Display changes take effect after a miner restart."
+            ) {
+                displayPreview
+            }
+        } content: {
+            FleetMinerDetailGrid(
+                maximumColumns: FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize ? 3 : 1,
+                minimumColumnWidth: 270,
+                spacing: 12
+            ) {
+                displayRotationCard
+                displayColorsCard
+                displayTimeoutCard
+            }
+        }
+    }
+
+    private var displayPreview: some View {
+        let pixels: Color = screenInverted ? .black : .white
+        let background: Color = screenInverted ? .white : .black
+        return VStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
+                RoundedRectangle(cornerRadius: 1.5).frame(width: 22, height: 3)
+                RoundedRectangle(cornerRadius: 1.5).frame(width: 34, height: 3)
+                RoundedRectangle(cornerRadius: 1.5).frame(width: 15, height: 3)
+            }
+            .foregroundStyle(pixels)
+            .frame(width: 61, height: 35)
+            .background(background, in: RoundedRectangle(cornerRadius: 5))
+            .padding(4)
+            .background(FleetTheme.charcoal, in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(FleetTheme.accent.opacity(0.48))
+            }
+            .rotationEffect(.degrees(Double(screenRotation ?? 0)))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: screenRotation)
+            .frame(width: 82, height: 72)
+            Text("Preview")
+                .fleetFont(.caption2, weight: .medium)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var displayRotationCard: some View {
+        displayCard("Screen rotation", subtitle: "Set the orientation of the miner’s screen.", symbol: "rotate.right") {
+            displayRotationPicker
+            fieldNote("rotation", label: "screen rotation")
+        } save: {
+            displaySaveButton("Save rotation", setting: .rotation) {
+                try MinerTuningDraft.rotationPayload(screenRotation)
+            }
+        }
+    }
+
+    private var displayRotationPicker: some View {
+        let selected = screenRotation.map { "\($0)°" } ?? "Choose rotation"
+        return Menu {
+            Picker("Screen rotation", selection: $screenRotation) {
+                Text("Choose rotation").tag(Optional<Int>.none)
+                ForEach([0, 90, 180, 270], id: \.self) { angle in
+                    Text("\(angle)°").tag(Optional(angle))
+                }
+            }
+        } label: {
+            settingsInputSurface(
+                HStack(spacing: 8) {
+                    Text(selected).fleetFont(.body, weight: .semibold)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .fleetFont(.caption, weight: .semibold)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(FleetTheme.accent)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fleetDesignedMenu()
+        .disabled(isSaving || isRestartingDisplay)
+        .onChange(of: screenRotation) { FleetHaptics.selection() }
+        .accessibilityLabel("Screen rotation")
+        .accessibilityValue(selected)
+        .accessibilityIdentifier("settings.display.rotation")
+    }
+
+    private var displayColorsCard: some View {
+        displayCard("Screen colors", subtitle: "Swap light and dark pixels on the display.", symbol: "circle.lefthalf.filled") {
+            settingsInputSurface(
+                Toggle("Invert screen colors", isOn: $screenInverted)
+                    .toggleStyle(.switch)
+                    .fleetFont(.subheadline)
+                    .tint(FleetTheme.accent)
                     .disabled(isSaving || isRestartingDisplay)
-                }
-                .fleetFont(.subheadline)
-                .padding(.vertical, 7)
-                fieldNote("rotation", label: "screen rotation")
-                displaySaveButton("Save rotation", setting: .rotation) {
-                    try MinerTuningDraft.rotationPayload(screenRotation)
-                }
+                    .accessibilityIdentifier("settings.display.inversion")
+                    .onChange(of: screenInverted) { FleetHaptics.light() }
+            )
+            fieldNote("invertscreen", label: "inverted screen colors")
+        } save: {
+            displaySaveButton("Save screen colors", setting: .colors) {
+                MinerTuningDraft.inversionPayload(screenInverted)
             }
-            .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
+        }
+    }
 
-            settingsHubCard {
-                settingsHubHeader(
-                    "Screen colors",
-                    subtitle: "Invert the display for readability.",
-                    symbol: "circle.lefthalf.filled"
-                )
-                Divider().overlay(FleetTheme.separator)
-                HStack {
-                    Text("Invert screen colors").foregroundStyle(FleetTheme.ink)
-                    Spacer()
-                    Toggle("Invert screen colors", isOn: $screenInverted).labelsHidden().tint(FleetTheme.positive)
-                        .disabled(isSaving || isRestartingDisplay)
-                        .accessibilityIdentifier("settings.display.inversion")
-                        .onChange(of: screenInverted) { FleetHaptics.light() }
-                }
-                .fleetFont(.subheadline)
-                .padding(.vertical, 7)
-                fieldNote("invertscreen", label: "inverted screen colors")
-                displaySaveButton("Save screen colors", setting: .colors) {
-                    MinerTuningDraft.inversionPayload(screenInverted)
-                }
-            }
-            .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
-
-            settingsHubCard {
-                settingsHubHeader(
-                    "Display timeout",
-                    subtitle: "Idle behaviour of the miner's screen.",
-                    symbol: "clock"
-                )
-                Divider().overlay(FleetTheme.separator)
-                HStack {
-                    Text("Display timeout").foregroundStyle(FleetTheme.ink)
-                    Spacer()
+    private var displayTimeoutCard: some View {
+        displayCard("Display timeout", subtitle: "Set when the idle screen turns off.", symbol: "clock") {
+            settingsInputSurface(
+                HStack(spacing: 8) {
                     TextField("Display timeout (minutes)", text: $displayTimeout)
+                        .textFieldStyle(.plain)
+                        .fleetFont(.body, weight: .semibold, design: .monospaced)
+                        .foregroundStyle(FleetTheme.ink)
                         .focused(editingFocus, equals: .displayTimeout)
                         .submitLabel(.done)
                         .onSubmit { editingFocus.wrappedValue = nil }
                         .accessibilityIdentifier("settings.display.timeout")
-                        .id(EditingField.displayTimeout)
-                        .multilineTextAlignment(.trailing)
                         .keyboardType(.numbersAndPunctuation)
-                        .frame(width: regularNumericFieldWidth)
                         .disabled(isSaving || isRestartingDisplay)
-                    Text("min").foregroundStyle(FleetTheme.secondary)
-                }
-                .fleetFont(.subheadline)
-                .padding(.vertical, 7)
-                fieldNote("displayTimeout", label: "the display timeout")
-                Text(
-                    ("−1 keeps the display on, 0 turns it off, and positive values set an idle timeout in minutes. "
-                    + "Save sends only this display setting. Hardware and firmware support vary.")
-                )
-                .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                displaySaveButton("Save display timeout", setting: .timeout) {
-                    try MinerTuningDraft.displayTimeoutPayload(displayTimeout)
-                }
+                    Text("min")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityHidden(true)
+                },
+                focused: editingFocus.wrappedValue == .displayTimeout
+            )
+            .id(EditingField.displayTimeout)
+            Text("−1 keeps the display on. 0 turns it off.")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+            fieldNote("displayTimeout", label: "the display timeout")
+        } save: {
+            displaySaveButton("Save display timeout", setting: .timeout) {
+                try MinerTuningDraft.displayTimeoutPayload(displayTimeout)
             }
-            .fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
         }
+    }
+
+    private func displayCard<Content: View, Save: View>(
+        _ title: String, subtitle: String, symbol: String,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder save: () -> Save
+    ) -> some View {
+        VStack(alignment: .leading, spacing: FleetLayout.isMac ? 10 : 8) {
+            settingsHubHeader(title, subtitle: subtitle, symbol: symbol)
+            content()
+            if FleetLayout.isMac { Spacer(minLength: 0) }
+            save()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: FleetSurfaceSpacing.cardInset, border: FleetTheme.separator, cornerRadius: 20)
     }
 }

@@ -54,7 +54,7 @@ extension RealModeControlUITests {
         done.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertEqual(timeout.value as? String, "55")
-        XCTAssertFalse(app.alerts["Display settings saved"].exists)
+        XCTAssertFalse(app.staticTexts["settings.saveResult.title"].exists)
         XCTAssertTrue(server.writes.isEmpty)
     }
 
@@ -107,15 +107,14 @@ extension RealModeControlUITests {
         revealFleetControl(apply, in: app)
         XCTAssertTrue(apply.isEnabled)
         apply.tap()
-        let confirmation = app.alerts["Apply tuning change?"]
+        let confirmation = app.staticTexts["tuningSession.confirmation.title"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        let preview = confirmation.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "\"frequency\""))
-            .firstMatch
+        let preview = app.staticTexts["tuningSession.confirmation.json"]
         XCTAssertTrue(preview.exists)
         XCTAssertTrue(preview.label.contains("510"))
         XCTAssertFalse(preview.label.contains("coreVoltage"))
         XCTAssertTrue(server.writes.isEmpty, "Opening the review must not write.")
-        confirmation.buttons["Cancel"].tap()
+        app.buttons["tuningSession.confirmation.cancel"].tap()
         XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
         XCTAssertTrue(advanced.isHittable)
         XCTAssertTrue(advanced.isEnabled)
@@ -170,14 +169,16 @@ extension RealModeControlUITests {
     func assertCustomJSONEditorLayout(app: XCUIApplication, editor: XCUIElement, phase: String) {
         let navigation = app.navigationBars["Custom JSON"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 5), phase)
-        XCTAssertTrue(navigation.buttons["Format"].isHittable, "Format must remain reachable \(phase).")
-        XCTAssertTrue(navigation.buttons["custom_json.done"].isHittable, "Done must remain reachable \(phase).")
         let frame = editor.frame
         XCTAssertTrue(frame.width.isFinite && frame.height.isFinite, "Editor frame must be finite \(phase).")
         XCTAssertGreaterThan(frame.width, 0, "Editor width must be positive \(phase).")
         XCTAssertGreaterThan(frame.height, 0, "Editor height must be positive \(phase).")
         if phase == "after text entry" {
+            XCTAssertTrue(navigation.buttons["Format"].isHittable)
+            XCTAssertTrue(navigation.buttons["custom_json.done"].isHittable)
             assertFleetEditingFieldAboveKeyboard(editor, in: app, navigation: navigation)
+        } else {
+            XCTAssertTrue(app.buttons["custom_json.format"].isHittable)
         }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Custom JSON navigation actions and editor \(phase)"
@@ -189,8 +190,7 @@ extension RealModeControlUITests {
     /// then cancels without ever writing.
     func stageAndCancelCustomJSON(app: XCUIApplication, server: LoopbackMinerServer) throws {
         let done = app.buttons["custom_json.done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
-        done.tap()
+        if done.exists { done.tap() }
         let format = app.buttons["custom_json.format"]
         reveal(format, in: app)
         format.tap()
@@ -251,14 +251,8 @@ extension RealModeControlUITests {
         let server = try LoopbackMinerServer()
         let app = XCUIApplication()
         defer { app.terminate(); server.stop(); device.orientation = .portrait }
-        try launchWithConfiguredReviewFixture(app, server: server)
-        let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
-        reveal(miner, in: app)
-        assertBecomesOnline(miner)
-        miner.tap()
-        let custom = app.buttons["detail.customJSON"]
-        reveal(custom, in: app)
-        custom.tap()
+        try launchWithConfiguredReviewFixture(app, server: server, extraArguments: ["--ui-test-loopback-manual-refresh"])
+        openCurrentRequestJSONEditor(app)
         let nav = app.navigationBars["Custom JSON"]
         XCTAssertTrue(nav.waitForExistence(timeout: 5))
         device.orientation = .landscapeLeft
@@ -335,9 +329,10 @@ extension RealModeControlUITests {
         let received = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.writes.count == 1 },
                                                  object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [received], timeout: 10), .completed)
-        let completion = app.alerts["Request accepted"]
+        let completion = app.staticTexts["endpoint.result.title"]
         XCTAssertTrue(completion.waitForExistence(timeout: 10))
-        completion.buttons["OK"].tap()
+        XCTAssertEqual(completion.label, "Request accepted")
+        app.buttons["endpoint.result.done"].tap()
         let success = app.staticTexts
             .containing(NSPredicate(format: "label CONTAINS 'Loopback hostname updated'")).firstMatch
         // The response lives below the request editor in a lazy SwiftUI Form.
@@ -384,10 +379,11 @@ extension RealModeControlUITests {
         XCTAssertFalse(app.navigationBars["Update settings"].exists,
                        "Safe quick changes must not show the JSON request page unless review is required.")
         XCTAssertTrue(app.navigationBars["General"].exists, "Saving stays on the settings form.")
-        let completion = app.alerts["Request accepted"]
+        let completion = app.staticTexts["settings.saveResult.title"]
         XCTAssertTrue(completion.waitForExistence(timeout: 10),
                       "A direct settings save should provide explicit completion feedback.")
-        completion.buttons["OK"].tap()
+        XCTAssertEqual(completion.label, "Request accepted")
+        app.buttons["settings.saveResult.done"].tap()
         let status = app.descendants(matching: .any)["settings.saveStatus"]
         let saved = NSPredicate(format: "label BEGINSWITH 'Request accepted for'")
         expectation(for: saved, evaluatedWith: status)

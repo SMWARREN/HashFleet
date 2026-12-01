@@ -111,6 +111,42 @@ final class FleetActivityUITests: XCTestCase {
         assertAccessibleSessionOptOut(app, screenshot: "Desktop-style session popup at largest text")
     }
 
+    func testCurrentNotificationsAndBannersInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        for appearance in ["dark", "light"] {
+            var arguments = ["--ui-test-dashboard-essentials", "--ui-test-reduce-motion"]
+            if appearance == "light" { arguments.append("--ui-test-light-appearance") }
+            let app = launchDemo(extra: arguments)
+            defer { app.terminate() }
+            openNotificationControls(app)
+
+            positionForCapture(app.staticTexts["notifications.hero"], in: app)
+            XCTAssertTrue(element("notifications.permissionStatus", app).waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["notifications.openSettings"].isHittable)
+            XCTAssertTrue(app.buttons["preferences.sendTestNotification"].isHittable)
+            XCTAssertTrue(app.buttons["notifications.previewSessionBest"].isHittable)
+            capture("83-iphone-\(appearance)", app)
+
+            positionForCapture(app.staticTexts["Choose your alerts"], in: app)
+            XCTAssertTrue(app.switches["preferences.blockNotifications"].isHittable)
+            XCTAssertTrue(app.switches["preferences.powerAlertNotifications"].isHittable)
+            capture("83-iphone-\(appearance)-alerts", app)
+        }
+    }
+
+    private func positionForCapture(_ control: XCUIElement, in app: XCUIApplication) {
+        reveal(control, in: app)
+        let targetY = app.frame.minY + 135
+        for _ in 0..<6 {
+            let distance = control.frame.minY - targetY
+            if abs(distance) < 35 { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.51))
+            let end = start.withOffset(CGVector(dx: 0, dy: -min(max(distance, -280), 280)))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+        XCTAssertTrue(control.isHittable)
+    }
+
     private func assertAccessibleSessionOptOut(_ app: XCUIApplication, screenshot: String) {
         let title = app.staticTexts["celebration.eyebrow"]
         XCTAssertTrue(title.waitForExistence(timeout: 8))

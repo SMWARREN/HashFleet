@@ -1,8 +1,7 @@
 import SwiftUI
 import HashFleetCore
 
-/// The revised editor is scoped to the live phone review and the offline simulator fixture.
-/// The existing editor remains the destination everywhere else.
+/// Routes the supported miner settings screen while preserving the standalone tuning workspace.
 struct MinerTuningPreviewRoute: View {
     let device: MinerDevice
     let store: FleetStore
@@ -168,9 +167,11 @@ struct MinerTuningPreview: View {
         }
         .sheet(item: $review) { request in
             MinerTuningPreviewReview(request: request,
+                                     target: isDemo ? device.name : "\(device.name) (\(device.address))",
                                      canConfirm: !isEssentials && canEdit && request == draft.review
                                         && request != attempted && !isApplying,
                                      isLive: !isDemo,
+                                     isApplying: isApplying,
                                      attemptMessage: request == attempted ? (error ?? statusMessage) : nil) {
                 guard !isEssentials, canEdit, request == draft.review, request != attempted, !isApplying else { return }
                 if isDemo {
@@ -224,78 +225,69 @@ struct MinerTuningPreview: View {
 
     private var tuningHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if offersInlineAdvanced {
-                MinerTuningAdvancedSwitch(isOn: $showsInlineAdvanced)
-                    .disabled(isApplying || inlineAdvancedIsBusy || focus != nil)
+            if FleetLayout.isMac {
+                MinerTuningMasthead(deviceName: device.name) {
+                    advancedSwitch.fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: false)
+                }
+            } else {
+                advancedSwitch
             }
-            if !showsInlineAdvanced { readingHeader }
-        }
-    }
-
-    private var readingHeader: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(isDemo ? "Demo only · No miner connected" : "Connected miner",
-                  systemImage: isDemo ? "sparkles" : "antenna.radiowaves.left.and.right")
-                .fleetFont(.footnote, weight: .semibold).foregroundStyle(FleetTheme.accent)
-            MinerControlsCard {
-                HStack(spacing: 8) {
-                    Image(systemName: "waveform.path").accessibilityHidden(true)
-                    Text("Current readings")
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("tuning.preview.readings")
-                }
-                .fleetFont(.headline, weight: .semibold)
-                let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .topLeading),
-                                    count: textSize.isAccessibilitySize ? 2 : 4)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                    metric("Hashrate", readings.hashrate.map { FleetFormat.hashrateWithUnit($0) } ?? "Not reported", id: "hashrate")
-                    metric("Chip temp", FleetFormat.measurement(readings.temperature, unit: "°C"), id: "temperature")
-                    metric("Clock", MinerTuningPreviewDraft.Field.frequency.formatted(readings.clock), id: "clock")
-                    metric("Core voltage", MinerTuningPreviewDraft.Field.coreVoltage.formatted(readings.voltage), id: "voltage")
-                }
+            if !showsInlineAdvanced {
+                MinerTuningReadingsCard(
+                    readings: readings,
+                    isDemo: isDemo,
+                    isConnected: MinerWriteAvailability.allows(store.snapshot(for: device.id))
+                )
             }
         }
     }
 
-    private func metric(_ title: String, _ reading: String, id: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
-            Text(reading).fleetFont(.subheadline, weight: .semibold).monospacedDigit()
-                .accessibilityIdentifier("tuning.preview.readings.\(id)")
+    @ViewBuilder private var advancedSwitch: some View {
+        if offersInlineAdvanced {
+            MinerTuningAdvancedSwitch(isOn: $showsInlineAdvanced)
+                .disabled(isApplying || inlineAdvancedIsBusy || focus != nil)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var editor: some View {
-        MinerControlsCard {
+        VStack(alignment: .leading, spacing: 8) {
             MinerControlsHeader(title: isEssentials ? "Adjust settings" : "Tuning draft",
                                 subtitle: "Board-wide frequency and core voltage.",
                                 symbol: "slider.horizontal.3")
-            ForEach(draft.fields) { field in
-                Divider().overlay(FleetTheme.separator).accessibilityHidden(true)
-                fieldRow(field)
+                .padding(.horizontal, 2)
+            FleetMinerDetailGrid(
+                maximumColumns: FleetLayout.isMac && !textSize.isAccessibilitySize ? 2 : 1,
+                minimumColumnWidth: 285,
+                spacing: 8
+            ) {
+                ForEach(draft.fields) { field in
+                    fieldCard(field)
+                }
             }
         }
     }
 
-    private func fieldRow(_ field: MinerTuningPreviewDraft.Field) -> some View {
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(spacing: 8))
-        return VStack(alignment: .leading, spacing: 4) {
-            layout {
+    private func fieldCard(_ field: MinerTuningPreviewDraft.Field) -> some View {
+        let tint = field == .frequency ? FleetTheme.accent : FleetTheme.chartThird
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 9) {
+                Image(systemName: field == .frequency ? "gauge.with.dots.needle.67percent" : "bolt")
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(tint)
+                    .frame(width: 36, height: 36)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(field.title).fleetFont(.subheadline, weight: .semibold)
+                    Text(field.title).fleetFont(.headline, weight: .semibold)
                     Text("Configured \(field.formatted(draft.configured[field]))")
-                        .fleetFont(.caption2).foregroundStyle(FleetTheme.secondary).monospacedDigit()
+                        .fleetFont(.caption).foregroundStyle(FleetTheme.secondary).monospacedDigit()
                         .accessibilityIdentifier("tuning.preview.\(field.rawValue).configured")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 5) {
-                    step(field, increasing: false)
-                    fieldInput(field)
-                    step(field, increasing: true)
-                }
+            }
+            HStack(spacing: 7) {
+                step(field, increasing: false)
+                fieldInput(field)
+                step(field, increasing: true)
             }
             if draft.value(for: field) == nil, focus != field {
                 Text(field == .frequency ? "Enter a valid frequency." : "Enter a valid whole-number voltage.")
@@ -303,16 +295,23 @@ struct MinerTuningPreview: View {
                     .accessibilityIdentifier("tuning.preview.\(field.rawValue).error")
             }
         }
-        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 12, border: tint.opacity(0.24), cornerRadius: 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tuning.preview.fieldCard.\(field.rawValue)")
     }
 
     private func fieldInput(_ field: MinerTuningPreviewDraft.Field) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
+            if !textSize.isAccessibilitySize {
+                Text("Draft").fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                    .accessibilityHidden(true)
+            }
             TextField("Value", text: Binding(get: { draft.text[field] ?? "" }, set: { edit(field, $0) }))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
-                .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(FleetTheme.accent)
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
                 .monospacedDigit()
                 .focused($focus, equals: field)
                 #if os(iOS)
@@ -325,9 +324,14 @@ struct MinerTuningPreview: View {
             Text(field.unit).fleetFont(.caption2).foregroundStyle(FleetTheme.secondary).accessibilityHidden(true)
         }
         .frame(minHeight: 44)
-        .padding(.horizontal, 7)
-        .frame(width: textSize.isAccessibilitySize ? nil : 104)
-        .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 9)
+        .frame(maxWidth: .infinity)
+        .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(focus == field ? FleetTheme.accent : FleetTheme.separator)
+                .allowsHitTesting(false)
+        }
         .id(field)
     }
 
@@ -467,7 +471,9 @@ struct MinerTuningPreview: View {
                     .foregroundStyle(FleetTheme.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fleetFont(.footnote)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 16)
     }
 
     private var modePicker: some View {
@@ -490,64 +496,204 @@ struct MinerTuningPreview: View {
 
 struct MinerTuningPreviewReview: View {
     let request: MinerTuningPreviewDraft.Review
+    let target: String
     let canConfirm: Bool
     let isLive: Bool
+    var isApplying = false
     let attemptMessage: String?
     let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var acknowledged = false
 
+    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(isLive
-                         ? "Review the board-wide changes. Confirming sends only the displayed fields, then checks a fresh readback."
-                         : "Review the board-wide changes below. This demo does not contact a miner.")
-                        .fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
-                    MinerControlsCard {
-                        ForEach(request.changes) { change in
-                            LabeledContent(change.field.title) {
-                                Text("\(change.field.formatted(change.old)) → \(change.field.formatted(change.new))")
-                                    .monospacedDigit()
-                                    .accessibilityIdentifier("tuning.preview.change.\(change.field.rawValue)")
-                            }
-                        }
-                    }
-                    if let json = try? request.payload.prettyPrinted() {
-                        MinerControlsCard {
-                            Label("JSON preview", systemImage: "curlybraces").fleetFont(.headline, weight: .semibold)
-                            Text(json).fleetFont(.body, design: .monospaced).textSelection(.enabled)
-                                .accessibilityIdentifier("tuning.preview.json")
-                        }
-                    }
-                    Toggle("I understand the hardware risks", isOn: $acknowledged)
-                        .fleetFont(.subheadline)
-                        .accessibilityIdentifier("tuning.preview.acknowledge")
-                    if let attemptMessage {
-                        Label(attemptMessage, systemImage: "exclamationmark.triangle.fill")
-                            .fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                            .accessibilityIdentifier("tuning.preview.result")
-                    }
-                    Button(isLive ? "Confirm & Apply" : "Confirm Demo Change", action: confirm)
-                        .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
-                        .disabled(!acknowledged || !canConfirm)
-                        .accessibilityIdentifier("tuning.preview.confirm")
+            reviewPage
+                .navigationTitle("Review tuning changes")
+                .navigationBarTitleDisplayMode(.inline)
+                #if os(iOS)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { cancelButton }
                 }
-                .padding(.bottom, textSize.isAccessibilitySize ? 16 : 0)
-                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-            }
-            .background(FleetTheme.canvas)
-            .foregroundStyle(FleetTheme.ink)
-            .navigationTitle("Review tuning changes")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.accessibilityIdentifier("tuning.preview.cancel")
-                }
-            }
-            .tint(FleetTheme.accent)
+                #endif
         }
+        .fleetMinerDialog(width: 700, height: request.changes.count == 1 ? 500 : 640)
+        .interactiveDismissDisabled(isApplying)
+    }
+
+    private var reviewPage: some View {
+        ViewThatFits(in: .vertical) {
+            pageContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { pageContent }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+        .background(FleetTheme.canvas)
+        .foregroundStyle(FleetTheme.ink)
+        .tint(FleetTheme.accent)
+        .fleetPerformanceScreen("Review tuning changes")
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            targetCard
+            if let attemptMessage {
+                Label(attemptMessage, systemImage: "exclamationmark.triangle.fill")
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tuning.preview.result")
+            }
+            FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 250, spacing: 14) {
+                MinerControlsCard(fillsHeight: usesColumns) {
+                    ForEach(request.changes) { change in
+                        if change.id != request.changes.first?.id { Divider() }
+                        MinerTuningChangeRow(change: change)
+                    }
+                }
+                if let json = try? request.payload.prettyPrinted() {
+                    MinerControlsCard(fillsHeight: usesColumns) {
+                        Label("JSON preview", systemImage: "curlybraces")
+                            .fleetFont(.headline, weight: .semibold)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(json)
+                            .fleetFont(.subheadline, design: .monospaced)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("tuning.preview.json")
+                    }
+                }
+            }
+            riskCard
+        }
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+    }
+
+    private var targetCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                #if os(macOS)
+                Text("Review tuning changes")
+                    .fleetFont(.title2, weight: .bold)
+                    .accessibilityAddTraits(.isHeader)
+                #endif
+                Text("Target miner")
+                    .fleetFont(.footnote, weight: .semibold)
+                    .foregroundStyle(FleetTheme.secondary)
+                Text(target)
+                    .fleetFont(FleetLayout.isMac ? .headline : .title3, weight: .bold)
+                    .accessibilityIdentifier("tuning.preview.target")
+                Text(isLive ? "Applies board-wide. Settings are checked after sending."
+                     : "Applies to this demo only.")
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "gauge.with.dots.needle.67percent")
+                    .fleetFont(.title2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 50, height: 50)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(14)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private var riskCard: some View {
+        MinerControlsCard {
+            Label("Changes can increase heat, draw more power, and damage hardware.",
+                  systemImage: "exclamationmark.triangle")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("I understand the hardware risks", isOn: $acknowledged)
+                .toggleStyle(.switch)
+                .fleetFont(.subheadline, weight: .semibold)
+                .disabled(isApplying)
+                .accessibilityIdentifier("tuning.preview.acknowledge")
+        }
+    }
+
+    private var actions: some View {
+        HStack {
+            #if os(macOS)
+            cancelButton
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 12)
+            #endif
+            Button(action: confirm) {
+                FleetPendingButtonLabel(title: isLive ? "Confirm & Apply" : "Confirm Demo Change",
+                                        pendingTitle: "Applying…", isPending: isApplying)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: FleetLayout.isMac ? .compact : .comfortable,
+                                                fullWidth: !FleetLayout.isMac))
+            .disabled(!acknowledged || !canConfirm || isApplying)
+            .accessibilityIdentifier("tuning.preview.confirm")
+        }
+        .fleetReadableWidth()
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(FleetTheme.canvas)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel", role: .cancel) { dismiss() }
+            .disabled(isApplying)
+            .accessibilityIdentifier("tuning.preview.cancel")
+    }
+}
+
+private struct MinerTuningChangeRow: View {
+    let change: MinerTuningPreviewDraft.Change
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        VStack(alignment: .leading, spacing: 7) {
+            Text(change.field.title)
+                .fleetFont(.headline)
+            layout {
+                value(change.old, label: "Current", tint: FleetTheme.secondary)
+                if !textSize.isAccessibilitySize {
+                    Image(systemName: "arrow.forward")
+                        .fleetFont(.footnote, weight: .semibold)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityHidden(true)
+                }
+                value(change.new, label: "Requested", tint: FleetTheme.accent)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("tuning.preview.change.\(change.field.rawValue)")
+    }
+
+    private func value(_ value: Double, label: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.secondary)
+            Text(change.field.formatted(value))
+                .fleetFont(.headline, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(tint)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }

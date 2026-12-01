@@ -19,6 +19,7 @@ struct HashFleetApp: App {
         nonmutating set { navigation.fleetPath = newValue }
     }
     @State var showsStartup = false
+    @State private var confirmingDeleteAll = false
     @State var celebrations: FleetCelebrationQueueController
     @State var previewCelebration: FleetCelebration?
     @State var hiddenCelebrationID: UUID?
@@ -39,6 +40,7 @@ struct HashFleetApp: App {
     init() {
         let runtime = FleetMacRuntime()
         self.isTesting = runtime.isTesting
+        _showsStartup = State(initialValue: FleetStartupSplash.shouldPresent(isTesting: runtime.isTesting))
         _celebrations = State(initialValue: FleetCelebrationQueueController(isTesting: runtime.isTesting))
         _runtime = State(initialValue: runtime)
         _store = State(initialValue: runtime.store)
@@ -56,13 +58,29 @@ struct HashFleetApp: App {
                     .foregroundStyle(FleetTheme.ink)
                     .background(FleetTheme.canvas.ignoresSafeArea())
                     .fleetWindowToolbarChrome()
+                    .toolbar(showsStartup ? .hidden : .automatic, for: .windowToolbar)
+                    .accessibilityHidden(showsStartup)
+                    .allowsHitTesting(!showsStartup)
                 notificationLayer
+                    .accessibilityHidden(showsStartup)
+                    .allowsHitTesting(!showsStartup)
+                if showsStartup {
+                    FleetStartupSplash(holdForTesting: FleetStartupSplash.holdsForUITesting) {
+                        withAnimation(FleetStartupSplash.reducesMotion(systemSetting: reduceMotion)
+                                      ? nil : .easeOut(duration: 0.2)) {
+                            showsStartup = false
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .fleetDashboardWelcome(store: store, canPresent: celebration == nil
+            .fleetDashboardWelcome(store: store, canPresent: !showsStartup && celebration == nil
                 && fleetPath.isEmpty && (sidebarSelection == .overview || sidebarSelection == nil))
             .preferredColorScheme(store.preferences.appearance.colorScheme)
             .environment(\.fleetPresentationResetID, presentationResetID)
+            .fleetLocalStorageNotice(message: $store.persistenceError, canPresent: !showsStartup)
             .fleetWindowViewport()
             .background(FleetMacWindowAccessor { window, openWindow in
                 appDelegate.mainWindow = window
@@ -115,12 +133,9 @@ struct HashFleetApp: App {
                     scheduleRecordAcceptance()
                 }
             }
-            .alert("Local storage", isPresented: Binding(
-                get: { store.persistenceError != nil },
-                set: { if !$0 { store.persistenceError = nil } }
-            )) {
-                Button("OK") { store.persistenceError = nil }
-            } message: { Text(store.persistenceError ?? "") }
+            .sheet(isPresented: $confirmingDeleteAll) {
+                FleetDeleteAllConfirmation(store: store) { navigation.select(.overview) }
+            }
         }
         .defaultSize(width: 1280, height: 860)
         .windowToolbarStyle(.unified)
@@ -154,9 +169,10 @@ struct HashFleetApp: App {
                 Divider()
                 Button("Delete All Miners…") {
                     appDelegate.showMainWindow()
-                    confirmDeleteAllFromMenu()
+                    confirmingDeleteAll = true
                 }
                 .disabled(store.isDemo || store.devices.isEmpty)
+                .accessibilityIdentifier("mac.deleteAllMiners")
                 Divider()
                 Button("Fleet Overview") { select(.overview) }.keyboardShortcut("1", modifiers: .command)
                 Button("Fleet Reports") { select(.reports) }.keyboardShortcut("2", modifiers: .command)
@@ -165,19 +181,6 @@ struct HashFleetApp: App {
                 Button("Fleet Achievements") { select(.achievements) }.keyboardShortcut("5", modifiers: .command)
             }
         }
-    }
-
-    private func confirmDeleteAllFromMenu() {
-        let count = store.devices.count
-        let alert = NSAlert()
-        alert.messageText = "Delete all \(count) miners?"
-        alert.informativeText = "This removes every miner and its saved history from Hash Fleet. The miners themselves are not changed."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete All Miners").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        navigation.select(.overview)
-        store.removeAllMiners()
     }
 
     private func select(_ destination: FleetSidebarDestination) {
@@ -198,6 +201,13 @@ final class FleetMacAppDelegate: NSObject, NSApplicationDelegate {
         guard self.runtime == nil else { return }
         self.runtime = runtime
         statusController = FleetMacStatusItemController(runtime: runtime, openDestination: openDestination)
+        #if DEBUG
+        if runtime.isTesting, ProcessInfo.processInfo.arguments.contains("--ui-test-menu-bar-popover") {
+            Task { @MainActor [weak self] in
+                self?.statusController?.openForUITesting()
+            }
+        }
+        #endif
     }
 
     func showMainWindow() {

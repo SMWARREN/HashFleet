@@ -7,48 +7,31 @@ struct NetworkInsightsView: View {
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
+    @Environment(\.dynamicTypeSize) var typeSize
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    heading
-                    statusBar(now: timeline.date)
-                    if !fleet.preferences.externalDataEnabled {
-                        offlineBanner
+                VStack(alignment: .leading, spacing: 20) {
+                    introduction
+                    if canLoadData, let network = insights.network {
+                        bitcoinSection(network, now: timeline.date)
                     }
                     toolsAndLookupsSection
-                    FleetSectionGrid(spacing: 18, minimumRows: 2) {
-                        if let network = insights.network {
-                            networkCards(network, now: timeline.date)
-                            soloCard(network, now: timeline.date)
-                        }
-                        if let cash = insights.cash {
-                            cashCard(cash, now: timeline.date)
-                        }
-                        if let xec = insights.xec {
-                            additionalCoinCard(.xec, result: xec, now: timeline.date)
-                        }
-                        if let dgb = insights.dgb {
-                            additionalCoinCard(.dgb, result: dgb, now: timeline.date)
-                        }
-                        if let pool = insights.pool {
-                            poolCard(pool, now: timeline.date)
-                        }
+                    if canLoadData, let network = insights.network {
+                        mempoolSection(network, now: timeline.date)
                     }
-                    Text(
-                        "Each coin uses its own network data source. Pool-reported account rates and shares "
-                            + "are separate from miner readings and network difficulty. "
-                            + "Your existing miner controls remain on each miner’s detail screen."
-                    )
-                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
+                    if canLoadData, insights.network != nil || insights.pool != nil {
+                        miningAndPoolSection(now: timeline.date)
+                    }
+                    if canLoadData, insights.cash != nil || insights.xec != nil || insights.dgb != nil {
+                        coinNetworks(now: timeline.date)
+                    }
                 }
                 .fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth)
             }
             #if !os(macOS)
-            .refreshable {
-                guard fleet.preferences.externalDataEnabled else { return }
-                await insights.refresh(force: true)
-            }
+            .refreshable { await refreshData(force: true) }
             #endif
         }
         .background(FleetTheme.canvas)
@@ -58,59 +41,130 @@ struct NetworkInsightsView: View {
         #endif
         .navigationTitle("Network insights")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: FleetToolbarLocation.trailing) {
-                Button {
-                    Task { await insights.refresh(force: true) }
-                } label: {
-                    if insights.isLoading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-                .disabled(!fleet.preferences.externalDataEnabled || insights.isLoading)
-                .help("Refresh network data (⌘R)")
-                .keyboardShortcut("r", modifiers: .command)
-            }
-        }
-        .task(id: NetworkLoadIdentity(enabled: fleet.preferences.externalDataEnabled,
-            demo: fleet.isDemo, phase: scenePhase)) {
-            guard fleet.preferences.externalDataEnabled, scenePhase == .active else {
-                insights.cancel()
-                return
-            }
-            insights.setDemo(fleet.isDemo)
-            while !Task.isCancelled {
-                await insights.refresh()
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            }
-        }
+        .fleetPerformanceScreen("Network insights")
+        .task(id: loadIdentity) { await refreshWhileActive() }
         .onDisappear { insights.cancel() }
     }
 
     internal var poolNetworkPage: some View {
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             ScrollView {
-                FleetSectionGrid(spacing: 18, minimumRows: 2) {
-                    ForEach(MiningPoolCoin.soloFuryCoins, id: \.self) { coin in
-                        if let result = insights.poolNetworks[coin] {
-                            poolNetworkCard(coin, result: result, now: timeline.date)
-                        }
+                VStack(alignment: .leading, spacing: 18) {
+                    poolNetworkIntroduction
+                    if canLoadData {
+                        poolNetworkReadings(now: timeline.date)
                     }
                 }
                 .fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth)
             }
         }
         .background(FleetTheme.canvas)
+        .foregroundStyle(FleetTheme.ink)
         .navigationTitle("Pool network data")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: NetworkLoadIdentity(enabled: fleet.preferences.externalDataEnabled,
-            demo: fleet.isDemo, phase: scenePhase)) {
-            guard fleet.preferences.externalDataEnabled, scenePhase == .active else { return }
-            while !Task.isCancelled {
-                await insights.refresh()
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+        .task(id: loadIdentity) { await refreshWhileActive() }
+    }
+
+    private var poolNetworkIntroduction: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let headline = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return VStack(alignment: .leading, spacing: 14) {
+            headline {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("SoloFury network data")
+                        .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Compare block height and difficulty with SoloFury pool activity for each coin.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "circle.hexagongrid.fill")
+                    .font(.system(size: FleetLayout.isMac ? 42 : 31, weight: .medium))
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: FleetLayout.isMac ? 96 : 58, height: FleetLayout.isMac ? 69 : 58)
+                    .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+            }
+
+            if canLoadData {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        poolNetworkStatus
+                        Spacer(minLength: 0)
+                        poolNetworkRefresh
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        poolNetworkStatus
+                        poolNetworkRefresh
+                    }
+                }
+            } else {
+                poolNetworkStatus.frame(maxWidth: .infinity, alignment: .leading)
+                externalDataControls(identifierPrefix: "insights.poolNetwork")
+            }
+        }
+        .padding(FleetLayout.isMac ? 22 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private var poolNetworkStatus: some View {
+        let title = fleet.isDemo ? "Demo · not live" : "Public data · no wallet required"
+        return Label(title, systemImage: fleet.isDemo ? "flask" : "lock.shield")
+            .fleetFont(.caption, weight: .semibold)
+            .foregroundStyle(fleet.isDemo ? FleetTheme.accent : FleetTheme.secondary)
+    }
+
+    private var poolNetworkRefresh: some View {
+        Button {
+            Task { await refreshData(force: true) }
+        } label: {
+            if insights.isLoading {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Refreshing…")
+                }
+            } else {
+                Label(fleet.isDemo ? "Refresh sample" : "Refresh", systemImage: "arrow.clockwise")
+            }
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+        .disabled(insights.isLoading)
+        .accessibilityIdentifier("insights.poolNetwork.refresh")
+    }
+
+    @ViewBuilder private func poolNetworkReadings(now: Date) -> some View {
+        if insights.poolNetworks.isEmpty {
+            MonitoringNoteRow(
+                symbol: "clock", title: insights.isLoading ? "Loading coin readings" : "Waiting for coin readings",
+                message: "Coin readings will appear here after the next refresh."
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetCard(padding: 16, cornerRadius: 16)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                FleetSectionLabel(title: "Coin readings")
+                FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                     minimumColumnWidth: 275, spacing: 12) {
+                    ForEach(MiningPoolCoin.soloFuryCoins, id: \.self) { coin in
+                        if let result = insights.poolNetworks[coin] {
+                            poolNetworkCard(coin, result: result, now: now)
+                        }
+                    }
+                }
+            }
+            if !fleet.isDemo {
+                MonitoringNoteRow(
+                    symbol: "clock", title: "About these readings",
+                    message: "SoloFury reports both network and pool readings. When source time is missing, fetched time shows when Hash Fleet checked the provider."
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fleetCard(padding: 14, cornerRadius: 16)
             }
         }
     }
@@ -121,149 +175,218 @@ struct NetworkInsightsView: View {
         let phase: ScenePhase
     }
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("THE BIGGER PICTURE")
-                        .fleetFont(.caption2, weight: .medium, design: .monospaced)
-                        .tracking(1.5)
-                        .foregroundStyle(FleetTheme.secondary)
-                    Text("Beyond your fleet")
-                        .fleetFont(.largeTitle, weight: .bold)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Spacer()
-                if fleet.isDemo {
-                    Label("Demo · not live", systemImage: "sparkles")
-                        .fleetFont(.caption, weight: .semibold)
-                        .foregroundStyle(FleetTheme.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(FleetTheme.accent.opacity(0.12), in: Capsule())
-                } else if !fleet.preferences.externalDataEnabled {
-                    Label("Offline", systemImage: "wifi.slash")
-                        .fleetFont(.caption, weight: .semibold)
-                        .foregroundStyle(FleetTheme.warning)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(FleetTheme.warning.opacity(0.12), in: Capsule())
-                }
-            }
-            Text(
-                fleet.isDemo
-                    ? "Sample network and pool data. No internet requests."
-                    : "Coin network conditions and public pool statistics, without changing a single miner setting."
-            )
-            .foregroundStyle(FleetTheme.secondary)
+    private var canLoadData: Bool {
+        FleetChainDataPolicy.canDisplay(isDemo: fleet.isDemo, externalDataEnabled: fleet.preferences.externalDataEnabled)
+    }
+
+    private var loadIdentity: NetworkLoadIdentity {
+        NetworkLoadIdentity(enabled: fleet.preferences.externalDataEnabled, demo: fleet.isDemo, phase: scenePhase)
+    }
+
+    private func refreshData(force: Bool = false) async {
+        guard canLoadData else { return }
+        insights.setDemo(fleet.isDemo)
+        await insights.refresh(force: force)
+    }
+
+    private func refreshWhileActive() async {
+        guard canLoadData, scenePhase == .active else {
+            insights.cancel()
+            return
+        }
+        while !Task.isCancelled {
+            await refreshData()
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
         }
     }
 
-    private func statusBar(now: Date) -> some View {
-        HStack(alignment: .center) {
-            if insights.isLoading {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Updating network data…")
-                        .fleetFont(.caption)
+    private var introduction: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let headlineLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+        let statusLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 14) {
+            headlineLayout {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Beyond your fleet")
+                        .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(fleet.isDemo
+                        ? "Sample network and pool data. No internet requests."
+                        : "Bitcoin network conditions, transaction fees, and public pool statistics.")
+                        .fleetFont(.subheadline)
                         .foregroundStyle(FleetTheme.secondary)
                 }
-            } else if let latest = latestFetchDate {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 7, height: 7)
-                    Text("Updated \(latest.formatted(date: .omitted, time: .standard))")
-                        .fleetFont(.caption)
-                        .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "network")
+                    .font(.system(size: FleetLayout.isMac ? 44 : 31, weight: .medium))
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: FleetLayout.isMac ? 108 : 63, height: FleetLayout.isMac ? 80 : 61)
+                    .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+            }
+            if canLoadData {
+                statusLayout {
+                    sourceStatus
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        Task { await refreshData(force: true) }
+                    } label: {
+                        Label(refreshTitle, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    .disabled(insights.isLoading)
+                    .accessibilityIdentifier("insights.load")
+                    .accessibilityLabel(fleet.isDemo ? "Refresh sample network data" : "Refresh network data")
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("Refresh network data (⌘R)")
                 }
             } else {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(fleet.preferences.externalDataEnabled ? Color.green : FleetTheme.secondary)
-                        .frame(width: 7, height: 7)
-                    Text(fleet.isDemo ? "Sample data" : (fleet.preferences.externalDataEnabled ? "Ready" : "Offline"))
-                        .fleetFont(.caption)
-                        .foregroundStyle(FleetTheme.secondary)
-                }
+                externalDataControls(identifierPrefix: "insights")
             }
-
-            Spacer()
-
-            Button {
-                Task { await insights.refresh(force: true) }
-            } label: {
-                HStack(spacing: 5) {
-                    if insights.isLoading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    Text(insights.isLoading ? "Refreshing…" : "Refresh")
-                        .fleetFont(.caption, weight: .medium)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(FleetTheme.ink.opacity(0.08), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(!fleet.preferences.externalDataEnabled || insights.isLoading)
-            .accessibilityIdentifier("insights.load")
-            .accessibilityLabel("Refresh network data")
-            .help("Refresh network data (⌘R)")
         }
-        .padding(.horizontal, 2)
+        .padding(FleetLayout.isMac ? 22 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    @ViewBuilder private var sourceStatus: some View {
+        if fleet.isDemo {
+            Label("Demo · not live", systemImage: "flask")
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+        } else if insights.isLoading {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Updating network data…")
+            }
+            .fleetFont(.caption)
+            .foregroundStyle(FleetTheme.secondary)
+        } else if let date = latestFetchDate {
+            Label("Checked \(date.formatted(date: .omitted, time: .standard))", systemImage: "clock")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+        } else {
+            Text("Waiting for public data")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+    }
+
+    private var refreshTitle: String {
+        if fleet.isDemo { return "Refresh sample" }
+        if insights.isLoading { return "Refreshing…" }
+        return latestFetchDate == nil ? "Load public data" : "Refresh public data"
     }
 
     private var latestFetchDate: Date? {
-        insights.network?.mining.fetchedAt
-            ?? insights.pool?.fetchedAt
-            ?? insights.cash?.fetchedAt
+        [
+            insights.network?.mining.fetchedAt, insights.network?.price.fetchedAt, insights.network?.fees.fetchedAt,
+            insights.network?.tipHeight.fetchedAt, insights.network?.backlog.fetchedAt, insights.pool?.fetchedAt,
+            insights.cash?.fetchedAt, insights.xec?.fetchedAt, insights.dgb?.fetchedAt
+        ].compactMap { $0 }.max()
     }
 
-    private var offlineBanner: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "wifi.slash")
-                .fleetFont(.title2)
-                .foregroundStyle(FleetTheme.warning)
-                .frame(width: 32, height: 32)
-                .background(FleetTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("External network data is turned off")
-                    .fleetFont(.headline, weight: .semibold)
-                    .foregroundStyle(FleetTheme.ink)
-                Text(
-                    "HashFleet is in local-only mode. Public Bitcoin and altcoin network conditions, "
-                        + "mempool fee estimates, and pool statistics require external read-only internet access. "
-                        + "You can enable external data anytime in Preferences."
-                )
-                .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
+    private func externalDataControls(identifierPrefix: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                externalDataStatus(identifierPrefix: identifierPrefix)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                externalDataPreferencesLink(identifierPrefix: identifierPrefix, fullWidth: false)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                externalDataStatus(identifierPrefix: identifierPrefix)
+                externalDataPreferencesLink(identifierPrefix: identifierPrefix, fullWidth: true)
             }
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: 0, cornerRadius: 16)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
     }
 
-    @ViewBuilder private func networkCards(_ network: NetworkSnapshot, now: Date) -> some View {
-        priceCard(network, now: now)
-        miningCard(network, now: now)
-        latestBlockCard(network, now: now)
-        mempoolFeeCard(network, now: now)
-        backlogCard(network, now: now)
+    private func externalDataStatus(identifierPrefix: String) -> some View {
+        Label {
+            Text("External network data is off")
+                .foregroundStyle(FleetTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "wifi.slash")
+                .foregroundStyle(FleetTheme.warning)
+                .accessibilityHidden(true)
+        }
+        .fleetFont(.subheadline, weight: .semibold)
+        .accessibilityIdentifier("\(identifierPrefix).externalDataOff")
+    }
+
+    private func externalDataPreferencesLink(identifierPrefix: String, fullWidth: Bool) -> some View {
+        NavigationLink {
+            FleetPreferencesView(preferences: fleet.preferences, store: fleet, entryFocus: .externalData)
+        } label: {
+            Label("Open Fleet Preferences", systemImage: "slider.horizontal.3")
+                .fixedSize(horizontal: !fullWidth, vertical: false)
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: fullWidth))
+        .accessibilityIdentifier("\(identifierPrefix).externalDataPreferences")
+    }
+
+    private func bitcoinSection(_ network: NetworkSnapshot, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FleetSectionLabel(title: "Bitcoin network")
+            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                 minimumColumnWidth: FleetLayout.isMac ? 225 : 145, spacing: 12) {
+                priceCard(network, now: now)
+                latestBlockCard(network, now: now)
+                miningCard(network, now: now)
+            }
+        }
+    }
+
+    private func mempoolSection(_ network: NetworkSnapshot, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FleetSectionLabel(title: "Bitcoin mempool")
+            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 2,
+                                 minimumColumnWidth: 345, spacing: 12) {
+                mempoolFeeCard(network, now: now)
+                backlogCard(network, now: now)
+            }
+        }
+    }
+
+    private func coinNetworks(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FleetSectionLabel(title: "Other coin networks")
+            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                 minimumColumnWidth: 230, spacing: 12) {
+                if let cash = insights.cash { cashCard(cash, now: now) }
+                if let xec = insights.xec { additionalCoinCard(.xec, result: xec, now: now) }
+                if let dgb = insights.dgb { additionalCoinCard(.dgb, result: dgb, now: now) }
+            }
+        }
+    }
+
+    private func miningAndPoolSection(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FleetSectionLabel(title: "Mining & pool context")
+            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 2,
+                                 minimumColumnWidth: 375, spacing: 12) {
+                if let network = insights.network { soloCard(network, now: now) }
+                if let pool = insights.pool { poolCard(pool, now: now) }
+            }
+        }
     }
 
     private func priceCard(_ network: NetworkSnapshot, now: Date) -> some View {
-        InsightsSourceCard(title: "BTC · USD", result: network.price, isDemo: insights.isDemo, now: now) {
+        InsightsSourceCard(title: "BTC · USD", result: network.price, isDemo: insights.isDemo, now: now, symbol: "bitcoinsign") {
             let priceText = $0.usd.map { $0.formatted(.currency(code: "USD")) } ?? "Not reported"
             Text(priceText)
-                .fleetFont(.largeTitle, weight: .bold).monospacedDigit()
+                .fleetFont(.title2, weight: .bold).monospacedDigit()
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.72)
                 .fleetNumericUpdate(priceText, reduceMotion: reduceMotion)
         }.accessibilityIdentifier("insights.price")
     }
@@ -273,23 +396,23 @@ struct NetworkInsightsView: View {
             title: "Network difficulty & hashrate",
             result: network.mining,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "gauge.with.dots.needle.67percent"
         ) { value in
-            // Two headline figures side by side, as the approved design shows. Both keep the
-            // same audited values and the same row semantics for VoiceOver.
             InsightsMetricColumns(metrics: [
-                .init(title: "Estimated network hashrate", value: InsightsFormat.hashrate(value.hashrateHPS)),
+                .init(title: "Hashrate estimate", value: InsightsFormat.hashrate(value.hashrateHPS)),
                 .init(
                     title: "Difficulty",
                     value: value.difficulty.map { InsightsFormat.compact($0) } ?? "Not reported"
                 )
             ])
             if let date = value.hashrateSampleAt {
-                InsightsRow("Latest historical sample", value: date.formatted(date: .abbreviated, time: .shortened))
+                let stamp = date.formatted(date: .abbreviated, time: .shortened)
+                Text("Latest sample \(stamp)")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityLabel("Latest historical sample \(stamp)")
             }
-            Text("Network estimates are not a measurement of your miner.").fleetFont(.caption).foregroundStyle(
-                FleetTheme.secondary
-            )
         }.accessibilityIdentifier("insights.mining")
     }
 
@@ -298,27 +421,29 @@ struct NetworkInsightsView: View {
             title: "Latest block",
             result: network.tipHeight,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "cube"
         ) { height in
-            InsightsRow("Block height", value: FleetFormat.blockHeight(height))
-            InsightsRow(
-                "Block subsidy",
-                value: SoloMiningMath.blockSubsidyBTC(atHeight: height).map {
-                    "\(FleetFormat.number($0, decimals: 8)) BTC"
-                } ?? "Not available"
-            )
-            Text("Subsidy excludes transaction fees and any pool fees.").fleetFont(.caption).foregroundStyle(
-                FleetTheme.secondary
-            )
-        }
+            let blockHeight = FleetFormat.blockHeight(height)
+            Text(blockHeight)
+                .fleetFont(.title2, weight: .bold).monospacedDigit()
+                .accessibilityLabel("Block height \(blockHeight)")
+            let subsidy = SoloMiningMath.blockSubsidyBTC(atHeight: height).map {
+                $0.formatted(.number.precision(.fractionLength(0...8))) + " BTC"
+            } ?? "Not available"
+            Text("Subsidy \(subsidy), before fees")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+        }.accessibilityIdentifier("insights.latestBlock")
     }
 
     private func mempoolFeeCard(_ network: NetworkSnapshot, now: Date) -> some View {
         InsightsSourceCard(
-            title: "Mempool · fee estimates",
+            title: "Fee estimates",
             result: network.fees,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "bolt"
         ) { value in
             InsightsMetricColumns(metrics: [
                 .init(
@@ -353,10 +478,11 @@ struct NetworkInsightsView: View {
 
     private func backlogCard(_ network: NetworkSnapshot, now: Date) -> some View {
         InsightsSourceCard(
-            title: "Mempool · waiting transactions",
+            title: "Waiting transactions",
             result: network.backlog,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "list.bullet"
         ) { value in
             InsightsRow("Transactions", value: value.transactionCount?.formatted() ?? "Not reported")
             InsightsRow(

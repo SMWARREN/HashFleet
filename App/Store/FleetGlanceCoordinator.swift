@@ -29,6 +29,13 @@ final class FleetGlanceCoordinator {
     private static let refreshKey = "app.hashfleet.allowWidgetRefresh"
     private static let automaticRefreshKey = "app.hashfleet.allowAutomaticWidgetRefresh"
     private static let readyWidgetRefreshStatus = "Ready for local refresh for up to 24 hours. Stay on the miners' network. Unlock is required. Failures keep the last saved reading."
+    #if os(macOS)
+    private static let widgetAvailabilityError = "Widgets are available in the iPhone and iPad app. This Mac app has an integrated menu bar."
+    #else
+    private static let widgetSnapshotSaveError = "Could not save the shared widget snapshot. Widgets may still show an earlier reading."
+    private static let liveActivityRefreshError = "Refresh your fleet in the app before starting a Live Activity."
+    #endif
+    private static let liveActivityAvailabilityError = "Live Activities are available in the iPhone and iPad app, not on macOS."
     static let widgetReloadMinimumInterval: TimeInterval = FleetGlance.freshnessInterval
 
     init(
@@ -63,6 +70,24 @@ final class FleetGlanceCoordinator {
             if !allowsWidgetRefresh { revokeWidgetRefresh(status: "Off. Widgets use saved readings only.") }
         }
         #endif
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if isTesting, arguments.contains("--ui-testing") {
+            if arguments.contains("--ui-test-monitoring-error=liveActivity") {
+                #if os(macOS)
+                error = Self.liveActivityAvailabilityError
+                #else
+                error = Self.liveActivityRefreshError
+                #endif
+            } else if arguments.contains("--ui-test-monitoring-error") {
+                #if os(macOS)
+                error = Self.widgetAvailabilityError
+                #else
+                error = Self.widgetSnapshotSaveError
+                #endif
+            }
+        }
+        #endif
     }
 
     var widgetStorageAvailable: Bool {
@@ -89,7 +114,7 @@ final class FleetGlanceCoordinator {
 
     func setWidgetSharing(_ enabled: Bool, glance: FleetGlance) {
         #if os(macOS)
-        error = "Widgets are available in the iPhone and iPad app. This Mac app has an integrated menu bar."
+        error = Self.widgetAvailabilityError
         #else
         guard !isTesting else { return }
         if enabled && !storage.isAvailable {
@@ -256,7 +281,7 @@ final class FleetGlanceCoordinator {
         sharesWithWidgets = defaults.bool(forKey: Self.sharingKey)
         if sharesWithWidgets {
             if !storage.save(glance) {
-                error = "Could not save the shared widget snapshot. Widgets may still show an earlier reading."
+                error = Self.widgetSnapshotSaveError
             }
             // Save every valid live frame, but do not burn WidgetKit's reload budget at the
             // firmware's frame cadence. A new coordinator after foreground entry can still issue
@@ -342,7 +367,7 @@ final class FleetGlanceCoordinator {
             return
         }
         guard glance.minerCount > 0, !glance.isStale(at: Date()) else {
-            error = "Refresh your fleet in the app before starting a Live Activity."
+            error = Self.liveActivityRefreshError
             return
         }
         isChangingActivity = true
@@ -366,7 +391,7 @@ final class FleetGlanceCoordinator {
             hasLiveActivity = !activeActivities.isEmpty
         } catch { self.error = error.localizedDescription }
         #else
-        error = "Live Activities are available in the iPhone and iPad app, not on macOS."
+        error = Self.liveActivityAvailabilityError
         #endif
     }
 

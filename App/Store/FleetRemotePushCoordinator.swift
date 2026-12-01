@@ -26,6 +26,42 @@ final class FleetRemotePushCoordinator {
         restricted: isTestProcess, configurationDefaults: FleetSharedStore.defaults)
     #endif
 
+    #if DEBUG && os(iOS)
+    static let disconnectUITestFixture: FleetRemotePushCoordinator? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        let suite = "app.hashfleet.ui-test.push-disconnect"
+        guard arguments.contains("--ui-testing"), arguments.contains("--ui-test-push-disconnect"),
+              let defaults = UserDefaults(suiteName: suite) else { return nil }
+        defaults.removePersistentDomain(forName: suite)
+        let coordinator = FleetRemotePushCoordinator(
+            defaults: defaults, credentials: DisconnectFixtureCredentials(), client: DisconnectFixtureTransport(),
+            restricted: false, permission: { false }, register: {}, unregister: {})
+        coordinator.isDemo = false
+        coordinator.isEnrolled = true
+        coordinator.message = "This device is connected to scheduled miner summaries."
+        return coordinator
+    }()
+
+    private final class DisconnectFixtureCredentials: FleetRemotePushCredentialStore {
+        private var identity: FleetRemotePushIdentity? = .init(
+            id: "00000000-0000-0000-0000-000000000001", secret: String(repeating: "A", count: 43))
+
+        func load() -> FleetRemotePushIdentity? { identity }
+        func save(_ identity: FleetRemotePushIdentity) { self.identity = identity }
+        func clear() { identity = nil }
+    }
+
+    private struct DisconnectFixtureTransport: FleetRemotePushTransport {
+        func send(action: String, method: String, identity: FleetRemotePushIdentity,
+                  body: Data?) async throws -> FleetRemotePushReply {
+            guard action == "register", method == "DELETE", identity.isValid, body == nil else {
+                throw FleetRemotePushError.invalidResponse
+            }
+            return FleetRemotePushReply(ok: true)
+        }
+    }
+    #endif
+
     private(set) var settings = FleetRemotePushSettings()
     private(set) var providerReady = false
     private(set) var isWorking = false

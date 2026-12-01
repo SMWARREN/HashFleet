@@ -155,7 +155,7 @@ struct MinerSafetyTests {
         for endpoint in [MinerEndpoint.liveWebSocket, .logWebSocket] {
             model.connect(device: device, endpoint: endpoint, isDemo: true)
             #expect(!model.isConnected)
-            #expect(model.status.contains("Demo mode"))
+            #expect(model.connectionState == .disconnected)
             #expect(model.frames.isEmpty)
         }
     }

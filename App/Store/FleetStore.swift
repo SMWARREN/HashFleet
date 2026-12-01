@@ -176,7 +176,11 @@ final class FleetStore {
     }
 
     /// UI projection only. Hidden release features must never delete persisted fleet entries.
-    var visibleDevices: [MinerDevice] { FleetReleaseFeatures.visibleDevices(devices) }
+    var isXMRigReviewFixture: Bool { isDemo && FleetReleaseFeatures.requestsXMRigReviewFixture }
+
+    var visibleDevices: [MinerDevice] {
+        FleetReleaseFeatures.visibleDevices(devices, xmrigEnabled: FleetReleaseFeatures.xmrigEnabled || isXMRigReviewFixture)
+    }
 
     var onlineCount: Int { activeSnapshots.count }
 

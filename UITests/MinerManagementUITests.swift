@@ -30,13 +30,13 @@ final class MinerManagementUITests: XCTestCase {
         XCTAssertTrue(offline.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["detail.manageMiner"].tap()
         app.buttons["Rename in app"].firstMatch.tap()
-        let rename = app.alerts["Rename miner"]
+        let rename = app.descendants(matching: .any)["minerRename.sheet"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5))
-        let name = rename.textFields.firstMatch
+        let name = app.textFields["minerRename.name"]
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (name.value as? String)?.count ?? 0))
         name.typeText("Desk Gamma")
-        rename.buttons["Save"].tap()
+        name.typeText("\n")
         waitForLabel("Desk Gamma", on: title)
         capture("Offline local rename keeps the current miner title", app)
         XCTAssertTrue(server.writes.isEmpty)
@@ -50,9 +50,10 @@ final class MinerManagementUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.manageMiner"].waitForExistence(timeout: 5))
         app.buttons["detail.manageMiner"].tap()
         app.buttons["Remove from fleet"].firstMatch.tap()
-        let confirm = app.sheets.buttons["Remove from fleet"]
+        let confirm = app.buttons["minerRemoval.remove"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Removal must require confirmation")
-        app.sheets.buttons["Keep miner"].tap()
+        app.buttons["minerRemoval.keep"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         XCTAssertTrue(title.exists, "Cancelling removal must retain the miner")
         removeMinerAndVerifyPersistence(miners, app: app, server: server)
     }
@@ -64,7 +65,7 @@ final class MinerManagementUITests: XCTestCase {
     ) {
         app.buttons["detail.manageMiner"].tap()
         app.buttons["Remove from fleet"].firstMatch.tap()
-        let confirm = app.sheets.buttons["Remove from fleet"]
+        let confirm = app.buttons["minerRemoval.remove"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 5))

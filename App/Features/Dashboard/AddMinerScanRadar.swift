@@ -36,77 +36,67 @@ enum AddMinerScanRadarModel {
     }
 }
 
-/// The single scan progress row: radar visual, checked count, found count and Cancel.
-/// Replaces the header spinner, the "Checking up to" row and the separate progress line.
-///
-/// CPU & Accessibility rules:
-/// - The radar is decorative; the row exposes one stable VoiceOver phrase instead of a
-///   changing counter.
-/// - The sweep runs only while `isScanning == true`, at most 30 fps, and not at all with Reduce Motion.
+/// Scan status and a decorative radar, with a single focus stop for the progress readout.
 struct AddMinerScanRadar: View {
     let probedHosts: Int
     let hostCount: Int
     let candidatesCount: Int
-    let isScanning: Bool
-    var onCancel: (() -> Void)?
+    var isRescanning = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var startDate = Date.now
 
     // Dimensions
-    private let radarSize: CGFloat = 52
-    private let ringWidth: CGFloat = 4
+    private let radarSize: CGFloat = 54
+    private let ringWidth: CGFloat = 3
 
     private var progress: Double {
         AddMinerScanRadarModel.progressFraction(probedHosts: probedHosts, hostCount: hostCount)
     }
 
-    private var accessibilitySummary: String {
-        let phase = checkingLateReplies ? "Checking for late replies" : "Scanning nearby network"
-        return candidatesCount == 0
-            ? phase
-            : "\(phase), \(candidatesCount) \(candidatesCount == 1 ? "miner" : "miners") found so far"
+    private var checkedText: String {
+        AddMinerScanRadarModel.progressText(probedHosts: probedHosts, hostCount: hostCount)
     }
 
-    private var checkingLateReplies: Bool { isScanning && hostCount > 0 && probedHosts >= hostCount }
+    private var foundText: String { AddMinerScanRadarModel.foundCountText(candidatesCount: candidatesCount) }
+
+    private var phase: String { checkingLateReplies ? "Checking for late replies" : "Scanning for miners" }
+
+    private var checkingLateReplies: Bool { isRescanning || (hostCount > 0 && probedHosts >= hostCount) }
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 11) {
             radarVisual
                 .frame(width: radarSize, height: radarSize)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(checkingLateReplies ? "Checking for late replies…"
-                     : AddMinerScanRadarModel.progressText(probedHosts: probedHosts, hostCount: hostCount))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(phase)
                     .fleetFont(.subheadline, weight: .semibold)
                     .foregroundStyle(FleetTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(candidatesCount > 0 ? FleetTheme.positive : FleetTheme.secondary.opacity(0.6))
-                        .frame(width: 6, height: 6)
-                    Text(AddMinerScanRadarModel.foundCountText(candidatesCount: candidatesCount))
-                        .foregroundStyle(candidatesCount > 0 ? FleetTheme.positive : FleetTheme.secondary)
-                    if !checkingLateReplies {
-                        Text("· " + AddMinerScanRadarModel.percentText(fraction: progress))
-                            .foregroundStyle(FleetTheme.secondary)
-                    }
-                }
-                .fleetFont(.caption, design: .monospaced)
+                Text(checkedText)
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Label(foundText, systemImage: candidatesCount > 0 ? "checkmark.circle.fill" : "circle.dotted")
+                    .fleetFont(.caption2, weight: .semibold)
+                    .foregroundStyle(candidatesCount > 0 ? FleetTheme.positive : FleetTheme.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilitySummary)
-            .accessibilityIdentifier("addMiner.discoveryProgress")
 
-            if let onCancel {
-                Button("Cancel", action: onCancel)
-                    .fleetFont(.footnote, weight: .semibold)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("addMiner.discoveryCancel")
+            if !checkingLateReplies && !textSize.isAccessibilitySize {
+                Text(AddMinerScanRadarModel.percentText(fraction: progress))
+                    .fleetFont(.title3, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(FleetTheme.accent)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(phase)
+        .accessibilityValue("\(checkedText). \(candidatesCount) \(candidatesCount == 1 ? "miner" : "miners") found.")
+        .accessibilityIdentifier("addMiner.discoveryProgress")
     }
 
     // MARK: - Radar Visual
@@ -114,6 +104,8 @@ struct AddMinerScanRadar: View {
     @ViewBuilder
     private var radarVisual: some View {
         ZStack {
+            Circle().fill(FleetTheme.accent.opacity(0.08))
+
             // Background track
             Circle()
                 .stroke(
@@ -130,9 +122,8 @@ struct AddMinerScanRadar: View {
                 .stroke(FleetTheme.accent.opacity(0.08), lineWidth: 1)
                 .frame(width: radarSize * 0.35, height: radarSize * 0.35)
 
-            // Radar sweep (active only when scanning and motion not reduced)
-            if isScanning && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isScanning)) { timeline in
+            if !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let elapsed = timeline.date.timeIntervalSince(startDate)
                     // 1 revolution every 2.4 seconds
                     let angle = Angle.degrees((elapsed * (360.0 / 2.4)).truncatingRemainder(dividingBy: 360.0))
@@ -150,12 +141,11 @@ struct AddMinerScanRadar: View {
                     style: StrokeStyle(lineWidth: ringWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.3), value: progress)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: progress)
 
-            // Center beacon dot
-            Circle()
-                .fill(candidatesCount > 0 ? FleetTheme.positive : FleetTheme.accent)
-                .frame(width: 6, height: 6)
+            Image(systemName: "wifi")
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
         }
     }
 

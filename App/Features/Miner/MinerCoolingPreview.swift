@@ -1,5 +1,8 @@
 import SwiftUI
 import HashFleetCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Validated configuration, not sensor data. A missing field never becomes an editable default.
 struct MinerCoolingPreviewDraft: Equatable {
@@ -38,7 +41,7 @@ struct MinerCoolingPreviewDraft: Equatable {
     private(set) var manualMinimum = 0
     /// Wire value for automatic mode. NerdQAxe / BS-1 PID (the mode that follows the target) is 2.
     private(set) var automaticValue: Int64 = 1
-    /// False for firmwares like ThorOS that report auto/manual fan mode without a temperature target.
+    /// False for firmware that supports automatic fan mode without a temperature target.
     private(set) var requiresAutoTarget = true
 
     init(info: MinerInfo?) {
@@ -46,7 +49,7 @@ struct MinerCoolingPreviewDraft: Equatable {
         let family = (raw["firmwareFamily"]?.stringValue ?? "").lowercased()
         manualMinimum = MinerDriverCapabilities.forFamily(family.isEmpty ? nil : family, info: info).fanMinPct
         if ["nerdqaxe", "nerdoctaxe", "bitfortun"].contains(family) { automaticValue = 2 }
-        if family == "thoros" { requiresAutoTarget = false }
+        if family == "thoros" || family == "nmaxe" { requiresAutoTarget = false }
         if family == "canaan" {
             reportsMode = false
             if let duty = raw["fanspeed"]?.doubleValue, duty.isFinite {
@@ -78,15 +81,16 @@ struct MinerCoolingPreviewDraft: Equatable {
 
     /// The miner reports enough to show at least one usable fan mode.
     var hasControls: Bool {
-        reportsMode ? automatic.map { supportsMode(automatic: $0) } == true : true
+        supportsMode(automatic: true) || supportsMode(automatic: false)
     }
 
     subscript(field: Field) -> Int? { values[field] }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        // An unreported mode's manual seed follows the live duty; it is not configuration.
-        lhs.reportsMode == rhs.reportsMode && lhs.automatic == rhs.automatic
-            && (lhs.reportsMode ? lhs.values == rhs.values : true)
+        guard lhs.reportsMode == rhs.reportsMode, lhs.automatic == rhs.automatic else { return false }
+        if lhs.reportsMode { return lhs.values == rhs.values }
+        // Live duty is used to seed a choice. Only its availability changes which modes are usable.
+        return lhs.supportsMode(automatic: false) == rhs.supportsMode(automatic: false)
     }
 
     var activeFields: [Field] {
@@ -190,6 +194,7 @@ struct MinerCoolingPreview: View {
     let mode: FleetPreferences.DashboardMode
     let info: MinerInfo?
     let canEdit: Bool
+    let minerName: String?
     private let live: LiveDestination?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var applied: MinerCoolingPreviewDraft
@@ -199,10 +204,12 @@ struct MinerCoolingPreview: View {
     @State private var failure: String?
     @State private var saveTask: Task<Void, Never>?
 
-    init(mode: FleetPreferences.DashboardMode, info: MinerInfo?, canEdit: Bool, live: LiveDestination? = nil) {
+    init(mode: FleetPreferences.DashboardMode, info: MinerInfo?, canEdit: Bool,
+         minerName: String? = nil, live: LiveDestination? = nil) {
         self.mode = mode
         self.info = info
         self.canEdit = canEdit
+        self.minerName = minerName
         self.live = live
         // Seed once. Updating a reading must not overwrite a user's draft.
         let initial = MinerCoolingPreviewDraft(info: info)
@@ -211,10 +218,12 @@ struct MinerCoolingPreview: View {
     }
 
     #if DEBUG
-    init(mode: FleetPreferences.DashboardMode, info: MinerInfo?, canEdit: Bool, live: LiveDestination? = nil, failure: String? = nil) {
+    init(mode: FleetPreferences.DashboardMode, info: MinerInfo?, canEdit: Bool, minerName: String? = nil,
+         live: LiveDestination? = nil, failure: String? = nil) {
         self.mode = mode
         self.info = info
         self.canEdit = canEdit
+        self.minerName = minerName
         self.live = live
         let initial = MinerCoolingPreviewDraft(info: info)
         _applied = State(initialValue: initial)
@@ -224,9 +233,36 @@ struct MinerCoolingPreview: View {
     #endif
 
     struct Review: Identifiable {
+        struct Change: Identifiable {
+            let id: String
+            let title: String
+            let current: String
+            let requested: String
+        }
+
         let id = UUID()
         let changes: [String: JSONValue]
         let json: String
+        let summary: [Change]
+
+        init(changes: [String: JSONValue], baseline: MinerCoolingPreviewDraft) throws {
+            self.changes = changes
+            json = try JSONValue.object(changes).prettyPrinted()
+            var summary: [Change] = []
+            if let automatic = MinerCoolingPreviewDraft.automaticMode(changes["autofanspeed"]) {
+                summary.append(Change(id: "mode", title: "Fan mode",
+                                      current: baseline.automatic.map { $0 ? "Automatic" : "Manual" } ?? "Not reported",
+                                      requested: automatic ? "Automatic" : "Manual"))
+            }
+            for field in [MinerCoolingPreviewDraft.Field.target, .minimum, .manual] {
+                guard let value = changes[field.rawValue]?.intValue else { continue }
+                let current = baseline.reportsMode ? baseline[field] : nil
+                summary.append(Change(id: field.rawValue, title: field.title,
+                                      current: current.map { "\($0) \(field.suffix)" } ?? "Not reported",
+                                      requested: "\(value) \(field.suffix)"))
+            }
+            self.summary = summary
+        }
     }
 
     private var changes: [String: JSONValue] {
@@ -239,37 +275,12 @@ struct MinerCoolingPreview: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let live {
-                    Label(live.target, systemImage: "network")
-                        .fleetFont(.footnote, weight: .semibold)
-                        .foregroundStyle(FleetTheme.secondary)
-                } else {
-                    Label("Demo only · No miner connected", systemImage: "sparkles")
-                        .fleetFont(.footnote, weight: .semibold)
-                        .foregroundStyle(FleetTheme.accent)
-                }
-                readings
-                if showsControls {
-                    controls.disabled(isApplying)
-                    Label("Too little cooling can overheat a miner. Thermal protection settings are unchanged.",
-                          systemImage: "exclamationmark.triangle")
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                    actions
-                } else {
-                    Label("Cooling controls unavailable for this miner.", systemImage: "lock")
-                        .fleetFont(.subheadline)
-                        .foregroundStyle(FleetTheme.secondary)
-                }
-                if review == nil, let failure {
-                    failureNotice(failure)
-                }
-            }
-            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        ViewThatFits(in: .vertical) {
+            pageContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { pageContent }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.cooling.preview")
         .background(FleetTheme.canvas)
         .navigationTitle("Cooling")
@@ -291,39 +302,36 @@ struct MinerCoolingPreview: View {
         }
     }
 
-    private var readings: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        let temperature = info.flatMap { FleetFormat.sensor($0, keys: "temp", allowNegative: true) }
-        let speed = info.flatMap { FleetFormat.sensor($0, keys: "fanspeed") }.flatMap { $0 <= 100 ? $0 : nil }
-        let rpm = info.flatMap { FleetFormat.sensor($0, keys: "fanrpm") }
-        return MinerControlsCard {
-            Label(live != nil && !canEdit ? "Last reported readings" : "Current readings", systemImage: "thermometer")
-                .fleetFont(.headline, weight: .semibold)
-                .accessibilityAddTraits(.isHeader)
-            layout {
-                reading("Chip temperature", value: FleetFormat.measurement(temperature, unit: "°C"), id: "temperatureReading")
-                reading("Fan speed", value: FleetFormat.measurement(speed, unit: "%"),
-                        detail: rpm.map { FleetFormat.measurement($0, unit: "RPM") }, id: "fanSpeedReading")
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MinerCoolingOverview(info: info, minerName: minerName ?? live?.target,
+                                 isDemo: live == nil, isCurrent: canEdit)
+            if showsControls {
+                FleetMinerDetailGrid(
+                    maximumColumns: FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize ? 2 : 1,
+                    minimumColumnWidth: 340,
+                    spacing: 14
+                ) {
+                    controls.disabled(isApplying)
+                    applyPanel
+                }
+            } else {
+                Label("Cooling controls unavailable for this miner.", systemImage: "lock")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fleetCard(padding: 16, border: FleetTheme.separator, cornerRadius: 18)
+                if let failure { failureNotice(failure) }
             }
         }
-    }
-
-    private func reading(_ title: String, value: String, detail: String? = nil, id: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-            Text(value).fleetFont(.title2, weight: .bold).monospacedDigit()
-                .accessibilityIdentifier("settings.cooling.\(id)")
-            if let detail { Text(detail).fleetFont(.caption).foregroundStyle(FleetTheme.secondary) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
     }
 
     private var controls: some View {
-        MinerControlsCard {
+        VStack(alignment: .leading, spacing: 9) {
             Label("Fan control", systemImage: "fan")
                 .fleetFont(.headline, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
                 .accessibilityAddTraits(.isHeader)
             modeSelector
             Text(draft.automatic == true
@@ -334,18 +342,38 @@ struct MinerCoolingPreview: View {
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(draft.activeFields, id: \.self) { field in
                 if let value = draft[field] {
-                    Divider().overlay(FleetTheme.separator)
                     adjuster(field, value: value)
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
+    }
+
+    private var applyPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Cooling changes", systemImage: "checkmark.shield")
+                .fleetFont(.headline, weight: .semibold)
+                .accessibilityAddTraits(.isHeader)
+            Label("High targets or low fan speeds can overheat the miner.", systemImage: "exclamationmark.triangle")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            actions
+            if review == nil, let failure { failureNotice(failure) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
     }
 
     private var modeTitle: String { draft.automatic == true ? "Automatic" : "Manual" }
 
     @ViewBuilder private var modeSelector: some View {
-        if draft.supportsMode(automatic: true) && draft.supportsMode(automatic: false) {
-            if dynamicTypeSize.isAccessibilitySize {
+        let supportsBothModes = draft.supportsMode(automatic: true) && draft.supportsMode(automatic: false)
+        let appliedModeIsUnavailable = applied.automatic.map { !applied.supportsMode(automatic: $0) } ?? false
+        if supportsBothModes || draft.automatic == nil || appliedModeIsUnavailable {
+            if dynamicTypeSize.isAccessibilitySize && supportsBothModes {
                 // Keep one selector while letting the visible label grow instead of truncating inside a segment.
                 let selection = Binding(get: { draft.automatic == true }, set: selectMode(automatic:))
                 Menu {
@@ -366,11 +394,14 @@ struct MinerCoolingPreview: View {
                 .accessibilityValue(modeTitle)
                 .accessibilityIdentifier("cooling.mode.menu")
             } else {
-                HStack(spacing: 0) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
                     modeButton("Automatic", automatic: true, id: "cooling.mode.automatic")
                     modeButton("Manual", automatic: false, id: "cooling.mode.manual")
                 }
-                .background(FleetTheme.raised, in: Capsule())
+                .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 26))
+                .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(FleetTheme.separator).allowsHitTesting(false) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Fan mode")
             }
@@ -383,6 +414,7 @@ struct MinerCoolingPreview: View {
 
     private func modeButton(_ title: String, automatic: Bool, id: String) -> some View {
         let selected = draft.automatic == automatic
+        let available = draft.supportsMode(automatic: automatic) || (!selected && applied.automatic == automatic)
         return Button {
             selectMode(automatic: automatic)
         } label: {
@@ -392,19 +424,26 @@ struct MinerCoolingPreview: View {
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
-                    if selected { Capsule().fill(FleetTheme.ink.opacity(0.14)).padding(3) }
+                    if selected { Capsule().fill(FleetTheme.accent.opacity(0.24)).padding(3) }
                 }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!available)
+        .opacity(available ? 1 : 0.5)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 
     private func selectMode(automatic: Bool) {
-        guard canEdit, !isApplying, draft.automatic != automatic, draft.supportsMode(automatic: automatic) else { return }
+        guard canEdit, !isApplying, draft.automatic != automatic else { return }
+        if !draft.supportsMode(automatic: automatic) {
+            guard applied.automatic == automatic else { return }
+            draft = applied
+        } else {
+            draft.select(automatic: automatic)
+        }
         FleetHaptics.light()
-        draft.select(automatic: automatic)
         result = nil
         failure = nil
     }
@@ -429,6 +468,9 @@ struct MinerCoolingPreview: View {
                 stepButton(field, increasing: true)
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func stepButton(_ field: MinerCoolingPreviewDraft.Field, increasing: Bool) -> some View {
@@ -456,8 +498,8 @@ struct MinerCoolingPreview: View {
                 guard canEdit, !isApplying, !changes.isEmpty else { return }
                 if direct {
                     apply(changes)
-                } else if let json = try? JSONValue.object(changes).prettyPrinted() {
-                    review = Review(changes: changes, json: json)
+                } else {
+                    review = try? Review(changes: changes, baseline: applied)
                 }
             } label: {
                 FleetPendingButtonLabel(title: title, pendingTitle: "Applying…", isPending: pending)
@@ -489,44 +531,82 @@ struct MinerCoolingPreview: View {
 
     func reviewSheet(_ request: Review) -> some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(live.map { "Apply these cooling settings to \($0.target)? Nothing is sent until you apply." }
-                         ?? "Review the cooling settings for this change. This demo does not send a request.")
-                        .fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
-                    MinerControlsCard {
-                        Label("JSON preview", systemImage: "curlybraces")
-                            .fleetFont(.headline, weight: .semibold)
-                        Text(request.json)
-                            .fleetFont(.body, design: .monospaced)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("cooling.review.json")
-                    }
-                    Button {
-                        apply(request.changes)
-                    } label: {
-                        FleetPendingButtonLabel(title: "Apply Changes", pendingTitle: "Applying…", isPending: isApplying)
-                    }
-                    .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
-                    .disabled(!canEdit || !showsControls || isApplying || request.changes != changes)
-                    .accessibilityLabel(isApplying ? "Applying…" : "Apply Changes")
-                    .accessibilityIdentifier("cooling.review.apply")
-                    if let failure { failureNotice(failure) }
-                }
-                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-            }
+            reviewContent(request)
             .background(FleetTheme.canvas)
             .navigationTitle("Review cooling changes")
             .navigationBarTitleDisplayMode(.inline)
+            #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { review = nil }
-                        .disabled(isApplying)
-                        .accessibilityIdentifier("cooling.review.cancel")
+                    reviewCancelButton
                 }
             }
+            #endif
         }
+        .fleetMinerDialog(width: 720, height: request.summary.count == 1 ? 460 : 600)
         .interactiveDismissDisabled(isApplying)
+    }
+
+    @ViewBuilder private func reviewContent(_ request: Review) -> some View {
+        #if os(macOS)
+        redesignedReviewContent(request)
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            redesignedReviewContent(request)
+        } else {
+            classicReviewContent(request)
+        }
+        #endif
+    }
+
+    private func redesignedReviewContent(_ request: Review) -> some View {
+        MinerCoolingReviewPage(request: request, target: live?.target ?? minerName ?? "Sample miner", isDemo: live == nil) {
+            #if os(macOS)
+            HStack {
+                reviewCancelButton
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    .keyboardShortcut(.cancelAction)
+                Spacer(minLength: 12)
+                reviewApplyButton(request, size: .compact)
+            }
+            #else
+            reviewApplyButton(request, size: .comfortable)
+            #endif
+        } status: {
+            if let failure { failureNotice(failure) }
+        }
+    }
+
+    private var reviewCancelButton: some View {
+        Button("Cancel") { review = nil }
+            .disabled(isApplying)
+            .accessibilityIdentifier("cooling.review.cancel")
+    }
+
+    private func classicReviewContent(_ request: Review) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(live.map { "Apply these cooling settings to \($0.target)? Nothing is sent until you apply." }
+                     ?? "Review the cooling settings for this change. This demo does not send a request.")
+                    .fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
+                coolingReviewJSON(request.json)
+                reviewApplyButton(request, size: .compact)
+                if let failure { failureNotice(failure) }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+    }
+
+    private func reviewApplyButton(_ request: Review, size: FleetPrimaryButtonStyle.Size) -> some View {
+        Button {
+            apply(request.changes)
+        } label: {
+            FleetPendingButtonLabel(title: "Apply Changes", pendingTitle: "Applying…", isPending: isApplying)
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(size: size, fullWidth: !FleetLayout.isMac))
+        .disabled(!canEdit || !showsControls || isApplying || request.changes != changes)
+        .accessibilityLabel(isApplying ? "Applying…" : "Apply Changes")
+        .accessibilityIdentifier("cooling.review.apply")
     }
 
     private func apply(_ changes: [String: JSONValue]) {
@@ -556,5 +636,157 @@ struct MinerCoolingPreview: View {
         result = "Applied in this demo. Nothing sent."
         review = nil
         FleetHaptics.success()
+    }
+}
+
+@MainActor private func coolingReviewJSON(_ json: String, fillsHeight: Bool = false) -> some View {
+    MinerControlsCard(fillsHeight: fillsHeight) {
+        Label("JSON preview", systemImage: "curlybraces")
+            .fleetFont(.headline, weight: .semibold)
+            .accessibilityAddTraits(.isHeader)
+        Text(json)
+            .fleetFont(.body, design: .monospaced)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("cooling.review.json")
+    }
+}
+
+struct MinerCoolingReviewPage<Action: View, Status: View>: View {
+    let request: MinerCoolingPreview.Review
+    let target: String
+    let isDemo: Bool
+    @ViewBuilder let action: Action
+    @ViewBuilder let status: Status
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var usesColumns: Bool { FleetLayout.isMac && !typeSize.isAccessibilitySize }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            pageContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { pageContent }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            action
+                .fleetReadableWidth()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .background(FleetTheme.canvas)
+                .overlay(alignment: .top) { Divider() }
+        }
+        .foregroundStyle(FleetTheme.ink)
+        .fleetPerformanceScreen("Review cooling changes")
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            status
+            #if os(macOS)
+            FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 260, spacing: 16) {
+                changeSummary
+                coolingReviewJSON(request.json, fillsHeight: usesColumns)
+            }
+            #else
+            changeSummary
+            coolingReviewJSON(request.json)
+            #endif
+            Label(warning, systemImage: "exclamationmark.triangle")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+    }
+
+    private var header: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                #if os(macOS)
+                Text("Review cooling changes")
+                    .fleetFont(.title2, weight: .bold)
+                    .accessibilityAddTraits(.isHeader)
+                #endif
+                Text("Target miner")
+                    .fleetFont(.footnote, weight: .semibold)
+                    .foregroundStyle(FleetTheme.secondary)
+                Text(target)
+                    .fleetFont(FleetLayout.isMac ? .headline : .title2, weight: .bold)
+                    .accessibilityAddTraits(FleetLayout.isMac ? [] : .isHeader)
+                    .accessibilityIdentifier("cooling.review.target")
+                if isDemo {
+                    Text("Applies to this demo only.")
+                        .fleetFont(.footnote)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "fan.fill")
+                    .fleetFont(.title2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 54, height: 54)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private var changeSummary: some View {
+        MinerControlsCard(fillsHeight: usesColumns) {
+            ForEach(request.summary) { change in
+                if change.id != request.summary.first?.id { Divider().padding(.vertical, 3) }
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(change.title)
+                        .fleetFont(.headline)
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 9))
+                        : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                    layout {
+                        value(change.current, label: "Current", tint: FleetTheme.secondary)
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "arrow.forward")
+                                .fleetFont(.footnote, weight: .semibold)
+                                .foregroundStyle(FleetTheme.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        value(change.requested, label: "Requested", tint: FleetTheme.accent)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("cooling.review.change.\(change.id)")
+            }
+        }
+    }
+
+    private func value(_ value: String, label: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .fleetFont(.footnote, weight: .medium)
+                .foregroundStyle(FleetTheme.secondary)
+            Text(value)
+                .fleetFont(.title3, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(tint)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+    }
+
+    private var warning: String {
+        if MinerCoolingPreviewDraft.automaticMode(request.changes["autofanspeed"]) == false {
+            return "Manual mode holds the selected fan speed. Low fan speeds can overheat the miner."
+        }
+        return "High temperature targets or low fan speeds can overheat the miner."
     }
 }

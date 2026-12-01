@@ -3,7 +3,7 @@ import XCTest
 extension HashFleetUITests {
     func testFleetToolsNativeSharingAndImportCancellation() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--demo"]
+        app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo"]
         app.launch()
         defer { app.terminate() }
         openFleetSettings(in: app)
@@ -90,18 +90,89 @@ extension HashFleetUITests {
     }
 
     func testFleetToolsThermalPageNeverConfiguresDemoMiners() throws {
+        assertDemoDoesNotConfigureAlertMiners(title: "Temperature", prefix: "temperatureAlerts")
+    }
+
+    func testFleetToolsPowerPageNeverConfiguresDemoMiners() throws {
+        assertDemoDoesNotConfigureAlertMiners(title: "Power", prefix: "powerAlerts")
+    }
+
+    private func assertDemoDoesNotConfigureAlertMiners(title: String, prefix: String) {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--demo"]
         app.launch()
         defer { app.terminate() }
         openFleetSettings(in: app)
-        let thermal = app.buttons["monitoring.temperatureAlerts"]
-        reveal(thermal, in: app)
-        thermal.tap()
-        XCTAssertTrue(app.navigationBars["Temperature alerts"].waitForExistence(timeout: 5))
+        let entry = app.buttons["monitoring.\(prefix)"]
+        reveal(entry, in: app)
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["\(title) alerts"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["No miners yet"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "temperatureAlerts.miner.")).count, 0)
-        recordScreenshot("Thermal alerts real-fleet guard", app: app)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(prefix).miner.")).count, 0)
+        recordScreenshot("\(title) alerts real-fleet guard", app: app)
+    }
+
+    func testCurrentTemperatureAlertsInBothAppearances() throws {
+        try captureCurrentAlertPages(title: "Temperature", prefix: "temperatureAlerts", draft: "72", screenshotNumber: 84)
+    }
+
+    func testCurrentPowerAlertsInBothAppearances() throws {
+        try captureCurrentAlertPages(title: "Power", prefix: "powerAlerts", draft: "125", screenshotNumber: 85)
+    }
+
+    private func captureCurrentAlertPages(title: String, prefix: String, draft: String, screenshotNumber: Int) throws {
+        XCUIDevice.shared.orientation = .portrait
+        let server = try LoopbackMinerServer()
+        let port = try XCTUnwrap(try server.start().split(separator: ":").last)
+        defer { server.stop() }
+
+        for appearance in ["dark", "light"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-test-loopback-review-port=\(port)",
+                                   "--ui-test-loopback-manual-refresh", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+            defer { app.terminate() }
+            openFleetSettings(in: app)
+            let entry = app.buttons["monitoring.\(prefix)"]
+            reveal(entry, in: app)
+            entry.tap()
+
+            let fleet = app.navigationBars["\(title) alerts"]
+            XCTAssertTrue(fleet.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["\(prefix).fleetHero"].exists)
+            let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(prefix).miner.")).firstMatch
+            XCTAssertTrue(miner.waitForExistence(timeout: 5))
+            XCTAssertTrue(miner.label.contains("Off"))
+            recordScreenshot("\(screenshotNumber)-iphone-\(appearance)", app: app)
+
+            miner.tap()
+            let editor = app.navigationBars["\(title) alert"]
+            XCTAssertTrue(editor.waitForExistence(timeout: 5))
+            let threshold = app.textFields["\(prefix).threshold"]
+            XCTAssertTrue(threshold.isHittable)
+            XCTAssertEqual(app.switches["\(prefix).enabled"].value as? String, "0")
+            XCTAssertFalse(app.buttons["\(prefix).save"].isEnabled)
+            recordScreenshot("\(screenshotNumber)-iphone-\(appearance)-editor", app: app)
+
+            if appearance == "dark" {
+                threshold.tap()
+                assertFleetEditingFieldAboveKeyboard(threshold, in: app, navigation: editor)
+                let original = try XCTUnwrap(threshold.value as? String)
+                threshold.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                threshold.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + draft)
+                editor.buttons["\(prefix).keyboardDone"].tap()
+                let save = app.buttons["\(prefix).save"]
+                XCTAssertTrue(save.isEnabled)
+                save.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["\(prefix).saved"].firstMatch.waitForExistence(timeout: 5))
+                editor.buttons["BackButton"].tap()
+                XCTAssertTrue(fleet.waitForExistence(timeout: 5))
+                XCTAssertTrue(miner.label.contains(draft))
+                XCTAssertTrue(miner.label.contains("Off"))
+            }
+        }
+        XCTAssertTrue(server.writes.isEmpty)
     }
 
     func testAlertKeyboardsKeepBothThresholdDraftsWithoutSaving() throws {

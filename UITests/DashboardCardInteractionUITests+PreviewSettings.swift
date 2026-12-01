@@ -431,6 +431,7 @@ extension DashboardCardInteractionUITests {
         reveal(cooling, in: app)
         cooling.tap()
         XCTAssertTrue(app.buttons["Review cooling change"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["DEMO · NO MINER CONNECTED"].exists)
         XCTAssertFalse(app.buttons["cooling.commit"].exists)
     }
 
@@ -478,6 +479,7 @@ extension DashboardCardInteractionUITests {
         XCTAssertTrue(app.buttons["settings.preview.diagnostics"].exists)
         XCTAssertTrue(app.buttons["settings.preview.compatibility"].exists)
         XCTAssertFalse(app.buttons["settings.preview.firmware"].exists)
+        XCTAssertFalse(app.buttons["settings.preview.firmwareExtras"].exists)
         capture("Full View Miner settings read only", app)
     }
 

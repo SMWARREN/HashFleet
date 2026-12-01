@@ -6,6 +6,16 @@ import HashFleetCore
 
 @MainActor
 struct FleetFirmwareTelemetryRenderTests {
+    private func renderTelemetry<Content: View>(
+        _ view: Content, width: CGFloat = 390, height: CGFloat
+    ) async throws -> FleetRenderedView {
+        // Match the production scroll page's top anchor when the expanded grid is taller than the capture.
+        try await FleetViewRenderHarness.render(
+            view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading),
+            width: width, height: height
+        )
+    }
+
     @Test(arguments: [CGFloat(390), CGFloat(1000)])
     func actualDomainAndPoolViewRendersSixteenDomainsWithoutRawSecrets(width: CGFloat) async throws {
         let rates = Array(repeating: JSONValue.integer(500), count: 8)
@@ -22,7 +32,7 @@ struct FleetFirmwareTelemetryRenderTests {
         ])
         let view = FirmwareTelemetryView(info: info, observedAt: .now, minerIdentity: "fixture",
             isCached: false, error: nil, isReconnecting: false, freshness: nil, initiallyExpanded: true)
-        let rendered = try await FleetViewRenderHarness.render(view, width: width, height: 2600)
+        let rendered = try await renderTelemetry(view, width: width, height: 2600)
         let text = rendered.visibleText.lowercased()
         #expect(rendered.pixelVariation > 8)
         #expect(text.contains("asic hashrate"))
@@ -38,11 +48,12 @@ struct FleetFirmwareTelemetryRenderTests {
         let view = FirmwareTelemetryView(info: MinerInfo(raw: [:]), observedAt: nil,
             minerIdentity: "fixture", isCached: true, error: nil, isReconnecting: false, freshness: nil,
             initiallyExpanded: true)
-        let rendered = try await FleetViewRenderHarness.render(view, height: 650)
+        let rendered = try await renderTelemetry(view, height: 650)
         let text = rendered.visibleText.lowercased()
-        #expect(text.contains("last known asic hashrate"))
-        #expect(text.contains("not reported"))
+        #expect(text.contains("per-domain hashrate unavailable"))
+        #expect(text.contains("last available snapshot"))
         #expect(text.contains("active pool not reported"))
+        #expect(!text.contains("last known miner total"))
         #expect(text.contains("0 gh/s") == false)
     }
 
@@ -58,7 +69,7 @@ struct FleetFirmwareTelemetryRenderTests {
         let info = fixtureInfo()
         let view = FirmwareTelemetryView(info: info, observedAt: .now, minerIdentity: "fixture",
             isCached: false, error: nil, isReconnecting: false, freshness: nil)
-        let rendered = try await FleetViewRenderHarness.render(view, width: 390, height: 1_200)
+        let rendered = try await renderTelemetry(view, height: 1_200)
         let text = rendered.visibleText.lowercased()
         #expect(text.contains("asic hashrate"))
         #expect(text.contains("chip-domain readings"))
@@ -71,7 +82,7 @@ struct FleetFirmwareTelemetryRenderTests {
     func expandedGridRendersAtNarrowAndWideWidths(width: CGFloat) async throws {
         let view = FirmwareTelemetryView(info: fixtureInfo(), observedAt: .now, minerIdentity: "fixture",
             isCached: false, error: nil, isReconnecting: false, freshness: nil, initiallyExpanded: true)
-        let rendered = try await FleetViewRenderHarness.render(view, width: width, height: 2_600)
+        let rendered = try await renderTelemetry(view, width: width, height: 2_600)
         #expect(rendered.pixelVariation > 8)
         #expect(rendered.visibleText.lowercased().contains("domain 8"))
         #expect(rendered.visibleText.lowercased().contains("fixture connection denied"))
@@ -82,7 +93,7 @@ struct FleetFirmwareTelemetryRenderTests {
         let view = FirmwareTelemetryView(info: fixtureInfo(), observedAt: .now, minerIdentity: "fixture",
             isCached: false, error: nil, isReconnecting: false, freshness: nil, initiallyExpanded: true)
             .environment(\.dynamicTypeSize, .accessibility2)
-        let rendered = try await FleetViewRenderHarness.render(view, width: 1_280, height: 3_600)
+        let rendered = try await FleetViewRenderHarness.render(ScrollView { view }, width: 1_280, height: 3_600)
         #expect(rendered.pixelVariation > 8)
         #expect(rendered.visibleText.lowercased().contains("domain 8"))
         #expect(rendered.visibleText.lowercased().contains("fixture connection denied"))

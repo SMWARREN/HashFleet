@@ -10,6 +10,8 @@ import HashFleetWatchCore
 /// - `--ui-testing-offline`: every fixture fetch fails.
 /// - `--demo`: starts in the isolated demo store. The real store is only constructed when demo is exited.
 struct WatchLaunchConfiguration: Sendable {
+    enum SetupFixture: Sendable { case review, capacity }
+
     var isUITesting = false
     var seedsFixtures = false
     var usesStaleReadings = false
@@ -17,6 +19,7 @@ struct WatchLaunchConfiguration: Sendable {
     var startsInDemo = false
     var usesSlowRefresh = false
     var discoveryFixture = UITestingMinerDiscovery.Mode.empty
+    var setupFixture: SetupFixture?
 
     static var current: WatchLaunchConfiguration {
         parse(ProcessInfo.processInfo.arguments)
@@ -34,7 +37,25 @@ struct WatchLaunchConfiguration: Sendable {
         if arguments.contains("--ui-testing-discovery-found") { configuration.discoveryFixture = .found }
         if arguments.contains("--ui-testing-discovery-stalled") { configuration.discoveryFixture = .stalled }
         if arguments.contains("--ui-testing-discovery-unavailable") { configuration.discoveryFixture = .unavailable }
+        #if DEBUG
+        if arguments.contains("--ui-testing-import-full") {
+            configuration.setupFixture = .capacity
+        } else if arguments.contains("--ui-testing-import") {
+            configuration.setupFixture = .review
+        }
+        #endif
         return configuration
+    }
+
+    @MainActor
+    func makeConfigurationReceiver() -> WatchConfigurationReceiver {
+        guard setupFixture != nil else { return WatchConfigurationReceiver() }
+        let receiver = WatchConfigurationReceiver(defaults: nil)
+        receiver.pending = try? WatchFleetSetupTransfer(miners: [
+            WatchMiner(name: "Garage Gamma", address: "192.168.1.21"),
+            WatchMiner(name: "Workshop Bitaxe Gamma", address: "workshop-gamma.local:8080")
+        ])
+        return receiver
     }
 
     /// Test launches never construct a live discovery scanner. Production scans still start only in an active real scene.
@@ -60,10 +81,15 @@ struct WatchLaunchConfiguration: Sendable {
         }
         let client = UITestingReadingClient(isOffline: isOffline, usesStaleReadings: usesStaleReadings, usesSlowRefresh: usesSlowRefresh)
         let store = WatchFleetStore(storageURL: nil, client: client)
-        if seedsFixtures {
+        if seedsFixtures || setupFixture != nil {
             try? store.addMiner(name: "Gamma A", address: "192.168.1.21")
             try? store.addMiner(name: "Gamma B", address: "192.168.1.22")
             try? store.addMiner(name: "Duo", address: "192.168.1.26")
+        }
+        if setupFixture == .capacity {
+            for index in store.miners.count..<WatchFleetLimits.maximumMiners {
+                try? store.addMiner(name: "Fixture miner \(index + 1)", address: "192.168.1.\(80 + index)")
+            }
         }
         return store
     }
@@ -75,7 +101,8 @@ struct UITestingMinerDiscovery: WatchMinerDiscovering {
     let mode: Mode
 
     func scan(onProgress: @escaping @Sendable (WatchDiscoveryProgress) async -> Void) async throws -> WatchDiscoveryResult {
-        await onProgress(WatchDiscoveryProgress(miners: [], completedHosts: 1, totalHosts: 253, isPartialSubnet: false))
+        let checked = mode == .stalled ? 96 : 1
+        await onProgress(WatchDiscoveryProgress(miners: [], completedHosts: checked, totalHosts: 253, isPartialSubnet: false))
         if mode == .stalled { try await Task.sleep(for: .seconds(3_600)) }
         try Task.checkCancellation()
         if mode == .unavailable { throw WatchDiscoveryError.noLocalWiFi }

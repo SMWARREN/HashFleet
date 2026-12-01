@@ -28,7 +28,9 @@ struct UtilityRenderingCoverageTests {
         let noData = try await FleetViewRenderHarness.render(NavigationStack {
             NetworkInsightsView(fleet: empty.store, insights: empty.insights)
         }, width: 390, height: 1500)
-        #expect(noData.visibleText.contains("Load public data"))
+        #expect(noData.visibleText.contains("External network data is off"))
+        #expect(noData.visibleText.contains("Open Fleet Preferences"))
+        #expect(!noData.visibleText.contains("Load public data"))
         #expect(!noData.visibleText.contains("Unavailable"))
 
         let blocked = try FleetRenderFixture(demo: false)
@@ -60,8 +62,17 @@ struct UtilityRenderingCoverageTests {
         let empty = try await FleetViewRenderHarness.render(NavigationStack {
             PoolStatsHubView(fleet: fixture.store)
         }, width: 390, height: 1000)
-        #expect(empty.visibleText.contains("No configured mining pools reported by online miners."))
-        #expect(empty.visibleText.contains("CKPool, SoloFury or SoloPool"))
+        #expect(empty.visibleText.contains("No pools to show yet"))
+        #expect(empty.visibleText.contains("Add a miner"))
+        #expect(empty.visibleText.contains("CKPool, SoloFury, and SoloPool"))
+
+        fixture.store.devices = [MinerDevice(name: "Workbench", address: "127.0.0.1")]
+        let waitingForReadings = try await FleetViewRenderHarness.render(NavigationStack {
+            PoolStatsHubView(fleet: fixture.store)
+        }, width: 390, height: 1000)
+        #expect(waitingForReadings.visibleText.contains("No pools to show yet"))
+        #expect(waitingForReadings.visibleText.contains("Refresh fleet"))
+        #expect(!waitingForReadings.visibleText.contains("Add a miner"))
     }
 
     @Test("Electricity estimates render unknown readings and demo-simulated readings")
@@ -104,7 +115,8 @@ struct UtilityRenderingCoverageTests {
         #expect(emptyView.visibleText.contains("Fleet Reports"))
         #expect(emptyView.visibleText.contains("No miners to report"))
         #expect(emptyView.visibleText.contains("You can still export this empty report."))
-        #expect(emptyView.visibleText.contains("Preview PDF") && emptyView.visibleText.contains("Save CSV"))
+        #expect(emptyView.visibleText.contains("Preview PDF"))
+        #expect(emptyView.visibleText.contains("CSV") && emptyView.visibleText.contains("Save"))
 
         let capturedAt = Date()
         let sampleFixture = try FleetRenderFixture(demo: true)

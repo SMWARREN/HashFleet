@@ -1,65 +1,198 @@
 import HashFleetWatchCore
 import SwiftUI
 
-/// Search status stays on the fleet screen so there is no keyboard or phone-dependent setup step.
-struct WatchDiscoverySection: View {
+/// Keeps automatic discovery visible on the fleet and opens the dedicated view for manual scans.
+struct WatchDiscoveryControls: View {
+    let discovery: WatchMinerDiscoveryController
+    var showsManualSetup = false
+
+    var body: some View {
+        if discovery.isScanning {
+            WatchScanProgress(discovery: discovery)
+            WatchStopScanButton(discovery: discovery)
+        } else {
+            WatchScanResult(discovery: discovery)
+            NavigationLink(value: WatchRoute.scan) {
+                Label("Scan for miners", systemImage: "wifi")
+            }
+            .accessibilityIdentifier("watch.discovery.scan")
+            .accessibilityHint("Scans the Watch’s local Wi-Fi and saves compatible miners.")
+        }
+        if showsManualSetup { WatchAddMinerLink() }
+        WatchScanNotes(discovery: discovery)
+    }
+}
+
+struct WatchScanView: View {
     let discovery: WatchMinerDiscoveryController
     let store: WatchFleetStore
 
+    @Environment(\.dismiss) private var dismiss
+    @State private var hasStarted = false
+
     var body: some View {
-        Section {
+        List {
             if discovery.isScanning {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Finding miners", systemImage: "wifi")
-                        .font(.headline)
-                    if discovery.totalHosts > 0 {
-                        ProgressView(value: Double(discovery.completedHosts), total: Double(discovery.totalHosts))
-                        Text("\(discovery.completedHosts) of \(discovery.totalHosts) checked · \(discovery.foundCount) found")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ProgressView()
-                        Text("Looking on the Watch’s Wi-Fi…")
-                            .font(.footnote)
+                WatchScanProgress(discovery: discovery)
+                WatchStopScanButton(discovery: discovery)
+                WatchScanNotes(discovery: discovery)
+            } else if hasStarted {
+                WatchScanResult(discovery: discovery)
+                WatchScanNotes(discovery: discovery)
+
+                if discovery.outcome == .completed && discovery.foundCount > 0 && !discovery.reachedTimeLimit {
+                    primaryAction("View fleet", symbol: "square.grid.2x2", identifier: "watch.discovery.viewFleet") {
+                        dismiss()
+                    }
+                } else {
+                    primaryAction("Scan again", symbol: "arrow.clockwise", identifier: "watch.discovery.scanAgain") {
+                        discovery.start(store: store)
                     }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("watch.discovery.progress")
-
-                Button("Stop search", systemImage: "stop.circle") { discovery.cancel() }
-                    .accessibilityIdentifier("watch.discovery.stop")
-            } else {
-                Button("Scan for miners", systemImage: "wifi") { discovery.start(store: store) }
-                    .accessibilityIdentifier("watch.discovery.scan")
-                    .accessibilityHint("Finds and saves compatible miners on the Watch’s local Wi-Fi. Miner settings are never changed.")
-
-                if let message = discovery.message {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: discovery.addedCount == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(discovery.addedCount == nil ? Color.hashCaution : Color.hashGold)
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(Color.primary)
-                    }
-                    .padding(8)
-                    .background(
-                        (discovery.addedCount == nil ? Color.hashCaution : Color.hashGold).opacity(0.15),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
-                    .accessibilityIdentifier("watch.discovery.result")
-                }
+                WatchAddMinerLink()
             }
+        }
+        .navigationTitle("Scan")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("watch.discovery.page")
+        .task {
+            guard !hasStarted else { return }
+            hasStarted = true
+            discovery.start(store: store)
+        }
+    }
 
-            if discovery.isPartialSubnet {
-                Text("Large network: only this Watch’s local address block is searched. Manual setup can reach other local addresses.")
-                    .font(.footnote)
+    private func primaryAction(
+        _ title: LocalizedStringKey,
+        symbol: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.footnote.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .foregroundStyle(.black)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color.hashGold)
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct WatchScanProgress: View {
+    let discovery: WatchMinerDiscoveryController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label("Finding miners", systemImage: "wifi")
+                .font(.headline)
+                .foregroundStyle(Color.hashGold)
+            if discovery.totalHosts > 0 {
+                ProgressView(value: Double(discovery.completedHosts), total: Double(discovery.totalHosts))
+                    .tint(Color.hashGold)
+                    .accessibilityHidden(true)
+                Text("\(discovery.completedHosts) of \(discovery.totalHosts) addresses checked")
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                Text(discovery.foundCount == 1 ? "1 miner found" : "\(discovery.foundCount) miners found")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                        .accessibilityHidden(true)
+                    Text("Checking local Wi-Fi…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            if discovery.reachedTimeLimit {
-                Text("Search time limit reached. Results may be incomplete. You can scan again.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.hashCaution)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 3)
+        .listRowBackground(WatchFleetCardBackground())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("watch.discovery.progress")
+    }
+}
+
+private struct WatchStopScanButton: View {
+    let discovery: WatchMinerDiscoveryController
+
+    var body: some View {
+        Button("Stop search", systemImage: "stop.circle") { discovery.cancel() }
+            .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Color.hashPanel))
+            .accessibilityIdentifier("watch.discovery.stop")
+    }
+}
+
+private struct WatchScanResult: View {
+    let discovery: WatchMinerDiscoveryController
+
+    var body: some View {
+        if let outcome = discovery.outcome, let message = discovery.message {
+            let appearance = appearance(for: outcome)
+            VStack(alignment: .leading, spacing: 5) {
+                Label(appearance.title, systemImage: appearance.symbol)
+                    .font(.headline)
+                    .foregroundStyle(appearance.tint)
+                if outcome == .stopped {
+                    Text("Your Watch kept its saved miners.")
+                } else if outcome == .completed && discovery.foundCount == 0 {
+                    Text("Check Wi-Fi and make sure your miners are reachable.")
+                } else {
+                    Text(message)
+                }
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .listRowBackground(WatchFleetCardBackground())
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("watch.discovery.result")
+        }
+    }
+
+    private func appearance(for outcome: WatchMinerDiscoveryController.Outcome) -> (title: LocalizedStringKey, symbol: String, tint: Color) {
+        switch outcome {
+        case .completed where discovery.foundCount == 0:
+            ("No miners found", "magnifyingglass", .hashGold)
+        case .completed:
+            ("Scan complete", "checkmark.circle.fill", .hashPositive)
+        case .stopped:
+            ("Search stopped", "stop.circle", .hashGold)
+        case .paused:
+            ("Search paused", "pause.circle", .hashGold)
+        case .couldNotSave:
+            ("Couldn’t save miners", "exclamationmark.triangle.fill", .hashCaution)
+        case .failed(.noLocalWiFi):
+            ("Wi-Fi needed", "wifi.exclamationmark", .hashCaution)
+        case .failed(.lowPowerMode):
+            ("Low Power Mode", "battery.25", .hashCaution)
+        case .failed:
+            ("Couldn’t scan", "exclamationmark.triangle.fill", .hashCaution)
+        }
+    }
+}
+
+private struct WatchScanNotes: View {
+    let discovery: WatchMinerDiscoveryController
+
+    var body: some View {
+        if discovery.isPartialSubnet && (discovery.isScanning || discovery.outcome == .completed) {
+            Label("Only this Watch’s local address block is scanned. Use Add miner for other local addresses.", systemImage: "network")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        if discovery.reachedTimeLimit && discovery.outcome == .completed {
+            Label("Time limit reached. Results may be incomplete.", systemImage: "clock")
+                .font(.caption)
+                .foregroundStyle(Color.hashCaution)
         }
     }
 }

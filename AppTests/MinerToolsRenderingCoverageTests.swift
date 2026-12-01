@@ -18,7 +18,22 @@ struct MinerToolsRenderingCoverageTests {
         #expect(!view.canWrite)
         #expect(view.resolvedEndpoint == endpoint)
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { view }, height: 2_400)
+        #expect(view.model.response.isEmpty && !view.model.isRunning)
+        #expect(view.pending == nil)
+        if endpoint == .restart {
+            #expect(rendered.visibleText.contains("Review restart"))
+            #expect(rendered.visibleText.contains("Restart is locked in demo mode."))
+            if view.simpleCommandEffect == nil {
+                #expect(rendered.recognizes("POST /api/system/restart", allowingLineWraps: true))
+            }
+            return
+        }
         #expect(rendered.recognizes("\(endpoint.method) \(endpoint.path)", allowingLineWraps: true))
+        if endpoint == .info {
+            #expect(rendered.visibleText.contains("Read system info"))
+            #expect(rendered.visibleText.contains("System info reads are disabled in demo mode."))
+            return
+        }
         switch endpoint {
         case .updatePool(let slot):
             #expect(rendered.visibleText.contains("Update pool slot"))
@@ -35,8 +50,6 @@ struct MinerToolsRenderingCoverageTests {
         // punctuation and the numeric title glyph remain separate acceptance gaps.
         let action = MinerRequestSafety.isWrite(endpoint) ? "Review request" : "Send read request"
         #expect(rendered.visibleText.contains(action))
-        #expect(view.model.response.isEmpty && !view.model.isRunning)
-        #expect(view.pending == nil)
         if view.needsJSON {
             #expect(rendered.visibleText.contains("JSON request body"))
             #expect(rendered.visibleText.contains("Only included keys will be sent"))
@@ -64,12 +77,12 @@ struct MinerToolsRenderingCoverageTests {
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { view }, height: 7_800)
         #expect(rendered.visibleText.contains("Endpoint explorer"))
         #expect(rendered.visibleText.contains("Firmware-dependent capabilities"))
-        #expect(rendered.visibleText.contains("Demo mode never contacts a miner or executes writes"))
+        #expect(rendered.visibleText.contains("Demo mode previews operations without sending requests"))
         #expect(rendered.visibleText.contains("Writes always require exact review"))
         #expect(rendered.visibleText.contains("Read endpoints"))
         #expect(rendered.visibleText.contains("Write endpoints"))
         #expect(rendered.visibleText.contains("Support: unverified on this firmware"))
-        #expect(!rendered.visibleText.contains("Detected ESP-Miner-compatible API"))
+        #expect(!rendered.visibleText.contains("Detected miner-compatible API"))
         #expect(fixture.store.capabilities.reports.isEmpty)
     }
 
@@ -94,12 +107,13 @@ struct MinerToolsRenderingCoverageTests {
         await fixture.store.capabilities.check(device: device, isDemo: false)
         let report = try #require(fixture.store.capabilities.reports[device.id])
         #expect(report.infoStatus.isFailed)
+        #expect(report.asicStatus.isFailed)
         let failed = try await FleetViewRenderHarness.render(NavigationStack {
             MinerCompatibilityView(device: device, store: fixture.store, insights: fixture.insights)
         }, height: 2_200)
         #expect(failed.visibleText.contains("Check incomplete"))
-        #expect(failed.visibleText.contains("does not mean your hardware is unsupported"))
-        #expect(failed.visibleText.contains("The previous attempt did not finish"))
+        #expect(failed.visibleText.contains("Support for both is still unknown."))
+        #expect(failed.visibleText.contains("Try again"))
         #expect(sample.pngData != failed.pngData)
         fixture.store.capabilities.reset()
         #expect(fixture.store.capabilities.reports.isEmpty)
@@ -116,11 +130,11 @@ struct MinerToolsRenderingCoverageTests {
             staged += 1
         }
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { view }, height: 1_800)
-        #expect(rendered.visibleText.contains("Custom firmware settings editor"))
-        #expect(rendered.visibleText.contains("JSON Payload (Object Only)"))
+        #expect(rendered.visibleText.contains("Request JSON editor"))
+        #expect(rendered.visibleText.contains("JSON payload"))
         #expect(rendered.visibleText.contains("fixture_custom"))
-        #expect(rendered.visibleText.contains("Nothing is sent until confirmed with APPLY"))
-        let notice = demo ? "Demo mode: mutations are locked" : "Miner is offline or stale. Settings are read-only"
+        #expect(rendered.visibleText.contains("type APPLY to send the request"))
+        let notice = demo ? "sending locked" : "Miner is offline or stale. Settings are read-only"
         #expect(rendered.visibleText.contains(notice))
         #expect(staged == 0)
     }
@@ -153,8 +167,8 @@ struct MinerToolsRenderingCoverageTests {
         let view = MinerLiveView(device: device, isDemo: true, initialEndpoint: endpoint)
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { view }, height: 1_800)
         #expect(rendered.visibleText.contains(endpoint.path))
-        #expect(rendered.visibleText.contains("Demo mode does not open WebSocket"))
-        #expect(rendered.visibleText.contains("No frames yet"))
+        #expect(rendered.visibleText.contains("Live connections are off in demo mode"))
+        #expect(rendered.visibleText.contains(endpoint == .logWebSocket ? "No logs yet" : "No frames yet"))
         #expect(!rendered.visibleText.contains("Connected"))
     }
 }

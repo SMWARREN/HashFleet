@@ -390,19 +390,67 @@ extension MinerDetailView {
         .accessibilityIdentifier("detail.compatibility")
     }
 
-    @ViewBuilder private var diagnosticsLink: some View {
+    @ViewBuilder var diagnosticsLink: some View {
         if let info {
             NavigationLink {
-                ScrollView {
-                    MinerDiagnosticsView(model: MinerDiagnosticsModel(info: info)).padding(20)
-                }
-                .background(FleetTheme.canvas)
-                .navigationTitle("Diagnostics")
+                diagnosticsDestination(info)
             } label: {
                 toolRow("Diagnostics", subtitle: "Clocks, cooling, energy and pool state", symbol: "stethoscope")
             }
             .accessibilityIdentifier("detail.diagnostics")
         }
+    }
+
+    @ViewBuilder private func diagnosticsDestination(_ info: MinerInfo) -> some View {
+        let model = MinerDiagnosticsModel(info: info)
+        #if os(macOS)
+        MinerDiagnosticsView(model: model, page: diagnosticsPageContext)
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            MinerDiagnosticsView(model: model, page: diagnosticsPageContext)
+        } else {
+            ScrollView {
+                MinerDiagnosticsView(model: model).padding(20)
+            }
+            .background(FleetTheme.canvas)
+            .navigationTitle("Diagnostics")
+        }
+        #endif
+    }
+
+    private var diagnosticsPageContext: MinerDiagnosticsView.PageContext {
+        .init(minerName: currentDevice.name, readingSource: diagnosticsReadingSource)
+    }
+
+    private var diagnosticsReadingSource: String {
+        if store.isDemo { return "Simulated readings" }
+        if snapshot?.isCached == true || snapshot?.error != nil || snapshot?.isReconnecting == true {
+            return "Last available readings"
+        }
+        return "Read-only miner readings"
+    }
+
+    private var usesReadOnlyDriver: Bool {
+        !store.isDemo && store.minerDriverCapabilities(for: currentDevice, info: info).isReadOnly
+    }
+
+    var endpointExplorerLink: some View {
+        NavigationLink {
+            MinerEndpointCatalogView(device: device, store: store, insights: insights)
+        } label: {
+            toolRow("Endpoint explorer", subtitle: usesReadOnlyDriver ? "Read the miner's system-info response"
+                    : "Browse firmware reads, streams, and write operations", symbol: "terminal")
+        }
+        .accessibilityIdentifier("detail.endpointExplorer")
+    }
+
+    var liveConsoleLink: some View {
+        NavigationLink {
+            MinerLiveView(device: device, isDemo: store.isDemo, navigationIdentity: navigationIdentity)
+        } label: {
+            toolRow("Live console", subtitle: "WebSocket telemetry and logs", symbol: "waveform.path.ecg")
+        }
+        .accessibilityIdentifier("detail.liveConsole")
     }
 
     private var rawAPITools: some View {
@@ -413,24 +461,16 @@ extension MinerDetailView {
                 toolRow("Raw API", subtitle: "Read the miner's system-info response", symbol: "curlybraces")
             }
             .accessibilityIdentifier("detail.rawAPI")
-            NavigationLink {
-                MinerEndpointCatalogView(device: device, store: store, insights: insights)
-            } label: {
-                toolRow("Endpoint explorer", subtitle: "Every read, write and firmware operation", symbol: "terminal")
+            endpointExplorerLink
+            if !usesReadOnlyDriver {
+                NavigationLink {
+                    MinerCustomJSONRoute(device: device, store: store, insights: insights)
+                } label: {
+                    toolRow("Custom firmware JSON", subtitle: "Inspect and review firmware-specific changes", symbol: "chevron.left.forwardslash.chevron.right")
+                }
+                .accessibilityIdentifier("detail.customJSON")
+                liveConsoleLink
             }
-            .accessibilityIdentifier("detail.endpointExplorer")
-            NavigationLink {
-                MinerCustomJSONRoute(device: device, store: store, insights: insights)
-            } label: {
-                toolRow("Custom firmware JSON", subtitle: "Inspect and review firmware-specific changes", symbol: "chevron.left.forwardslash.chevron.right")
-            }
-            .accessibilityIdentifier("detail.customJSON")
-            NavigationLink {
-                MinerLiveView(device: device, isDemo: store.isDemo, navigationIdentity: navigationIdentity)
-            } label: {
-                toolRow("Live console", subtitle: "WebSocket telemetry and logs", symbol: "waveform.path.ecg")
-            }
-            .accessibilityIdentifier("detail.liveConsole")
         }
     }
 
@@ -471,8 +511,6 @@ extension MinerDetailView {
     }
 
     func promptToRenameMiner() {
-        renameDraft = currentDevice.name
-        renameError = nil
         showsRenamePrompt = true
     }
 }
@@ -482,46 +520,23 @@ struct MinerLocalManagementDialogs: ViewModifier {
     let device: MinerDevice
     let store: FleetStore
     @Binding var showsRename: Bool
-    @Binding var renameDraft: String
-    @Binding var renameError: String?
     @Binding var showsRemoval: Bool
+    @Environment(\.dismiss) private var dismissDetail
+    @State private var didRemoveMiner = false
 
     func body(content: Content) -> some View {
-        content.alert("Rename miner", isPresented: $showsRename) {
-            TextField("Name (optional)", text: $renameDraft)
-                .textInputAutocapitalization(.words)
-            Button("Save") { renameMiner() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This changes the name shown in Hash Fleet only. Leave it blank to use the automatic model name.")
+        content.sheet(isPresented: $showsRename) {
+            MinerRenameSheet(store: store, device: device)
         }
-        .alert("Unable to rename miner", isPresented: Binding(
-            get: { renameError != nil },
-            set: { if !$0 { renameError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(renameError ?? "The local name could not be saved.")
-        }
-        .confirmationDialog(
-            "Remove \(device.name) from Hash Fleet?",
-            isPresented: $showsRemoval,
-            titleVisibility: .visible
-        ) {
-            MinerRemoveFromFleetButton(store: store, device: device)
-            // Adaptive popovers can omit role-cancel buttons. Keep an explicit safe option.
-            Button("Keep miner") {}
-        } message: {
-            Text("This removes the saved miner from the app only. It does not reset, rename, " +
-                "or otherwise change the hardware.")
+        .sheet(isPresented: $showsRemoval, onDismiss: finishRemoval) {
+            MinerRemoveConfirmation(store: store, device: device) { didRemoveMiner = true }
         }
     }
 
-    private func renameMiner() {
-        do {
-            try store.rename(device, name: renameDraft)
-        } catch {
-            renameError = error.localizedDescription
-        }
+    private func finishRemoval() {
+        guard didRemoveMiner else { return }
+        didRemoveMiner = false
+        dismissDetail()
     }
+
 }

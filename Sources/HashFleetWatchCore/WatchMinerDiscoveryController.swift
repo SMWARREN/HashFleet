@@ -6,6 +6,14 @@ import Observation
 @MainActor
 @Observable
 public final class WatchMinerDiscoveryController {
+    public enum Outcome: Sendable, Equatable {
+        case completed
+        case stopped
+        case paused
+        case couldNotSave
+        case failed(WatchDiscoveryError)
+    }
+
     public private(set) var isScanning = false
     public private(set) var isPaused = false
     public private(set) var completedHosts = 0
@@ -13,6 +21,7 @@ public final class WatchMinerDiscoveryController {
     public private(set) var foundCount = 0
     public private(set) var addedCount: Int?
     public private(set) var message: String?
+    public private(set) var outcome: Outcome?
     public private(set) var isPartialSubnet = false
     public private(set) var reachedTimeLimit = false
 
@@ -45,6 +54,7 @@ public final class WatchMinerDiscoveryController {
     public func start(store: WatchFleetStore) {
         guard !store.isDemo, !isScanning else { return }
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
+            outcome = .failed(.lowPowerMode)
             message = WatchDiscoveryError.lowPowerMode.errorDescription
             return
         }
@@ -52,17 +62,10 @@ public final class WatchMinerDiscoveryController {
         let id = UUID()
         let initiallyKnown = Set(store.miners.map { $0.address })
         self.initiallyKnown = initiallyKnown
-        latestDiscoveries = []
+        clearScanStatus()
         scanID = id
         isScanning = true
         isPaused = false
-        completedHosts = 0
-        totalHosts = 0
-        foundCount = 0
-        addedCount = nil
-        message = nil
-        isPartialSubnet = false
-        reachedTimeLimit = false
         scanTask = Task { [weak self, discovery] in
             do {
                 let result = try await discovery.scan { [weak self] progress in
@@ -86,7 +89,15 @@ public final class WatchMinerDiscoveryController {
         scanTask = nil
         isScanning = false
         isPaused = false
+        outcome = .stopped
         message = "Search stopped. Your saved miners are unchanged."
+    }
+
+    /// Discards results and pending discoveries once the user has cleared the fleet.
+    public func fleetWasCleared() {
+        cancel()
+        attemptedAutomaticScan = true
+        clearScanStatus()
     }
 
     /// Only genuine background entry interrupts the scan. Save already validated discoveries before watchOS
@@ -101,6 +112,7 @@ public final class WatchMinerDiscoveryController {
         ), store: store, initiallyKnown: initiallyKnown, scanID: id)
         task?.cancel()
         isPaused = true
+        outcome = .paused
         message = addedCount == nil && !latestDiscoveries.isEmpty
             ? "Search paused. New miners couldn't be saved. Reopen the app to retry."
             : "Search paused. Saved miners are kept. The search retries when you reopen the app."
@@ -109,6 +121,18 @@ public final class WatchMinerDiscoveryController {
     /// A synchronization seam for deterministic unit tests, not a second scan or a polling loop.
     func waitForCurrentScan() async {
         await scanTask?.value
+    }
+
+    private func clearScanStatus() {
+        latestDiscoveries = []
+        completedHosts = 0
+        totalHosts = 0
+        foundCount = 0
+        addedCount = nil
+        message = nil
+        outcome = nil
+        isPartialSubnet = false
+        reachedTimeLimit = false
     }
 
     private func receive(_ progress: WatchDiscoveryProgress, scanID id: UUID) {
@@ -142,10 +166,11 @@ public final class WatchMinerDiscoveryController {
         do {
             let added = try store.importMiners(additions)
             addedCount = added
+            outcome = .completed
             if missing.count > space {
                 message = "Added \(added). This Watch holds up to \(WatchFleetLimits.maximumMiners) miners. Remove an entry to add more."
             } else if added > 0 {
-                message = added == 1 ? "Added 1 miner. No address typing needed." : "Added \(added) miners. No address typing needed."
+                message = added == 1 ? "Added 1 miner to this Watch." : "Added \(added) miners to this Watch."
             } else if !unique.isEmpty {
                 message = "Found \(unique.count) compatible miners. No new entries added."
             } else {
@@ -153,6 +178,7 @@ public final class WatchMinerDiscoveryController {
             }
         } catch {
             addedCount = nil
+            outcome = .couldNotSave
             message = "Found miners, but this Watch couldn't save them. Your saved list is unchanged."
         }
     }
@@ -162,6 +188,7 @@ public final class WatchMinerDiscoveryController {
         isScanning = false
         scanTask = nil
         scanID = nil
+        outcome = .stopped
         message = "Search stopped. Your saved miners are unchanged."
     }
 
@@ -170,7 +197,9 @@ public final class WatchMinerDiscoveryController {
         isScanning = false
         scanTask = nil
         scanID = nil
-        message = (error as? WatchDiscoveryError)?.errorDescription
+        let discoveryError = error as? WatchDiscoveryError
+        outcome = .failed(discoveryError ?? .failed)
+        message = discoveryError?.errorDescription
             ?? "The search couldn't finish. Check the Watch’s Wi-Fi connection, then try again."
     }
 }

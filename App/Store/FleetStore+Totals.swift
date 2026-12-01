@@ -7,6 +7,16 @@ import HashFleetCore
 enum FleetReleaseFeatures {
     static let xmrigEnabled = false
 
+    static let requestsXMRigReviewFixture: Bool = {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        return ["--ui-testing", "--demo", "--ui-test-offline-demo",
+                "--ui-testing-mixed-fleet", "--ui-test-xmrig-review"].allSatisfy(arguments.contains)
+        #else
+        return false
+        #endif
+    }()
+
     static func includes(_ kind: MinerDevice.Kind, xmrigEnabled: Bool = xmrigEnabled) -> Bool {
         kind != .xmrig || xmrigEnabled
     }

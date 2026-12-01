@@ -10,18 +10,18 @@ final class WatchConfigurationReceiver: NSObject, WCSessionDelegate {
     var pending: WatchFleetSetupTransfer?
     var latestCachedReadings: WatchCachedReadingsTransfer?
     private(set) var status: String?
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var hasStarted = false
     nonisolated static let payloadKey = "app.hashfleet.watch-setup.v1"
     private static let handledKey = "app.hashfleet.watch.last-handled-setup"
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
         super.init()
     }
 
     func start() {
-        guard !hasStarted, WCSession.isSupported() else { return }
+        guard defaults != nil, !hasStarted, WCSession.isSupported() else { return }
         guard !ProcessInfo.processInfo.arguments.contains("--ui-testing"),
               !ProcessInfo.processInfo.arguments.contains("--demo") else { return }
         hasStarted = true
@@ -30,7 +30,7 @@ final class WatchConfigurationReceiver: NSObject, WCSessionDelegate {
     }
 
     func finish() {
-        if let pending { defaults.set(pending.id.uuidString, forKey: Self.handledKey) }
+        if let pending { defaults?.set(pending.id.uuidString, forKey: Self.handledKey) }
         pending = nil
     }
 
@@ -40,7 +40,7 @@ final class WatchConfigurationReceiver: NSObject, WCSessionDelegate {
             status = "The iPhone setup could not be read. Add miners here or send a new setup."
             return
         }
-        guard defaults.string(forKey: Self.handledKey) != transfer.id.uuidString else { return }
+        guard defaults?.string(forKey: Self.handledKey) != transfer.id.uuidString else { return }
         pending = transfer
         status = nil
     }

@@ -46,10 +46,8 @@ extension MinerDetailView {
             // the whole miner fits without long scrolling. Order within each column is unchanged.
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    hashrateHero(info)
-                    minerHistoryCard
+                    primaryMinerReadings(info)
                     firmwareTelemetryView(info)
-                    heroConditions(info)
                     bestShares(info)
                     MinerDetailSection { metrics(info, diagnostics: diagnostics) }
                 }
@@ -67,10 +65,8 @@ extension MinerDetailView {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         } else {
-            hashrateHero(info)
-            minerHistoryCard
+            primaryMinerReadings(info)
             firmwareTelemetryView(info)
-            heroConditions(info)
             bestShares(info)
             controlMinerCard
             identity(info)
@@ -78,6 +74,14 @@ extension MinerDetailView {
             poolsSection
             MinerDiagnosticsView(model: diagnostics)
         }
+        }
+    }
+
+    func primaryMinerReadings(_ info: MinerInfo, compact: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            hashrateHero(info, compact: compact)
+            heroConditions(info, compact: compact)
+            minerHistoryCard
         }
     }
 
@@ -89,9 +93,7 @@ extension MinerDetailView {
             || MiningDifficultyFormat.parse(info.raw["bestSessionDiff"]) != nil
         // Never put the history behind a disclosure or in a secondary column.
         return VStack(alignment: .leading, spacing: 10) {
-            hashrateHero(info, compact: true)
-            heroConditions(info, compact: true)
-            minerHistoryCard
+            primaryMinerReadings(info, compact: true)
             if availability.cooling || availability.tuning || !availability.quickActions.isEmpty || showsSettings {
                 numberFirstControls(availability, showsSettings: showsSettings)
             }
@@ -126,40 +128,40 @@ extension MinerDetailView {
         let showsSettings = availability.showsSettingsHub(in: dashboardMode, usesEssentialsPools: usesEssentialsPools)
         let hasBestShares = MiningDifficultyFormat.parse(info.raw["bestDiff"]) != nil
             || MiningDifficultyFormat.parse(info.raw["bestSessionDiff"]) != nil
-        return HStack(alignment: .top, spacing: 15) {
-            VStack(alignment: .leading, spacing: 12) {
-                hashrateHero(info, compact: true)
-                heroConditions(info, compact: true)
-                minerHistoryCard
-            }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            VStack(alignment: .leading, spacing: 12) {
-                if availability.cooling || availability.tuning || !availability.quickActions.isEmpty || showsSettings {
-                    numberFirstControls(availability, showsSettings: showsSettings)
-                }
-                if hasBestShares {
-                    bestShares(info, compact: true)
-                }
-                essentialsAPITools
-                DisclosureGroup(isExpanded: $showsSecondaryReadings) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        firmwareTelemetryView(info)
-                        if !isXMRig { uptimeHeatmap }
-                        identity(info)
-                        metrics(info, diagnostics: MinerDiagnosticsModel(info: info))
-                        poolsSection
+        return VStack(alignment: .leading, spacing: 12) {
+            primaryMinerReadings(info, compact: true)
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if availability.cooling || availability.tuning || !availability.quickActions.isEmpty || showsSettings {
+                        numberFirstControls(availability, showsSettings: showsSettings)
                     }
-                    .padding(.top, 8)
-                } label: {
-                    Text("More miner readings")
-                        .fleetFont(.headline)
-                        .foregroundStyle(FleetTheme.ink)
-                        .frame(minHeight: 44)
+                    if hasBestShares {
+                        bestShares(info, compact: true)
+                    }
+                    essentialsAPITools
                 }
-                .fleetCard(padding: 10, cornerRadius: 16)
-                fleetManagementControls.buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 12) {
+                    DisclosureGroup(isExpanded: $showsSecondaryReadings) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            firmwareTelemetryView(info)
+                            uptimeHeatmap
+                            identity(info)
+                            metrics(info, diagnostics: MinerDiagnosticsModel(info: info))
+                            poolsSection
+                        }
+                        .padding(.top, 8)
+                    } label: {
+                        Text("More miner readings")
+                            .fleetFont(.headline)
+                            .foregroundStyle(FleetTheme.ink)
+                            .frame(minHeight: 44)
+                    }
+                    .fleetCard(padding: 10, cornerRadius: 16)
+                    fleetManagementControls.buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
     #endif

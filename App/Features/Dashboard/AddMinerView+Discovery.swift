@@ -2,6 +2,27 @@ import SwiftUI
 
 /// Local Wi-Fi discovery results and empty states for AddMinerView.
 extension AddMinerView {
+    func scanProgress(hostCount: Int) -> some View {
+        VStack(spacing: 10) {
+            AddMinerScanRadar(probedHosts: discovery.probedHosts, hostCount: hostCount,
+                              candidatesCount: discovery.candidates.count, isRescanning: discovery.isRescanning)
+            discoveryActionLayout {
+                Button("Stop Scan", systemImage: "stop.fill", role: .cancel) {
+                    FleetHaptics.light()
+                    discovery.cancel()
+                }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                .accessibilityIdentifier("addMiner.discoveryCancel")
+
+                if !discovery.candidates.isEmpty {
+                    addAllButton
+                }
+            }
+        }
+        .fleetCard(padding: 10, fill: FleetTheme.accent.opacity(0.05),
+                   border: FleetTheme.accent.opacity(0.26), cornerRadius: 14)
+    }
+
     @ViewBuilder
     var discoveryContent: some View {
         switch discovery.state {
@@ -20,24 +41,27 @@ extension AddMinerView {
                 }
             }
         case .results:
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Scan complete · \(discovery.candidates.count) found")
-                        .fleetFont(.caption, weight: .semibold, design: .monospaced)
+            VStack(alignment: .leading, spacing: 10) {
+                let count = discovery.candidates.count
+                let added = discovery.candidates.filter { addedAddresses.contains($0.address) }.count
+                discoveryStatus(
+                    title: count == 1 ? "1 miner found" : "\(count) miners found",
+                    message: "Add miners individually, or add all and return to Overview.",
+                    symbol: "checkmark.circle.fill", tint: FleetTheme.positive
+                )
+                if added > 0 {
+                    Text("\(added) already in your fleet")
+                        .fleetFont(.caption, weight: .medium)
                         .foregroundStyle(FleetTheme.positive)
-                    Spacer(minLength: 8)
-                    if !addedAddresses.isEmpty {
-                        Text("\(addedAddresses.count) added")
-                            .fleetFont(.caption, weight: .semibold, design: .monospaced)
-                            .foregroundStyle(FleetTheme.positive)
-                            .accessibilityIdentifier("addMiner.discoveryAddedCount")
-                    }
+                        .accessibilityIdentifier("addMiner.discoveryAddedCount")
                 }
-                Text("Add miners individually, or choose Add all to finish and return to Overview.")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                addAllButton
+                discoveryActionLayout {
+                    Button("Rescan Wi-Fi", systemImage: "arrow.clockwise", action: startDiscovery)
+                        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                        .disabled(!localNetwork.isGranted)
+                        .accessibilityIdentifier("addMiner.discoveryStart")
+                    addAllButton
+                }
                 discoveryList(discovery.candidates)
             }
             .onAppear {
@@ -80,11 +104,11 @@ extension AddMinerView {
                 FleetHaptics.warning()
             }
         } label: {
-            Label(remaining == 0 ? "Done · Return to Overview" : "Add all (\(remaining))",
+            Label(remaining == 0 ? "Return to Overview" : "Add all (\(remaining))",
                   systemImage: remaining == 0 ? "checkmark.circle.fill" : "plus.circle.fill")
                 .frame(maxWidth: .infinity, minHeight: 24)
         }
-        .buttonStyle(FleetPrimaryButtonStyle(tone: remaining == 0 ? .secondary : .accent, size: .compact))
+        .buttonStyle(FleetPrimaryButtonStyle(tone: remaining == 0 ? .secondary : .accent, size: .compact, fullWidth: true))
         .disabled(!localNetwork.isGranted || (remaining == 0 && addedAddresses.isEmpty))
         .accessibilityIdentifier("addMiner.addAll")
         .accessibilityHint("Adds every miner found without changing their settings.")
@@ -120,44 +144,29 @@ extension AddMinerView {
             FleetHaptics.light()
             addMiner(candidate)
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "wifi")
-                    .font(.body)
-                    .foregroundStyle(isAdded ? FleetTheme.positive : FleetTheme.accent)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(candidate.name)
-                            .fleetFont(.subheadline, weight: .semibold)
-                            .foregroundStyle(FleetTheme.ink)
-                            .lineLimit(1)
-                        if let fam = candidate.detectedFamily {
-                            Text(fam)
-                                .fleetFont(.caption2, weight: .medium, design: .monospaced)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(FleetTheme.accent.opacity(0.12), in: Capsule())
-                                .foregroundStyle(FleetTheme.accent)
-                        }
-                    }
-                    Text([candidate.model, candidate.address].compactMap { $0 }.joined(separator: " · "))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(candidate.name)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(FleetTheme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text([candidate.model, candidate.detectedFamily, candidate.address]
+                        .compactMap { $0 }.joined(separator: " · "))
                         .fleetFont(.caption, design: .monospaced)
                         .foregroundStyle(FleetTheme.secondary)
-                        .minimumScaleFactor(0.75)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: isAdded ? "checkmark.circle.fill" : "plus.circle.fill")
-                    .font(.title3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: isAdded ? "checkmark" : "plus")
+                    .fleetFont(.subheadline, weight: .semibold)
                     .foregroundStyle(isAdded ? FleetTheme.positive : FleetTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background((isAdded ? FleetTheme.positive : FleetTheme.accent).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetCard(padding: 10, border: FleetTheme.separator, cornerRadius: 12)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isAdded || !localNetwork.isGranted)
@@ -170,34 +179,55 @@ extension AddMinerView {
         )
     }
 
-    func discoveryEmptyState(title: String, message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: "wifi.exclamationmark")
+    private var discoveryActionLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+    }
+
+    private func discoveryStatus(title: String, message: String, symbol: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
                 .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(FleetTheme.warning)
-            Text(message)
-                .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 16) {
-                Button("Try again", systemImage: "arrow.clockwise") {
-                    startDiscovery()
-                }
-                .fleetFont(.footnote, weight: .semibold)
-                .frame(minHeight: 44)
+                .foregroundStyle(tint)
+                .frame(width: 34, height: 34)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .fleetFont(.headline)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("addMiner.discoveryOutcome")
+                Text(message)
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fleetCard(padding: 11, border: tint.opacity(0.27), cornerRadius: 14)
+    }
+
+    func discoveryEmptyState(title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            discoveryStatus(title: title, message: message, symbol: "wifi.exclamationmark", tint: FleetTheme.warning)
+            discoveryActionLayout {
+                Button("Try again", systemImage: "arrow.clockwise", action: startDiscovery)
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
                 .accessibilityIdentifier("addMiner.discoveryRetry")
                 .disabled(!localNetwork.isGranted)
                 #if os(iOS)
-                    Button("Open Local Network Settings", systemImage: "gear") {
+                    Button("Open Settings", systemImage: "gear") {
                         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                         UIApplication.shared.open(url)
                     }
-                    .fleetFont(.footnote, weight: .semibold)
-                    .frame(minHeight: 44)
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                    .accessibilityLabel("Open Local Network Settings")
+                    .accessibilityIdentifier("addMiner.discoverySettings")
                 #endif
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("addMiner.discoveryEmpty")
     }
 }

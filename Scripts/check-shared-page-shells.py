@@ -11,9 +11,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW_CONTAINER = re.compile(r"^\s*(?:Form|List)\s*[({]", re.MULTILINE)
-PAGE_CONTAINER = ".fleetPageContainer("
-SETTINGS_LIST = "FleetSettingsList {"
-SETTINGS_FORM = "FleetSettingsForm {"
+PAGE_CONTAINER = re.compile(r"\.fleetPageContainer\(")
+SETTINGS_LIST = re.compile(r"\bFleetSettingsList(?:\([^\n]*\))?\s*\{")
+SETTINGS_FORM = re.compile(r"\bFleetSettingsForm(?:\([^\n]*\))?\s*\{")
 PAGE_ROOTS = {
     "Dashboard/DashboardView+Sections.swift": PAGE_CONTAINER,
     "Miner/MinerDetailView.swift": PAGE_CONTAINER,
@@ -23,7 +23,7 @@ PAGE_ROOTS = {
     "Backup/FleetBackupView.swift": PAGE_CONTAINER,
     "Energy/FleetEnergyView.swift": SETTINGS_FORM,
     "Reports/FleetReportView.swift": SETTINGS_LIST,
-    "Achievements/MiningAchievementsView.swift": SETTINGS_LIST,
+    "Achievements/MiningAchievementsView.swift": PAGE_CONTAINER,
     "About/AboutView.swift": SETTINGS_LIST,
     "Settings/MonitoringSettingsView.swift": SETTINGS_LIST,
     "Settings/FleetPreferencesView.swift": SETTINGS_FORM,
@@ -75,7 +75,7 @@ def violations() -> list[str]:
     errors.extend(
         f"App/Features/{relative}: shared page boundary is missing"
         for relative, boundary in PAGE_ROOTS.items()
-        if boundary not in (features / relative).read_text()
+        if not boundary.search((features / relative).read_text())
     )
     errors.extend(shell_violations())
     return errors
@@ -86,6 +86,8 @@ def self_test() -> None:
     assert RAW_CONTAINER.search("    List(selection: $selection) { content }")
     assert not RAW_CONTAINER.search("    FleetSettingsForm { content }")
     assert not RAW_CONTAINER.search("    FleetSettingsList { content }")
+    assert SETTINGS_LIST.search("FleetSettingsList { content }")
+    assert SETTINGS_LIST.search("FleetSettingsList(minimumRows: 1) { content }")
     source = "private struct FleetSidebarList<T> {\n List { content }\n}\nprivate struct FleetSidebarSearchModifier: ViewModifier {}"
     assert sidebar_owns_offset(source, source.index(" List"))
     assert not sidebar_owns_offset(source, len(source) - 1)

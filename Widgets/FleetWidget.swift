@@ -18,9 +18,10 @@ struct FleetWidgetEntry: TimelineEntry {
     let date: Date
     let glance: FleetGlance
     var refresh: FleetWidgetRefreshPresentation?
+    var isGalleryPreview = false
 
     var presentation: FleetGlancePresentation {
-        FleetGlancePresentation(glance: glance, isStale: glance.isStale(at: max(date, Date())),
+        FleetGlancePresentation(glance: glance, isStale: !isGalleryPreview && glance.isStale(at: max(date, Date())),
             refreshMessage: refresh?.message)
     }
 }
@@ -46,7 +47,14 @@ struct FleetWidgetProvider: TimelineProvider, Sendable {
     }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (FleetWidgetEntry) -> Void) {
-        completion(snapshot(at: Date()))
+        let date = now()
+        guard context.isPreview else {
+            completion(snapshot(at: date))
+            return
+        }
+        let sample = FleetGlance(updatedAt: date, onlineCount: 3, minerCount: 4,
+            hashrateGHs: 4_860, powerWatts: 93, isDemo: true)
+        completion(FleetWidgetEntry(date: date, glance: sample, isGalleryPreview: true))
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<FleetWidgetEntry>) -> Void) {
@@ -135,7 +143,7 @@ struct FleetWidget: Widget {
         StaticConfiguration(kind: kind, provider: FleetWidgetProvider(refreshStorage: .shared)) { entry in
             FleetWidgetView(entry: entry)
                 .widgetURL(FleetWidgetTheme.deepLink)
-                .containerBackground(FleetWidgetTheme.canvas, for: .widget)
+                .containerBackground(for: .widget) { FleetWidgetBackground() }
         }
         .configurationDisplayName("Fleet at a glance")
         .description(
@@ -197,10 +205,46 @@ struct FleetWidgetContent: View {
         .overlay(alignment: .topTrailing) {
             if [.systemSmall, .systemMedium, .systemLarge].contains(family), let refresh {
                 FleetWidgetRefreshButton(presentation: refresh)
-                    .padding(.trailing, family == .systemLarge ? 16 : 14)
-                    .padding(.top, family == .systemLarge ? 6 : 4)
+                    .padding(.trailing, family == .systemLarge ? 11 : 8)
+                    .padding(.top, family == .systemLarge ? 8 : 4)
             }
         }
+    }
+}
+
+private struct FleetWidgetBackground: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        if renderingMode == .fullColor && [.systemSmall, .systemMedium, .systemLarge].contains(family) {
+            FleetHomeWidgetBackground()
+        } else {
+            FleetWidgetTheme.canvas
+        }
+    }
+}
+
+struct FleetHomeWidgetBackground: View {
+    var body: some View {
+        ZStack {
+            FleetWidgetTheme.homeCanvas
+            RadialGradient(colors: [FleetWidgetTheme.homeGlow, .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 185)
+        }
+        .overlay {
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let height = geometry.size.height
+                Path { path in
+                    path.move(to: CGPoint(x: width * 0.45, y: 0))
+                    path.addQuadCurve(to: CGPoint(x: width, y: min(height * 0.45, 89)),
+                                      control: CGPoint(x: width * 0.88, y: 14))
+                }
+                .stroke(FleetWidgetTheme.homeAccent.opacity(0.23), lineWidth: 1)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -210,55 +254,30 @@ struct FleetSmallWidget: View {
     var refresh: FleetWidgetRefreshPresentation?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                FleetWidgetBrand()
-                if refresh != nil {
-                    Spacer(minLength: 0)
-                    Color.clear.frame(width: 44, height: 24).accessibilityHidden(true)
-                }
-            }
-            Spacer(minLength: 2)
+        VStack(alignment: .leading, spacing: 0) {
+            FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil)
+            Spacer(minLength: 4)
             if presentation.hasMiners {
-                Text(presentation.badge)
-                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                    .fleetWidgetAccentable(role: .badge)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(presentation.rate)
-                        .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                        .fleetWidgetAccentable(role: .primaryMetric)
-                    Text(presentation.rateUnit)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(FleetWidgetTheme.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    FleetHomeWidgetBadge(title: presentation.badge)
+                    FleetHomeWidgetRate(presentation: presentation, size: 34)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .privacySensitive()
-                Text(refresh?.message ?? presentation.status)
-                    .font(.caption2)
-                    .lineLimit(2)
-                    .foregroundStyle(FleetWidgetTheme.secondary)
-                Spacer(minLength: 0)
-                FleetWidgetTimestamp(date: presentation.glance.updatedAt)
-                    .foregroundStyle(FleetWidgetTheme.secondary)
+                Spacer(minLength: 4)
+                FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, stacked: true)
             } else {
-                Text("A little fleet.\nA lot of possibility.")
-                    .font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 4) {
+                    Text("Connect a miner")
+                        .font(.headline.weight(.bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    FleetHomeWidgetArtwork(size: 45)
+                }
                 Spacer(minLength: 0)
-                Label("Open app to connect", systemImage: "arrow.up.right")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                    .fleetWidgetAccentable(role: .badge)
+                FleetHomeWidgetOpenLabel()
             }
         }
-        .foregroundStyle(FleetWidgetTheme.ink)
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .fleetHomeWidgetSurface(renderingMode: renderingMode, inset: 15)
     }
 }
 
@@ -268,222 +287,289 @@ struct FleetMediumWidget: View {
     var refresh: FleetWidgetRefreshPresentation?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                FleetWidgetBrand()
-                Spacer(minLength: 8)
-                Text(presentation.badge)
-                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                    .fleetWidgetAccentable(role: .badge)
-                    .lineLimit(1)
-                if refresh != nil { Color.clear.frame(width: 44, height: 24).accessibilityHidden(true) }
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil,
+                                  badge: presentation.hasMiners ? presentation.badge : nil)
             if presentation.hasMiners {
-                HStack(alignment: .top, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(presentation.rateLabel)
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(presentation.rate)
-                                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                                .monospacedDigit()
-                                .fleetWidgetAccentable(role: .primaryMetric)
-                            Text(presentation.rateUnit)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(FleetWidgetTheme.secondary)
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("POWER", systemImage: "bolt")
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                        Text("\(presentation.power)\u{2002}W")
-                            .font(.system(.title3, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        let msg = presentation.glance.isDemo
-                            ? "sample miners online"
-                            : "miners online"
-                        Text(
-                            "\(presentation.glance.onlineCount)/"
-                            + "\(presentation.glance.minerCount) \(msg)"
-                        )
-                            .font(.caption2)
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .privacySensitive()
                 Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(refresh?.message ?? presentation.status)
-                            .fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 0)
-                        FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: true)
-                            .fixedSize()
+                HStack(spacing: 13) {
+                    FleetHomeWidgetRate(presentation: presentation, size: 38)
+                    VStack(alignment: .leading, spacing: 4) {
+                        FleetHomeWidgetMetric(title: "POWER", symbol: "bolt", value: presentation.power, unit: "W")
+                        Text("\(presentation.glance.onlineCount) of \(presentation.glance.minerCount) online")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(FleetWidgetTheme.homeMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .privacySensitive()
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(refresh?.message ?? presentation.status)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: true)
-                    }
+                    .frame(width: 112)
                 }
-                .font(.caption2)
-                .foregroundStyle(FleetWidgetTheme.secondary)
+                Spacer(minLength: 0)
+                FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, showsOnlineCount: false)
             } else {
-                HStack(spacing: 18) {
-                    FleetWidgetBrandMark(size: 52)
-                        .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                        .fleetWidgetAccentable(role: .brandLogo)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Your fleet starts in Hash Fleet.")
-                            .font(.headline)
-                        Text("Open the app to connect a miner and save your first snapshot.")
+                Spacer(minLength: 0)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Your fleet starts here.")
+                            .font(.title3.weight(.bold))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                        Text("Connect a miner to see your fleet’s readings here.")
                             .font(.caption)
-                            .foregroundStyle(FleetWidgetTheme.secondary)
+                            .foregroundStyle(FleetWidgetTheme.homeMuted)
+                            .lineLimit(2)
+                        FleetHomeWidgetOpenLabel()
                     }
+                    Spacer(minLength: 0)
+                    FleetHomeWidgetArtwork(size: 83)
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
+                Spacer(minLength: 0)
             }
         }
-        .foregroundStyle(FleetWidgetTheme.ink)
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .fleetHomeWidgetSurface(renderingMode: renderingMode, inset: 16)
     }
 }
 
-/// SystemLarge widget adopting pure aggregate metrics (hashrate, power, online count, derived efficiency).
-/// No fabricated individual miners or speculative charts: strictly aggregate figures.
 struct FleetLargeWidget: View {
     let presentation: FleetGlancePresentation
     let renderingMode: WidgetRenderingMode
     var refresh: FleetWidgetRefreshPresentation?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                FleetWidgetBrand()
-                Spacer(minLength: 8)
-                Text(presentation.badge)
-                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                    .fleetWidgetAccentable(role: .badge)
-                    .lineLimit(1)
-                if refresh != nil { Color.clear.frame(width: 44, height: 24).accessibilityHidden(true) }
-            }
-
+        VStack(alignment: .leading, spacing: 12) {
+            FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil,
+                                  badge: presentation.hasMiners ? presentation.badge : nil)
+            Spacer(minLength: 0)
             if presentation.hasMiners {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(presentation.rateLabel)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(FleetWidgetTheme.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(presentation.rate)
-                            .font(.system(size: 42, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .fleetWidgetAccentable(role: .primaryMetric)
-                        Text(presentation.rateUnit)
-                            .font(.system(.subheadline, design: .monospaced).weight(.medium))
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                }
-                .privacySensitive()
-
-                Divider()
-
-                // Key aggregate telemetry grid
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("FLEET POWER", systemImage: "bolt")
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                        Text("\(presentation.power)\u{2002}W")
-                            .font(.system(.title2, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
+                FleetHomeWidgetRate(presentation: presentation, size: 54, unitSpacing: 10)
+                    .padding(.bottom, 2)
+                HStack(spacing: 9) {
+                    FleetHomeWidgetMetric(title: "FLEET POWER", symbol: "bolt",
+                                          value: presentation.power, unit: "W")
                     if let efficiency = presentation.efficiencyJPerTH {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label("EFFICIENCY", systemImage: "leaf")
-                                .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(FleetWidgetTheme.secondary)
-                            Text("\(efficiency) J/TH")
-                                .font(.system(.title2, design: .rounded).weight(.semibold))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        FleetHomeWidgetMetric(title: "EFFICIENCY", symbol: "leaf", value: efficiency, unit: "J/TH")
                     }
                 }
-                .privacySensitive()
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("ONLINE STATUS", systemImage: "server.rack")
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(FleetWidgetTheme.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(presentation.glance.onlineCount) of \(presentation.glance.minerCount)")
-                            .font(.system(.title3, design: .rounded).weight(.semibold))
-                            .monospacedDigit()
-                        Text(presentation.glance.isDemo ? "sample miners" : "miners active")
-                            .font(.system(.subheadline))
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                    }
-                    .lineLimit(1)
-                }
-                .privacySensitive()
-
+                FleetHomeWidgetMetric(title: "ONLINE STATUS", symbol: "server.rack",
+                    value: "\(presentation.glance.onlineCount) of \(presentation.glance.minerCount)",
+                    unit: presentation.glance.isDemo ? "sample miners" : "miners online", unitFont: .caption)
                 Spacer(minLength: 0)
-
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(refresh?.message ?? presentation.status)
-                        .font(.caption2)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                    FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: false)
-                }
-                .foregroundStyle(FleetWidgetTheme.secondary)
+                FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, fullDate: true, showsOnlineCount: false)
             } else {
-                VStack(alignment: .center, spacing: 16) {
-                    Spacer()
-                    FleetWidgetBrandMark(size: 72)
-                        .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                        .fleetWidgetAccentable(role: .brandLogo)
-                    VStack(spacing: 6) {
-                        Text("Your fleet starts in Hash Fleet.")
-                            .font(.title3.weight(.medium))
-                        Text("Open the app to connect a miner and save your first snapshot.")
-                            .font(.caption)
-                            .foregroundStyle(FleetWidgetTheme.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                    }
-                    Spacer()
-                    Label("Open app to connect", systemImage: "arrow.up.right")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(renderingMode == .accented ? Color.primary : FleetWidgetTheme.orange)
-                        .fleetWidgetAccentable(role: .badge)
+                VStack(spacing: 10) {
+                    FleetHomeWidgetArtwork(size: 112)
+                        .padding(.bottom, 2)
+                    Text("Your fleet starts here.")
+                        .font(.title2.weight(.bold))
+                    Text("Connect a miner in Hash Fleet to see hashrate, power, and online status here.")
+                        .font(.subheadline)
+                        .foregroundStyle(FleetWidgetTheme.homeMuted)
+                        .padding(.horizontal, 14)
+                    FleetHomeWidgetOpenLabel()
+                        .padding(.top, 4)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                Spacer(minLength: 0)
             }
         }
-        .foregroundStyle(FleetWidgetTheme.ink)
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .fleetHomeWidgetSurface(renderingMode: renderingMode, inset: 20)
+    }
+}
+
+private extension View {
+    func fleetHomeWidgetSurface(renderingMode: WidgetRenderingMode, inset: CGFloat) -> some View {
+        foregroundStyle(renderingMode == .fullColor ? FleetWidgetTheme.ink : Color.primary)
+            .padding(inset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+private struct FleetHomeWidgetHeader: View {
+    let hasMiners: Bool
+    let hasRefresh: Bool
+    var badge: String?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if hasMiners {
+                FleetWidgetBrandMark()
+                    .foregroundStyle(FleetWidgetTheme.homeAccent)
+                    .fleetWidgetAccentable(role: .brandLogo)
+            }
+            Text(FleetWidgetBrandAssets.displayName)
+                .font(.subheadline.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            if let badge { FleetHomeWidgetBadge(title: badge) }
+            if hasRefresh { Color.clear.frame(width: 38, height: 22).accessibilityHidden(true) }
+        }
+        .frame(minHeight: 22)
+    }
+}
+
+private struct FleetHomeWidgetBadge: View {
+    let title: String
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().frame(width: 4, height: 4)
+            Text(title)
+                .font(.caption2.monospaced().weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(renderingMode == .fullColor ? FleetWidgetTheme.homeAccent : Color.primary)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(renderingMode == .fullColor ? FleetWidgetTheme.homeBadgeFill : .clear, in: Capsule())
+        .fleetWidgetAccentable(role: .badge)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+private struct FleetHomeWidgetRate: View {
+    let presentation: FleetGlancePresentation
+    let size: CGFloat
+    var unitSpacing: CGFloat = 4
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(presentation.rateLabel)
+                .font(.caption2.monospaced().weight(.semibold))
+                .foregroundStyle(FleetWidgetTheme.homeMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            HStack(alignment: .firstTextBaseline, spacing: unitSpacing) {
+                Text(presentation.rate)
+                    .font(.system(size: size * scale, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .fleetWidgetAccentable(role: .primaryMetric)
+                Text(presentation.rateUnit)
+                    .font(.subheadline.monospaced().weight(.medium))
+                    .foregroundStyle(FleetWidgetTheme.homeMuted)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .privacySensitive()
+    }
+}
+
+private struct FleetHomeWidgetMetric: View {
+    let title: String
+    let symbol: String
+    let value: String
+    let unit: String
+    var unitFont: Font = .subheadline
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .foregroundStyle(renderingMode == .fullColor ? FleetWidgetTheme.homeAccent : Color.primary)
+                Text(title)
+                    .foregroundStyle(FleetWidgetTheme.homeMuted)
+            }
+            .font(.caption2.monospaced().weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
+                Text(unit)
+                    .font(unitFont.weight(.medium))
+                    .foregroundStyle(FleetWidgetTheme.homeMuted)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(renderingMode == .fullColor ? FleetWidgetTheme.homePanel : .clear,
+                    in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(renderingMode == .fullColor ? FleetWidgetTheme.homeRule : .primary.opacity(0.22))
+        }
+        .privacySensitive()
+    }
+}
+
+private struct FleetHomeWidgetFooter: View {
+    let presentation: FleetGlancePresentation
+    let refresh: FleetWidgetRefreshPresentation?
+    var stacked = false
+    var fullDate = false
+    var showsOnlineCount = true
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle()
+                .fill(renderingMode == .fullColor ? FleetWidgetTheme.homeRule : .primary.opacity(0.22))
+                .frame(height: 1)
+                .accessibilityHidden(true)
+            if stacked {
+                VStack(alignment: .leading, spacing: 3) {
+                    status
+                    timestamp
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if showsOnlineCount || refresh?.message != nil || presentation.isStale || presentation.glance.isDemo {
+                        status
+                        Spacer(minLength: 0)
+                    }
+                    timestamp.fixedSize()
+                }
+            }
+        }
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(FleetWidgetTheme.homeMuted)
+    }
+
+    private var status: some View {
+        Text(refresh?.message ?? presentation.status)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder
+    private var timestamp: some View {
+        if !presentation.glance.isDemo {
+            FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: !fullDate)
+        }
+    }
+}
+
+private struct FleetHomeWidgetArtwork: View {
+    let size: CGFloat
+
+    var body: some View {
+        FleetWidgetBrandMark(size: size)
+            .foregroundStyle(FleetWidgetTheme.homeAccent)
+            .fleetWidgetAccentable(role: .brandLogo)
+    }
+}
+
+private struct FleetHomeWidgetOpenLabel: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        Label("Open app to connect", systemImage: "arrow.up.right")
+            .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(renderingMode == .fullColor ? FleetWidgetTheme.homeAccent : Color.primary)
+            .fleetWidgetAccentable(role: .badge)
     }
 }
 

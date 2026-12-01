@@ -31,8 +31,8 @@ struct MinerTuningSessionView: View {
     @State private(set) var setpoints = MinerTuningSetpointState()
     @State private var riskAcknowledged = false
     @State private var isApplying = false
-    @State private var reviewedPayload: JSONValue?
-    @State private var showApplyConfirmation = false
+    @State private var applyReview: MinerTuningApplyReview?
+    @State private var confirmedPayload: JSONValue?
     @State private var journal: [MinerTuningJournalEntry] = []
     @State private var error: String?
     @State private var statusMessage: String?
@@ -52,7 +52,7 @@ struct MinerTuningSessionView: View {
     }
     var compactAdvanced: Bool { inlineAdvanced != nil || isStandaloneEssentials }
     private var isActive: Bool { inlineAdvanced?.isExpanded.wrappedValue ?? true }
-    var editsLocked: Bool { isApplying || showApplyConfirmation }
+    var editsLocked: Bool { isApplying || applyReview != nil || confirmedPayload != nil }
 
     private var isEditingCustomValue: Bool {
         #if os(macOS)
@@ -127,11 +127,6 @@ struct MinerTuningSessionView: View {
     /// Only the dials the user actually moved are sent, so an untouched value is never rewritten.
     private var stagedPayload: JSONValue? { setpoints.payload }
 
-    private var stagedPayloadData: Data? {
-        guard let stagedPayload else { return nil }
-        return try? JSONEncoder().encode(stagedPayload)
-    }
-
     private var stagedJSON: String? { formattedJSON(stagedPayload) }
 
     private func formattedJSON(_ payload: JSONValue?) -> String? {
@@ -159,14 +154,10 @@ struct MinerTuningSessionView: View {
         presentedContent
             .tint(FleetTheme.accent)
             .environment(\.minerNavigationIdentity, navigationIdentity)
-            .alert("Apply tuning change?", isPresented: $showApplyConfirmation) {
-                Button("Cancel", role: .cancel) { reviewedPayload = nil }
-                Button("Apply", role: .destructive) { applyStagedChange() }
-            } message: {
-                Text(
-                    "This sends one settings JSON update to \(device.name) and keeps you on this tuning session.\n\n"
-                        + (formattedJSON(reviewedPayload) ?? "No valid tuning payload is staged.")
-                )
+            .sheet(item: $applyReview, onDismiss: sendConfirmedTuningChange) { review in
+                MinerTuningApplySheet(device: device, review: review) {
+                    confirmedPayload = review.payload
+                }
             }
             .onAppear {
                 riskAcknowledged = UserDefaults.standard.bool(forKey: acknowledgementKey)
@@ -366,7 +357,7 @@ extension MinerTuningSessionView {
             }
         }
         .pickerStyle(.segmented)
-        .disabled(isApplying || showApplyConfirmation || hasUnfinishedEasyInput)
+        .disabled(editsLocked || hasUnfinishedEasyInput)
         .accessibilityIdentifier("tuningSession.controlMode")
     }
 
@@ -390,7 +381,7 @@ extension MinerTuningSessionView {
             Divider().overlay(FleetTheme.separator)
             easyControl(.voltage)
         }
-        .disabled(isApplying || showApplyConfirmation)
+        .disabled(editsLocked)
         .accessibilityIdentifier("tuningSession.easyControlsSection")
     }
 
@@ -432,7 +423,7 @@ extension MinerTuningSessionView {
                 .id("tuningSession.easyDetails")
                 .accessibilityIdentifier("tuningSession.easyDetails")
         }
-        .disabled(isApplying || showApplyConfirmation)
+        .disabled(editsLocked)
     }
 
     private var safetyCard: some View {
@@ -446,18 +437,20 @@ extension MinerTuningSessionView {
     }
 
     private var reviewSection: some View {
-        MinerTuningReview(
-            mode: controlMode, compactAdvanced: compactAdvanced, summary: changeSummary, stagedJSON: stagedJSON,
+        let json = stagedJSON
+        return MinerTuningReview(
+            mode: controlMode, compactAdvanced: compactAdvanced, summary: changeSummary, stagedJSON: json,
             riskAcknowledged: $riskAcknowledged, isBeyondReference: isAnyBeyondReference,
             voltageRestriction: voltageRestriction, isDemo: isDemo, isOffline: isOffline,
             isApplying: isApplying,
-            canApply: !isApplying && !hasUnfinishedEasyInput && voltageRestriction == nil && hasStagedChange
-                && riskAcknowledged && canWrite && stagedPayloadData != nil,
+            canApply: !editsLocked && !hasUnfinishedEasyInput && voltageRestriction == nil && hasStagedChange
+                && riskAcknowledged && canWrite && json != nil,
             error: invalidEasyFields.isEmpty ? error : "Correct the unfinished input or reset the draft before applying.",
             statusMessage: statusMessage
         ) {
-            reviewedPayload = stagedPayload
-            showApplyConfirmation = true
+            guard let payload = stagedPayload, let json = formattedJSON(payload) else { return }
+            applyReview = MinerTuningApplyReview(payload: payload, summary: changeSummary, json: json,
+                                                isBeyondReference: isAnyBeyondReference)
         }
     }
 
@@ -501,9 +494,15 @@ extension MinerTuningSessionView {
         journal = MinerTuningJournalStore.record(title: title, detail: detail, to: journal, deviceID: device.id)
     }
 
+    private func sendConfirmedTuningChange() {
+        guard confirmedPayload != nil else { return }
+        applyStagedChange()
+    }
+
     func applyStagedChange() {
+        defer { confirmedPayload = nil }
         guard !isApplying, !hasUnfinishedEasyInput, riskAcknowledged, canWrite, voltageRestriction == nil,
-            let payload = reviewedPayload, payload == stagedPayload else {
+            let payload = confirmedPayload, payload == stagedPayload else {
             error = "The reviewed change is no longer available. Review the draft and connection before applying."
             return
         }
@@ -536,7 +535,6 @@ extension MinerTuningSessionView {
                     error = message
                     recordJournal(title: "Verification pending", detail: message)
                 }
-                reviewedPayload = nil
             } catch {
                 self.error = error.localizedDescription
                 recordJournal(title: "Tuning request failed", detail: error.localizedDescription)
@@ -549,5 +547,99 @@ extension MinerTuningSessionView {
         if changed.frequency { parts.append(formattedFrequency(frequency)) }
         if changed.coreVoltage { parts.append(formattedVoltage(coreVoltage)) }
         return parts.joined(separator: " and ")
+    }
+}
+
+private struct MinerTuningApplyReview: Identifiable {
+    let id = UUID()
+    let payload: JSONValue
+    let summary: String
+    let json: String
+    let isBeyondReference: Bool
+}
+
+private struct MinerTuningApplySheet: View {
+    let device: MinerDevice
+    let review: MinerTuningApplyReview
+    let onApply: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Apply tuning change?", deviceName: device.name,
+                                  symbol: "gauge.with.dots.needle.67percent",
+                                  identifier: "tuningSession.confirmation.title")
+                summaryCard
+                requestCard
+                actions
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .foregroundStyle(FleetTheme.ink)
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 540, height: 420, startsCompactOnPhone: true, compactPhoneHeight: 520)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("tuningSession.confirmation")
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Board-wide settings", systemImage: "cpu")
+                .fleetFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text(device.address)
+                .fleetFont(.caption, design: .monospaced)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityIdentifier("tuningSession.confirmation.address")
+            Text(review.summary)
+                .fleetFont(.subheadline, weight: .medium)
+                .accessibilityIdentifier("tuningSession.confirmation.summary")
+            if review.isBeyondReference {
+                Label("Above the firmware reference", systemImage: "exclamationmark.triangle")
+                    .fleetFont(.caption, weight: .medium)
+                    .foregroundStyle(FleetTheme.warning)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var requestCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("PATCH /api/system")
+                .fleetFont(.caption, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.accent)
+                .accessibilityAddTraits(.isHeader)
+            Text(review.json)
+                .fleetFont(.caption, design: .monospaced)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("tuningSession.confirmation.json")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("tuningSession.confirmation.cancel")
+            Button("Apply changes", role: .destructive) {
+                onApply()
+                dismiss()
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+            .accessibilityIdentifier("tuningSession.confirmation.apply")
+        }
     }
 }

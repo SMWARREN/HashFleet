@@ -2,13 +2,32 @@ import XCTest
 
 /// Fixture navigation and assertion helpers for CompatibilityUITests.
 extension CompatibilityUITests {
+    func openCompatibility(in app: XCUIApplication) {
+        let currentSettings = app.buttons["detail.previewControls.settings"]
+        let compatibility: XCUIElement
+        if currentSettings.exists {
+            reveal(currentSettings, in: app)
+            currentSettings.tap()
+            compatibility = app.buttons["settings.preview.compatibility"]
+        } else {
+            compatibility = app.buttons["detail.compatibility"]
+        }
+        reveal(compatibility, in: app)
+        compatibility.tap()
+    }
+
+    func closeCompatibility(in app: XCUIApplication) {
+        back(in: app)
+        if app.navigationBars["Miner settings"].exists { back(in: app) }
+    }
+
     /// An unknown device model with a recognizable typed response is supported.
     /// The app must not reject it because it is absent from an internal model list.
     func runUnknownModelStep(server: LoopbackMinerServer, app: XCUIApplication, check: XCUIElement) {
         setFutureBoardASICResponse(server)
         reveal(check, in: app)
         check.tap()
-        assertSummary("Detected ESP-Miner-compatible API", in: app)
+        assertSummary("Both reads supported", in: app)
         XCTAssertEqual(asicReads(server), 2)
         XCTAssertTrue(server.writes.isEmpty)
         capture("Compatibility-both-reads-supported", app: app)

@@ -90,19 +90,19 @@ struct MockedDashboardEvaluationTests {
             evaluate(FleetHistoryCard(
                 devices: devices, snapshots: snapshots, isDemo: false, database: nil,
                 isMinerDetail: false, isCompactDashboard: false, dashboardMode: mode,
-                numberFirst: true, prefersHistoryPopover: false
+                numberFirst: true
             ))
             evaluate(FleetHistoryCard(
                 devices: devices, snapshots: snapshots, isDemo: false,
                 initialDisplay: .miners, initialRecentRange: .day, database: nil,
                 isMinerDetail: true, isCompactDashboard: true, dashboardMode: mode,
-                numberFirst: false, prefersHistoryPopover: true
+                numberFirst: false
             ), width: 420, height: 900)
         }
         evaluate(FleetHistoryCard(
             devices: [], snapshots: [:], isDemo: true, database: nil,
             isMinerDetail: false, isCompactDashboard: false, dashboardMode: .full,
-            numberFirst: true, prefersHistoryPopover: false
+            numberFirst: true
         ))
     }
 
@@ -130,10 +130,10 @@ struct MockedDashboardEvaluationTests {
         #expect(!completed)
     }
 
-    @Test func evaluateMinerCompletionAlertInit() {
-        let defaultAlert = MinerCompletionAlert(title: "Saved", message: "Settings written.")
+    @Test func evaluateMinerCommandResultInit() {
+        let defaultAlert = MinerCommandResult(command: "Update settings", title: "Saved", message: "Settings written.")
         #expect(!defaultAlert.didWrite)
-        let writeAlert = MinerCompletionAlert(title: "Saved", message: "Pool updated.", didWrite: true)
+        let writeAlert = MinerCommandResult(command: "Update pool", title: "Saved", message: "Pool updated.", didWrite: true)
         #expect(writeAlert.didWrite)
         #expect(writeAlert.title == "Saved")
     }

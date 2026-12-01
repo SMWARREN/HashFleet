@@ -151,6 +151,17 @@ extension MinerFirmwareAdapter {
 
     // MARK: - Harlo-OS Endpoint Execution
 
+    /// Maps the catalog index to the firmware slot without redirecting out-of-range deletions.
+    public func poolDeletionTarget(for index: Int) -> (slotID: Int, path: String)? {
+        if resolvedFamilyName == "harloos" {
+            guard (0..<4).contains(index) else { return nil }
+            return (slotID: index + 1, path: "/api/pools/\(index + 1)")
+        }
+        let endpoint = MinerEndpoint.deletePool(index)
+        guard (try? endpoint.validate()) != nil else { return nil }
+        return (slotID: index, path: endpoint.path)
+    }
+
     internal func executeHarloOSEndpoint(
         _ endpoint: MinerEndpoint,
         body: Data?,
@@ -187,8 +198,11 @@ extension MinerFirmwareAdapter {
                 body: Self.translateHarloOSPoolBody(body), query: query
             )
         case .deletePool(let index):
+            guard let target = poolDeletionTarget(for: index) else {
+                throw MinerAPIError.http(statusCode: 400, message: "Harlo-OS pool slots run from 1 to 4.", body: Data())
+            }
             return try await sendCustomHTTPData(
-                method: "DELETE", path: "/api/pools/\(max(1, min(4, index + 1)))", body: nil, query: query
+                method: "DELETE", path: target.path, body: nil, query: query
             )
         case .settings:
             return try await executeHarloOSSettingsBody(body)
@@ -207,7 +221,9 @@ extension MinerFirmwareAdapter {
         case .asic:
             return try await sendCustomHTTPData(method: "GET", path: "/api/info", body: nil, query: query)
         case .statistics, .dashboardStatistics:
-            return try await sendCustomHTTPData(method: "GET", path: "/api/history", body: nil, query: query)
+            return try await sendCustomHTTPData(
+                method: "GET", path: statisticsReadPath(for: endpoint) ?? endpoint.path, body: nil, query: query
+            )
         case .wifiScan:
             return try await sendCustomHTTPData(
                 method: "GET", path: "/api/wifi/scan", body: nil, query: query, timeout: 30

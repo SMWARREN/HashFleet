@@ -6,13 +6,14 @@ import HashFleetCore
 final class MinerPowerAlertSettingsModel {
     let deviceID: UUID
     var isEnabled: Bool {
-        didSet { savedMessage = nil; error = nil }
+        didSet { savedMessage = nil; saveIssue = nil }
     }
     var thresholdText: String {
-        didSet { savedMessage = nil; error = nil }
+        didSet { savedMessage = nil; saveIssue = nil }
     }
     private(set) var isSaving = false
-    private(set) var error: String?
+    private(set) var saveIssue: MinerAlertSaveIssue?
+    var error: String? { saveIssue?.message }
     private(set) var savedMessage: String?
     @ObservationIgnored private let preferences: FleetPowerAlertPreferences
     @ObservationIgnored private let requestAuthorization: @MainActor () async -> Bool
@@ -42,21 +43,17 @@ final class MinerPowerAlertSettingsModel {
 
     func save() async {
         guard !isSaving else { return }
-        error = nil
+        saveIssue = nil
         savedMessage = nil
         guard let policy = proposedPolicy else {
-            error = MinerPowerAlertPolicy.ValidationError.invalidThreshold.localizedDescription
+            saveIssue = .other(MinerPowerAlertPolicy.ValidationError.invalidThreshold.localizedDescription)
             return
         }
         isSaving = true
         defer { isSaving = false }
         // Request through the existing local notification owner. Other alert flags are untouched.
         if policy.isEnabled, !(await requestAuthorization()) {
-#if os(macOS)
-            error = "Notification permission was not granted. Your saved settings are unchanged. Allow notifications for Hash Fleet in System Settings, then save again."
-#else
-            error = "Notification permission was not granted. Your saved settings are unchanged. Allow notifications in Settings, then save again."
-#endif
+            saveIssue = .permissionDenied
             return
         }
         guard !Task.isCancelled else { return }
@@ -64,7 +61,7 @@ final class MinerPowerAlertSettingsModel {
             try preferences.setPolicy(policy, for: deviceID)
             savedMessage = policy.isEnabled ? "Power alert settings saved." : "Power alerts are off for this miner."
         } catch {
-            self.error = "Power alert settings could not be saved. Your previous settings are unchanged."
+            saveIssue = .other("Power alert settings could not be saved. Your previous settings are unchanged.")
         }
     }
 }

@@ -92,6 +92,24 @@ final class FleetMacStatusItemController: NSObject {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
     }
+
+    #if DEBUG
+    /// Opens the real popover in capture launches, even when the system hides status items.
+    func openForUITesting() {
+        runtime.store.preferences.stateChangeNotificationsEnabled = true
+        let now = Date.now
+        runtime.store.notificationInbox = runtime.store.visibleDevices.prefix(2).enumerated().map { index, device in
+            FleetNotificationInboxEntry(event: .stateChange(MinerStateChangeEvent(
+                deviceID: device.id, minerName: device.name,
+                kind: index == 0 ? .backOnline : .offline,
+                occurredAt: now.addingTimeInterval(Double(-300 * (index + 1)))
+            )), systemDelivered: true, inAppDelivered: true)
+        }
+        guard let anchor = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })?.contentView else { return }
+        let point = NSRect(x: anchor.bounds.midX, y: anchor.bounds.midY, width: 1, height: 1)
+        popover.show(relativeTo: point, of: anchor, preferredEdge: .maxX)
+    }
+    #endif
 }
 
 struct FleetMacMenuBarContent: View {
@@ -102,132 +120,252 @@ struct FleetMacMenuBarContent: View {
     var body: some View {
         let snapshot = runtime.store.menuBarSnapshot
         let stale = snapshot.glance.isStale(at: .now)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                if let statusImage = FleetMacStatusItemController.makeStatusImage(height: 36) {
-                    Image(nsImage: statusImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 36, height: 36)
-                        .accessibilityHidden(true)
-                }
-                Text("Hash Fleet").font(.headline)
-                Spacer()
-                if snapshot.glance.isDemo { Text("DEMO").font(.caption.monospaced()).foregroundStyle(.orange) }
-            }
-            Text(FleetMenuBarFormat.hashrate(snapshot.reportedHashrate))
-                .font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
-            HStack {
-                Text("\(snapshot.glance.onlineCount) of \(snapshot.glance.minerCount) online")
-                Spacer()
-                Text(FleetMenuBarFormat.power(snapshot.reportedPower))
-            }.font(.caption).foregroundStyle(.secondary)
-            if snapshot.glance.isDemo {
-                Label("Sample data. No hardware connections.", systemImage: "sparkles")
-                    .font(.caption).foregroundStyle(.orange)
-            } else if stale {
-                Label("Readings are stale or not available.", systemImage: "clock")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Divider()
+        VStack(alignment: .leading, spacing: 12) {
+            FleetMacMenuSummary(snapshot: snapshot, isStale: stale)
+
             Picker("Menu section", selection: $showsNotifications) {
                 Text("Miners").tag(false)
                 Text("Notifications").tag(true)
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .tint(Color(red: 0.49, green: 0.30, blue: 0.08))
             .accessibilityIdentifier("hashfleet.native.menu-section")
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !showsNotifications {
-                        // Keep current readings and session bests together. Legacy display
-                        // preferences must never hide miners or notification history.
-                        ForEach(snapshot.miners) { miner in
-                            Button { openMiner(miner.id) } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack {
-                                        Text(miner.name).font(.caption.weight(.semibold))
-                                        Spacer()
-                                        Text(FleetMenuBarFormat.rowStatus(miner, isStale: stale))
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                    Text(miner.segments.joined(separator: " · "))
-                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
-                                    Text("Session best: " + (FleetMenuBarFormat.sessionBest(miner, isStale: stale) ?? "Unavailable"))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    ForEach(miner.notices, id: \.self) { Text($0).font(.caption2).foregroundStyle(.orange) }
-                                }
-                                .padding(FleetSurfaceSpacing.cardInset)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .background(FleetMacChrome.background, in:
-                                    RoundedRectangle(cornerRadius: FleetMacChrome.controlRadius, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: FleetMacChrome.controlRadius, style: .continuous)
-                                        .strokeBorder(FleetMacChrome.foreground.opacity(0.16))
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("hashfleet.native.miner.\(miner.id)")
-                            .accessibilityHint("Closes this menu and opens the miner in the workspace.")
-                        }
-                        if snapshot.miners.isEmpty { Text("Add a miner in the workspace to get started.").font(.caption) }
+                VStack(alignment: .leading, spacing: 8) {
+                    if showsNotifications {
+                        notifications(snapshot.notifications ?? [])
                     } else {
-                        Text("Recent notifications").font(.caption.weight(.semibold))
-                        if let notifications = snapshot.notifications, !notifications.isEmpty {
-                            ForEach(notifications) { notification in
-                                Button {
-                                    let minerID = runtime.store.notificationInbox.first { $0.id == notification.id }?.event.deviceID
-                                    openMiner(minerID)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        let name = notification.minerName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        Text(name.isEmpty ? "Unknown miner" : name).font(.caption.weight(.medium))
-                                        Text(notification.title).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("hashfleet.native.notification.\(notification.id)")
-                            }
-                        } else { Text("No recent notifications.").font(.caption).foregroundStyle(.secondary) }
+                        miners(snapshot.miners, isStale: stale)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(showsNotifications)
+
             Divider()
-            HStack {
-                Button("Open Hash Fleet") { openDestination(.overview) }
-                    .buttonStyle(FleetMacToolbarButtonStyle())
-                    .keyboardShortcut(.return, modifiers: [])
-                    .accessibilityIdentifier("hashfleet.native.open-workspace")
-                Spacer()
-                Menu {
-                    // Secondary support action: routes to the in-app support page, below the miner
-                    // cards and never ahead of them. It opens an internal destination only and does
-                    // not add a direct payment link that bypasses the storefront.
-                    Button("Support Hash Fleet") { openDestination(.support) }
-                    Divider()
-                    Button("Hide menu bar item") { runtime.menuBarPreferences.save(.hidden) }
-                    Divider()
-                    Button("Quit Hash Fleet") { NSApplication.shared.terminate(nil) }
-                } label: { Image(systemName: "ellipsis") }
-                .fleetToolbarMenu()
-                .fixedSize()
-                .accessibilityLabel("Hash Fleet actions")
-            }
-            Text("Part of this app. Quit Hash Fleet stops both surfaces.")
-                .font(.caption2).foregroundStyle(.secondary)
+            actions
         }
-        .padding(18)
+        .padding(14)
         .frame(width: 360, height: 540)
         .fleetMacMenuSurface()
         .preferredColorScheme(runtime.store.preferences.appearance.colorScheme)
     }
 
+    @ViewBuilder
+    private func miners(_ miners: [FleetMenuBarMinerSummary], isStale: Bool) -> some View {
+        if miners.isEmpty {
+            emptyState("No miner readings", message: "Open Hash Fleet to view or add miners.", symbol: "cpu")
+        } else {
+            ForEach(miners) { miner in
+                Button { openMiner(miner.id) } label: {
+                    FleetMacMenuMinerRow(miner: miner, isStale: isStale)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("hashfleet.native.miner.\(miner.id)")
+                .accessibilityHint("Opens the miner in the workspace.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func notifications(_ entries: [FleetMenuBarNotificationSummary]) -> some View {
+        if entries.isEmpty {
+            emptyState("No recent notifications", message: "Fleet alerts appear here as they arrive.", symbol: "bell")
+        } else {
+            ForEach(entries) { notification in
+                Button {
+                    let minerID = runtime.store.notificationInbox.first { $0.id == notification.id }?.event.deviceID
+                    openMiner(minerID)
+                } label: {
+                    notificationLabel(notification)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("hashfleet.native.notification.\(notification.id)")
+            }
+        }
+    }
+
+    private func notificationLabel(_ notification: FleetMenuBarNotificationSummary) -> some View {
+        let name = notification.minerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "bell")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 30, height: 30)
+                .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name.isEmpty ? "Unknown miner" : name).font(.subheadline.weight(.semibold))
+                Text(notification.title).font(.caption).foregroundStyle(FleetTheme.secondary)
+                Text(notification.occurredAt, style: .relative)
+                    .font(.caption2)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            Spacer(minLength: 4)
+            menuRowChevron
+        }
+        .fleetMenuRowSurface()
+    }
+
+    private func emptyState(_ title: String, message: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
+            Text(message).font(.caption).foregroundStyle(FleetTheme.secondary)
+        }
+        .fleetMenuRowSurface()
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button {
+                openDestination(.overview)
+            } label: {
+                Label("Open Hash Fleet", systemImage: "arrow.up.right")
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
+            .keyboardShortcut(.return, modifiers: [])
+            .accessibilityIdentifier("hashfleet.native.open-workspace")
+            Spacer(minLength: 0)
+            Menu {
+                Button("Support Hash Fleet") { openDestination(.support) }
+                Divider()
+                Button("Hide menu bar item") { runtime.menuBarPreferences.save(.hidden) }
+                Divider()
+                Button("Quit Hash Fleet") { NSApplication.shared.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .fleetToolbarMenu()
+            .fixedSize()
+            .accessibilityLabel("Hash Fleet actions")
+        }
+    }
+
     private func openMiner(_ minerID: UUID?) {
         openDestination(FleetMacMenuNavigation.destination(minerID: minerID,
             availableIDs: Set(runtime.store.visibleDevices.map(\.id))))
+    }
+}
+
+private struct FleetMacMenuSummary: View {
+    let snapshot: FleetMenuBarSnapshot
+    let isStale: Bool
+
+    var body: some View {
+        let glance = snapshot.glance
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 8) {
+                if let statusImage = FleetMacStatusItemController.makeStatusImage(height: 28) {
+                    Image(nsImage: statusImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
+                        .accessibilityHidden(true)
+                }
+                Text("Hash Fleet").font(.headline)
+                Spacer(minLength: 8)
+                if glance.isDemo {
+                    status("Demo fleet", symbol: "flask")
+                } else if isStale && glance.minerCount > 0 {
+                    status("Stale readings", symbol: "clock")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Fleet hashrate")
+                    .font(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                Text(FleetMenuBarFormat.hashrate(snapshot.reportedHashrate))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
+
+            HStack(alignment: .top, spacing: 12) {
+                metric("\(glance.onlineCount) of \(glance.minerCount)", label: "Miners online")
+                metric(FleetMenuBarFormat.power(snapshot.reportedPower), label: "Fleet power")
+            }
+        }
+        .padding(13)
+        .background {
+            shape.fill(FleetTheme.surface)
+                .overlay {
+                    shape.fill(RadialGradient(colors: [FleetTheme.accent.opacity(0.17), .clear],
+                        center: .topLeading, startRadius: 2, endRadius: 210))
+                }
+                .overlay { shape.strokeBorder(FleetTheme.controlBorder.opacity(0.55)) }
+        }
+    }
+
+    private func status(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FleetTheme.accent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(FleetTheme.accent.opacity(0.11), in: Capsule())
+    }
+
+    private func metric(_ value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(FleetTheme.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct FleetMacMenuMinerRow: View {
+    let miner: FleetMenuBarMinerSummary
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(miner.name).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                Text(FleetMenuBarFormat.rowStatus(miner, isStale: isStale))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(FleetMenuBarFormat.rowIsLive(miner, isStale: isStale)
+                        ? FleetTheme.positive : FleetTheme.secondary)
+                menuRowChevron
+            }
+            if !miner.segments.isEmpty {
+                Text(miner.segments.joined(separator: " · "))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            let best = FleetMenuBarFormat.sessionBest(miner, isStale: isStale) ?? "Unavailable"
+            Label("Session best: \(best)", systemImage: "trophy")
+                .font(.caption)
+                .foregroundStyle(FleetTheme.accent)
+            ForEach(miner.notices, id: \.self) { notice in
+                Text(notice).font(.caption2).foregroundStyle(FleetTheme.warning)
+            }
+        }
+        .fleetMenuRowSurface()
+    }
+}
+
+private var menuRowChevron: some View {
+    Image(systemName: "chevron.right")
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(FleetTheme.secondary)
+        .accessibilityHidden(true)
+}
+
+private extension View {
+    func fleetMenuRowSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return padding(10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(FleetTheme.surface, in: shape)
+            .overlay { shape.strokeBorder(FleetTheme.separator) }
+            .contentShape(shape)
     }
 }

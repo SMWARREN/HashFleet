@@ -207,13 +207,18 @@ extension DashboardCardInteractionUITests {
             XCTAssertNotEqual(daily.components(separatedBy: "Chance ").last, annual.components(separatedBy: "Chance ").last)
 
             chooseSoloOption("Show assumptions", id: "dashboard.soloAssumptions", in: app)
-            let explanation = app.staticTexts["dashboard.soloAssumptionsDetails"]
-            XCTAssertTrue(explanation.waitForExistence(timeout: 5))
-            XCTAssertTrue(explanation.label.contains("excluding transaction fees"))
-            XCTAssertTrue(explanation.label.contains("prices, not live"))
-            XCTAssertTrue(explanation.label.contains("Neither is a promised miner payout"))
-            chooseSoloOption("Hide assumptions", id: "dashboard.soloAssumptions", in: app)
-            XCTAssertFalse(explanation.exists)
+            let period = app.staticTexts["soloAssumptions.period"]
+            XCTAssertTrue(period.waitForExistence(timeout: 5))
+            XCTAssertEqual(period.label, "1-year scenario")
+            XCTAssertEqual(app.staticTexts["soloAssumptions.demo"].label, "Sample fleet readings and prices")
+            let reward = app.staticTexts["soloAssumptions.reward"]
+            reveal(reward, in: app)
+            XCTAssertTrue(reward.label.contains("excluding transaction fees"))
+            let closeAssumptions = app.buttons["soloAssumptions.done"]
+            reveal(closeAssumptions, in: app)
+            closeAssumptions.tap()
+            XCTAssertTrue(period.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(year.isSelected)
             try app.performAccessibilityAudit(for: [.contrast, .textClipped])
 
             if essentials {

@@ -153,9 +153,8 @@ struct MinerEssentialsPoolBaseline: Equatable {
             payload = .object(entries)
         }
         return .init(baseline: self, payload: payload, expected: fields.merging(changes) { _, new in new },
-                     address: MinerPoolConnection(Dictionary(uniqueKeysWithValues: zip(Self.connectionSuffixes.map { prefix + $0 }, updated)), prefix: prefix).address,
-                     changesWorker: selected.contains(2), changesPassword: !password.isEmpty,
-                     changesConnection: !selected.isEmpty)
+                     requested: MinerPoolConnection(server: server, port: String(port), worker: worker),
+                     changesPassword: !password.isEmpty)
     }
 
     func needsPassword(for server: String) -> Bool {
@@ -198,12 +197,13 @@ struct MinerEssentialsPoolBaseline: Equatable {
     }
 }
 
-struct MinerEssentialsPoolChange {
+struct MinerEssentialsPoolChange: Identifiable {
+    let id = UUID()
     let baseline: MinerEssentialsPoolBaseline
     let payload: JSONValue
     fileprivate let expected: [String: JSONValue]
-    let address: String
-    let changesWorker: Bool
+    let requested: MinerPoolConnection
     let changesPassword: Bool
-    let changesConnection: Bool
+
+    var changesConnection: Bool { requested != baseline.connection }
 }

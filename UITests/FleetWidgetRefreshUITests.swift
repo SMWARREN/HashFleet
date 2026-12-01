@@ -32,7 +32,8 @@ final class FleetWidgetRefreshUITests: XCTestCase {
             XCTAssertTrue(status.label.contains("Off"))
             let disclosure = app.staticTexts.containing(NSPredicate(format:
                 "label CONTAINS %@ AND label CONTAINS %@", "Off by default", "MAC identity pins")).firstMatch
-            XCTAssertTrue(disclosure.exists, "Local addresses and identity sharing must be explicitly disclosed")
+            for _ in 0..<4 where !disclosure.isHittable { app.swipeUp() }
+            XCTAssertTrue(disclosure.isHittable, "Local addresses and identity sharing must be explicitly disclosed")
             let attachment = XCTAttachment(screenshot: app.screenshot())
             attachment.name = light ? "Optional local refresh light" : "Optional local refresh dark"
             attachment.lifetime = .keepAlways

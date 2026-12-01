@@ -62,6 +62,21 @@ struct DashboardRenderingCoverageTests {
         #expect(fleet.pngData != miners.pngData)
     }
 
+    @Test func incompleteFleetTrendOffersIndividualReadings() async throws {
+        let fixture = try FleetRenderFixture()
+        defer { fixture.cleanup() }
+        let devices = fixture.store.devices
+        let missing = try #require(devices.first)
+        var snapshots = DemoFleet.snapshots(for: devices)
+        snapshots[missing.id]?.history = []
+        let card = FleetHistoryCard(devices: devices, snapshots: snapshots, isDemo: true,
+                                    initialRecentRange: .oneMinute)
+        let rendered = try await FleetViewRenderHarness.render(card, width: 390, height: 700)
+        #expect(rendered.recognizes("No complete fleet samples in this window.", allowingLineWraps: true))
+        #expect(rendered.visibleText.contains("View individual miners"))
+        #expect(!rendered.visibleText.contains("Return to recent range"))
+    }
+
     @Test func historyEmptyFleetShowsNoFabricatedSeries() async throws {
         let rendered = try await FleetViewRenderHarness.render(FleetHistoryCard(devices: [], snapshots: [:], isDemo: false))
         #expect(rendered.visibleText.contains("Your history will appear here over time"))
@@ -123,7 +138,7 @@ struct DashboardRenderingCoverageTests {
 
     @Test func onboardingShowsBothConnectionAndSafeExploration() async throws {
         var callbacks = 0
-        // The demo action follows the full onboarding guide, below a phone-height crop.
+        // Include secondary actions below the hero when rendering the whole welcome.
         let rendered = try await FleetViewRenderHarness.render(FleetOnboardingView(
             addMiner: { callbacks += 1 }, exploreDemo: { callbacks += 1 }, forceReduceMotion: true), height: 1_600)
         #expect(rendered.visibleText.contains("Connect your first miner"))

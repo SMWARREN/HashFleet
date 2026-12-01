@@ -16,13 +16,22 @@ struct MinerCustomJSONView: View {
     let isOffline: Bool
     let onStaged: (String) -> Void
 
+    private enum Feedback {
+        case success(String)
+        case error(String)
+    }
+
     @State private var draft = MinerCustomJSONDraft()
-    @FocusState private var editorFocused: Bool
-    private let editorAnchor = "custom_json.editor"
-    @State private var errorMessage: String?
+    @State private var feedback: Feedback?
     @State private var showingFileImporter = false
-    @State private var importNotice: String?
-    @State private var copyNotice: String?
+    @State private var workspaceWidth: CGFloat = 0
+    @FocusState private var editorFocused: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+    private let editorAnchor = "custom_json.editor"
+
+    private var usesWideWorkspace: Bool {
+        FleetLayout.isMac && workspaceWidth >= 720 && !textSize.isAccessibilitySize
+    }
 
     init(
         device: MinerDevice,
@@ -41,205 +50,240 @@ struct MinerCustomJSONView: View {
     }
 
     var body: some View {
-        FleetSettingsForm {
-            noticeSection
-            editorSection
-            actionSection
-            reviewTriggerSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                masthead
+                workspace
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                        if FleetLayout.isMac { workspaceWidth = width }
+                    }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
+        .fleetEditingScroll()
         .fleetRevealEditingField(editorFocused ? editorAnchor : nil)
         .navigationTitle("Custom JSON")
         .navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden)
+        .fleetPerformanceScreen("Custom JSON")
         .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
-        .scrollDismissesKeyboard(.interactively)
         .toolbar {
-            ToolbarItemGroup(placement: FleetToolbarLocation.trailing) {
-                Spacer()
-                Button("Format") { formatJSON() }
-                Button("Done") { editorFocused = false }
-                    .accessibilityIdentifier("custom_json.done")
+            #if os(iOS)
+            if editorFocused {
+                ToolbarItem(placement: FleetToolbarLocation.trailing) {
+                    Button("Format", action: formatJSON)
+                }
             }
+            #endif
         }
+        .fleetEditingDone(editorFocused, identifier: "custom_json.done") { editorFocused = false }
         .fileImporter(
             isPresented: $showingFileImporter,
             allowedContentTypes: [.json],
-            allowsMultipleSelection: false
-        ) {
-            handleFileImport($0)
-        }
+            allowsMultipleSelection: false,
+            onCompletion: handleFileImport
+        )
     }
 
-    // MARK: - Sections
-
-    private var noticeSection: some View {
-        FleetSettingsSection {
-            Label("Custom firmware settings editor", systemImage: "cpu.fill")
-                .fleetFont(.headline)
-                .foregroundStyle(FleetTheme.accent)
-            Text(
-                "Enter any custom or firmware-specific JSON"
-                    + " fields. Values stage only and are never"
-                    + " merged or altered. Target endpoint:"
-                    + " PATCH /api/system."
-            )
-            .fleetFont(.footnote)
-            .foregroundStyle(FleetTheme.secondary)
-            if isDemo {
-                Label("Demo mode: mutations are locked and cannot be applied.", systemImage: "lock.fill")
-                    .fleetFont(.footnote)
+    private var masthead: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Request JSON editor")
+                    .fleetFont(FleetLayout.isMac ? .largeTitle : .title, weight: .bold)
+                    .tracking(-0.8)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("custom_json.title")
+                Text(device.name)
+                    .fleetFont(.subheadline, weight: .medium)
                     .foregroundStyle(FleetTheme.secondary)
-            }
-            if isOffline && !isDemo {
-                Label("Miner is offline or stale. Settings are read-only.", systemImage: "wifi.slash")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.warning)
-            }
-        }
-        .listRowBackground(FleetTheme.surface)
-    }
-
-    private var editorSection: some View {
-        FleetSettingsSection("JSON Payload (Object Only)") {
-            TextEditor(text: $draft.rawText)
-                .focused($editorFocused)
-                .fleetFont(.caption, design: .monospaced)
-                .fleetMultilineInputHeight(220, editing: editorFocused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityLabel("Custom JSON payload editor")
-                .accessibilityIdentifier(editorAnchor)
-                .id(editorAnchor)
-
-            if let errorMessage {
-                Text(errorMessage)
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.warning)
-                    .accessibilityIdentifier("custom_json.error")
-            }
-            if let importNotice {
-                Text(importNotice)
-                    .fleetFont(.caption)
+                Text("PATCH /api/system")
+                    .fleetFont(.caption, weight: .semibold, design: .monospaced)
                     .foregroundStyle(FleetTheme.accent)
-            }
-            if let copyNotice {
-                Text(copyNotice)
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-        }
-        .listRowBackground(FleetTheme.surface)
-    }
-
-    private var actionSection: some View {
-        FleetSettingsSection("Payload Tools") {
-            Button(action: formatJSON) {
-                Label("Format & Validate JSON", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .accessibilityIdentifier("custom_json.format")
-
-            Button(action: pasteFromClipboard) {
-                Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-            }
-            .accessibilityIdentifier("custom_json.paste")
-
-            Button(
-                action: { showingFileImporter = true },
-                label: { Label("Import .json File…", systemImage: "arrow.down.doc") }
-            )
-            .accessibilityIdentifier("custom_json.import_file")
-        }
-        .listRowBackground(FleetTheme.surface)
-    }
-
-    private var reviewTriggerSection: some View {
-        FleetSettingsSection {
-            Button(action: stageForReview) {
-                HStack {
-                    Label("Review in Endpoint Explorer…", systemImage: "hand.raised.fill")
-                    Spacer()
-                    Image(systemName: "chevron.right").fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                if isDemo {
+                    status("Demo · sending locked", symbol: "lock.fill", tint: FleetTheme.secondary)
+                } else if isOffline {
+                    status("Miner is offline or stale. Settings are read-only.",
+                           symbol: "wifi.slash", tint: FleetTheme.warning)
                 }
             }
-            .disabled(isOffline && !isDemo)
-            .accessibilityIdentifier("custom_json.stage_review")
-
-            Text(
-                "Validates the JSON and opens the exact request"
-                    + " review before any transmission. Nothing is"
-                    + " sent until confirmed with APPLY in the"
-                    + " review gate."
-            )
-            .fleetFont(.footnote)
-            .foregroundStyle(FleetTheme.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "curlybraces")
+                    .fleetFont(.title3, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 52, height: 52)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    .accessibilityHidden(true)
+            }
         }
-        .listRowBackground(FleetTheme.surface)
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
     }
 
-    // MARK: - Actions
+    private var workspace: some View {
+        let layout = usesWideWorkspace
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        return layout {
+            editorPanel
+            actionPanel
+                .frame(width: usesWideWorkspace ? 284 : nil, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: FleetLayout.isMac ? 16 : 13, border: FleetTheme.separator, cornerRadius: 18)
+    }
+
+    private var editorPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("JSON payload")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("One JSON object · \(MinerCustomJSONDraft.maximumPayloadBytes / 1_024) KiB max")
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+
+            let shape = RoundedRectangle(cornerRadius: 12)
+            TextEditor(text: Binding(get: { draft.rawText }, set: { text in
+                draft.rawText = text
+                feedback = nil
+            }))
+            .focused($editorFocused)
+            .fleetFont(.subheadline, design: .monospaced)
+            .foregroundStyle(FleetTheme.ink)
+            .scrollContentBackground(.hidden)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .accessibilityLabel("Custom JSON payload editor")
+            .accessibilityIdentifier(editorAnchor)
+            .padding(6)
+            .fleetMultilineInputHeight(usesWideWorkspace ? 320 : 220, editing: editorFocused)
+            .background(FleetTheme.canvas, in: shape)
+            .overlay {
+                shape.strokeBorder(editorFocused ? FleetTheme.accent : FleetTheme.separator)
+                    .allowsHitTesting(false)
+            }
+            .id(editorAnchor)
+
+            switch feedback {
+            case .success(let message):
+                status(message, symbol: "checkmark.circle", tint: FleetTheme.positive)
+                    .accessibilityIdentifier("custom_json.feedback")
+            case .error(let message):
+                status(message, symbol: "exclamationmark.triangle", tint: FleetTheme.warning)
+                    .accessibilityIdentifier("custom_json.error")
+            case nil:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var actionPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Payload tools")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            let stacked = usesWideWorkspace || textSize.isAccessibilitySize
+            let layout = stacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
+                utility("Format", symbol: "text.alignleft", id: "custom_json.format",
+                        hint: "Validates and formats the JSON object.", action: formatJSON)
+                utility("Paste", symbol: "doc.on.clipboard", id: "custom_json.paste",
+                        hint: "Loads a JSON object from the clipboard.", action: pasteFromClipboard)
+                utility("Import", symbol: "arrow.down.doc", id: "custom_json.import_file",
+                        hint: "Opens a JSON file.") { showingFileImporter = true }
+            }
+
+            Divider().overlay(FleetTheme.separator)
+            Text("Only included fields are sent. Review and type APPLY to send the request.")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: stageForReview) {
+                Label("Review request", systemImage: "hand.raised")
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+            .disabled(isOffline && !isDemo)
+            .accessibilityHint("Validates the draft and opens it in Endpoint Explorer.")
+            .accessibilityIdentifier("custom_json.stage_review")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func utility(
+        _ title: String, symbol: String, id: String, hint: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .frame(maxWidth: .infinity, alignment: usesWideWorkspace || textSize.isAccessibilitySize ? .leading : .center)
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+        .accessibilityHint(hint)
+        .accessibilityIdentifier(id)
+    }
+
+    private func status(_ message: String, symbol: String, tint: Color) -> some View {
+        Label(message, systemImage: symbol)
+            .fleetFont(.caption)
+            .foregroundStyle(tint)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     private func formatJSON() {
-        errorMessage = nil
-        importNotice = nil
-        copyNotice = nil
         do {
             try draft.format()
-            copyNotice = "Formatted and validated successfully."
+            feedback = .success("Formatted and validated.")
         } catch {
-            errorMessage = error.localizedDescription
+            feedback = .error(error.localizedDescription)
         }
     }
 
     private func pasteFromClipboard() {
-        errorMessage = nil
-        importNotice = nil
-        copyNotice = nil
         #if canImport(UIKit)
-            let pasteboardString = UIPasteboard.general.string
+        let pasteboardString = UIPasteboard.general.string
         #else
-            let pasteboardString = NSPasteboard.general.string(forType: .string)
+        let pasteboardString = NSPasteboard.general.string(forType: .string)
         #endif
-            guard let pasteboardString, !pasteboardString.isEmpty else {
-                errorMessage = "Clipboard is empty or does not contain text."
-                return
-            }
-            do {
-                try draft.importJSON(pasteboardString)
-                importNotice = "Imported JSON from clipboard."
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+        guard let pasteboardString, !pasteboardString.isEmpty else {
+            feedback = .error("Clipboard is empty or does not contain text.")
+            return
+        }
+        do {
+            try draft.importJSON(pasteboardString)
+            feedback = .success("Imported JSON from clipboard.")
+        } catch {
+            feedback = .error(error.localizedDescription)
+        }
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
-        errorMessage = nil
-        importNotice = nil
-        copyNotice = nil
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            do {
-                try draft.importFromFile(url: url)
-                importNotice = "Imported \(url.lastPathComponent) successfully."
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        case .failure(let error):
-            errorMessage = error.localizedDescription
+        do {
+            guard let url = try result.get().first else { return }
+            try draft.importFromFile(url: url)
+            feedback = .success("Imported \(url.lastPathComponent).")
+        } catch {
+            feedback = .error(error.localizedDescription)
         }
     }
 
     private func stageForReview() {
-        errorMessage = nil
-        importNotice = nil
-        copyNotice = nil
+        feedback = nil
         do {
             let (wireData, _) = try draft.validate()
-            let validatedJSONString = String(bytes: wireData, encoding: .utf8) ?? "{}"
-            onStaged(validatedJSONString)
+            guard let json = String(bytes: wireData, encoding: .utf8) else {
+                throw MinerToolError.message("The validated request could not be read as UTF-8.")
+            }
+            editorFocused = false
+            onStaged(json)
         } catch {
-            errorMessage = error.localizedDescription
+            feedback = .error(error.localizedDescription)
         }
     }
 }

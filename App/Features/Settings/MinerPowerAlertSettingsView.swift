@@ -4,7 +4,6 @@ import HashFleetCore
 struct MinerPowerAlertSettingsView: View {
     let device: MinerDevice
     @State private var model: MinerPowerAlertSettingsModel
-    @Environment(\.openURL) private var openURL
     @FocusState private var editingThreshold: Bool
     private let thresholdAnchor = "powerAlerts.threshold"
 
@@ -14,12 +13,20 @@ struct MinerPowerAlertSettingsView: View {
     }
 
     var body: some View {
-        FleetSettingsForm {
+        FleetSettingsForm(minimumRows: 1) {
+            FleetMinerAlertHero(
+                title: device.name,
+                message: "Get notified when this miner reaches its wattage threshold and when power recovers.",
+                identifier: "powerAlerts.minerHero",
+                symbol: "bolt.trianglebadge.exclamationmark.fill"
+            )
             policySection
             behaviorSection
             deliverySection
         }
         .fleetRevealEditingField(editingThreshold ? thresholdAnchor : nil)
+        .scrollContentBackground(.hidden)
+        .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .navigationTitle("Power alert")
         .navigationBarTitleDisplayMode(.inline)
@@ -28,118 +35,103 @@ struct MinerPowerAlertSettingsView: View {
     }
 
     private var policySection: some View {
-        FleetSettingsSection(content: {
-            FleetSettingsRow { Text(device.name).fleetFont(.headline) }
-            FleetSettingsRow {
-                Toggle("Enable power alerts", isOn: $model.isEnabled)
-                    .disabled(model.isSaving)
-                    .accessibilityIdentifier("powerAlerts.enabled")
-            }
-            FleetSettingsRow {
-                TextField("Alert threshold (W)", text: $model.thresholdText)
-                    .keyboardType(.decimalPad)
-                    .focused($editingThreshold)
-                    .disabled(model.isSaving)
-                    .accessibilityLabel("Alert threshold in watts")
-                    .accessibilityIdentifier(thresholdAnchor)
+        FleetSettingsSection("Alert settings", footer: "Settings are stored in Hash Fleet for this miner.") {
+            FleetSettingsRow(showsSeparator: false) {
+                VStack(alignment: .leading, spacing: 11) {
+                    Toggle("Enable power alerts", isOn: $model.isEnabled)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .frame(minHeight: 44)
+                        .disabled(model.isSaving)
+                        .accessibilityIdentifier("powerAlerts.enabled")
+                    Divider().accessibilityHidden(true)
+                    FleetMinerAlertThresholdField(
+                        unit: "W", range: MinerPowerAlertPolicy.thresholdRange,
+                        accessibilityLabel: "Alert threshold in watts", identifierPrefix: "powerAlerts",
+                        validationError: model.proposedPolicy == nil
+                            ? MinerPowerAlertPolicy.ValidationError.invalidThreshold.localizedDescription : nil,
+                        isSaving: model.isSaving, text: $model.thresholdText, isEditing: $editingThreshold
+                    )
+                    if let issue = model.saveIssue {
+                        FleetMinerAlertSaveNotice(issue: issue, identifierPrefix: "powerAlerts")
+                    }
+                    Button("Save alert settings") {
+                        editingThreshold = false
+                        Task { await model.save() }
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                    .disabled(model.isSaving || model.proposedPolicy == nil || !model.hasChanges)
+                    .accessibilityIdentifier("powerAlerts.save")
+                    saveFeedback
+                }
             }
             .id(thresholdAnchor)
-            if model.proposedPolicy == nil {
-                FleetSettingsRow {
-                    Text(MinerPowerAlertPolicy.ValidationError.invalidThreshold.localizedDescription)
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.warning)
-                        .accessibilityIdentifier("powerAlerts.validation")
-                }
-            }
-            FleetSettingsRow {
-                Button("Save alert settings") {
-                    editingThreshold = false
-                    Task { await model.save() }
-                }
-                .disabled(model.isSaving || model.proposedPolicy == nil || !model.hasChanges)
-                .accessibilityIdentifier("powerAlerts.save")
-            }
-            if model.hasChanges {
-                FleetSettingsRow {
-                    Text("Changes are not applied until you save.")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                }
-            }
-            if model.isSaving {
-                FleetSettingsRow { ProgressView("Checking notification permission…") }
-            }
-            if let message = model.savedMessage {
-                FleetSettingsRow(showsSeparator: false) {
-                    Text(message).fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                        .accessibilityIdentifier("powerAlerts.saved")
-                }
-            }
-            if let error = model.error {
-                FleetSettingsRow(showsSeparator: false) {
-                    Text(error).fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                        .accessibilityIdentifier("powerAlerts.error")
-                }
-            }
-        }, header: {
-            Text("This miner only")
-        }, footer: {
-            Text("Off by default. Save applies only to this miner. The threshold is in watts. No fan, tuning or hardware protection settings are changed.")
-        })
+        }
+    }
+
+    @ViewBuilder
+    private var saveFeedback: some View {
+        if model.isSaving {
+            ProgressView("Checking notification permission…")
+        } else if let message = model.savedMessage {
+            Label(message, systemImage: "checkmark.circle")
+                .foregroundStyle(FleetTheme.positive)
+                .accessibilityIdentifier("powerAlerts.saved")
+        } else if model.saveIssue == nil && model.hasChanges {
+            Text("Changes are not applied until you save.")
+                .foregroundStyle(FleetTheme.secondary)
+        }
     }
 
     private var behaviorSection: some View {
-        FleetSettingsSection("When an alert is detected") {
-            FleetSettingsRow { Text("The first fresh power reading at or above your threshold can alert immediately. "
-                + "Missing, invalid, offline and cached readings never trigger alerts.") }
-            FleetSettingsRow { Text("One alert per high-power episode. When watts fall back below your threshold "
-                + "you get a return-to-normal notification, and the alarm can fire again after "
-                + "a 30-minute cooldown, which applies even across app restarts.") }
-            FleetSettingsRow { Text("Changing an alert policy begins a new episode, but does not bypass the cooldown.") }
-            FleetSettingsRow(showsSeparator: false) {
-                Text("The 1–5000 W entry range is not a safe operating recommendation. "
-                    + "Follow your miner manufacturer's limits. "
-                    + "This alert is not a hardware safety system or automatic shutdown.")
-                    .foregroundStyle(FleetTheme.warning)
+        let recoveryMargin = MinerPowerAlertPolicy.hysteresisWatts.formatted()
+        let cooldown = Int(MinerPowerAlertPolicy.cooldown / 60)
+        return FleetSettingsSection("When power changes") {
+            VStack(alignment: .leading, spacing: 8) {
+                MonitoringNoteRow(symbol: "bolt.fill", title: "High-power warning",
+                    message: "The first fresh reading at or above the threshold can trigger a warning.",
+                    tint: FleetTheme.accent)
+                Divider().accessibilityHidden(true)
+                MonitoringNoteRow(symbol: "arrow.down.circle", title: "Recovery notice",
+                    message: "After an alert, a fresh reading at least \(recoveryMargin) W below the threshold can send a recovery notice.")
+                Divider().accessibilityHidden(true)
+                MonitoringNoteRow(symbol: "clock", title: "\(cooldown)-minute cooldown",
+                    message: "The wait between high-power warnings applies across settings changes and app restarts.")
             }
         }
-        .fleetFont(.footnote)
     }
 
     private var deliverySection: some View {
         FleetSettingsSection("Notification delivery") {
-            FleetSettingsRow {
-                Text("High-power alarms and their resolutions post as local notifications, including while Fleet is open. Enable High-power alerts under Notifications, too.")
+            VStack(alignment: .leading, spacing: 10) {
+                MonitoringNoteRow(
+                    symbol: "bell.badge",
+                    title: "High-power and recovery notifications",
+                    message: deliveryDetail,
+                    tint: FleetTheme.accent
+                )
+                MonitoringNoteRow(
+                    symbol: "exclamationmark.shield",
+                    title: "Follow the manufacturer’s limits",
+                    message: "Hash Fleet provides best-effort warnings. Use any built-in safeguards for hardware protection.",
+                    tint: FleetTheme.warning
+                )
+                if model.saveIssue != .permissionDenied {
+                    FleetMinerAlertNotificationSettingsButton(identifierPrefix: "powerAlerts")
+                }
             }
-#if os(macOS)
-            FleetSettingsRow {
-                Text("Hash Fleet continues local monitoring while its window is closed. Quitting the app stops checks. "
-                    + "Focus and notification settings may delay or silence delivery.")
-            }
-#else
-            FleetSettingsRow {
-                Text("\(FleetDeviceCopy.current.systemName) chooses when background checks run. Checks may be delayed or not run, "
-                    + "especially after force-quitting. There is no guaranteed check interval "
-                    + "or continuous background protection. Focus and Scheduled Summary may delay delivery.")
-            }
-#endif
-            FleetSettingsRow(showsSeparator: false) { notificationSettingsButton }
         }
-        .fleetFont(.footnote)
+        .fleetSectionFullWidth()
     }
 
-    @ViewBuilder
-    private var notificationSettingsButton: some View {
-#if os(macOS)
-        Button("Open Notification Settings", systemImage: "arrow.up.forward.app") {
-            openURL(FleetNotificationSettingsModel.settingsURL)
-        }
-        .accessibilityIdentifier("powerAlerts.openSettings")
-#else
-        Button("Open Settings", systemImage: "arrow.up.forward.app") {
-            openURL(FleetNotificationSettingsModel.settingsURL)
-        }
-        .accessibilityIdentifier("powerAlerts.openSettings")
-#endif
+    private var deliveryDetail: String {
+        let requirement = "Turn on High-power alerts in Notifications and banners. Notices appear in the app while you use Hash Fleet. "
+            + "Local notifications away from the app require system permission. "
+        #if os(macOS)
+        return requirement + "Hash Fleet checks reachable miners while its window is closed, until you quit the app. "
+            + "Focus and notification settings can delay delivery."
+        #else
+        return requirement + "\(FleetDeviceCopy.current.systemName) schedules background checks. "
+            + "Force-quitting stops them until you reopen Hash Fleet. Focus and Scheduled Summary can delay delivery."
+        #endif
     }
 }

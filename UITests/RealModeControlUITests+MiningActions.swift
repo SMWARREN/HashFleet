@@ -69,9 +69,10 @@ extension RealModeControlUITests {
         assertNoWrites(server, for: 0.5)
         send.tap()
         XCTAssertTrue(reviewBar.waitForNonExistence(timeout: 5))
-        let completion = app.alerts["Request accepted"]
+        let completion = app.staticTexts["endpoint.result.title"]
         XCTAssertTrue(completion.waitForExistence(timeout: 10), "Result must appear after the review, not behind it")
-        completion.buttons["OK"].tap()
+        XCTAssertEqual(completion.label, "Request accepted")
+        app.buttons["endpoint.result.done"].tap()
         XCTAssertTrue(requestForm.exists)
         let actual = try XCTUnwrap(server.writes.first)
         XCTAssertEqual(actual.method, "POST")

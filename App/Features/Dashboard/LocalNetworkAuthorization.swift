@@ -17,6 +17,9 @@ final class LocalNetworkAuthorization {
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var attempt: UUID?
+    #if DEBUG
+    @ObservationIgnored private var simulatesApproval = false
+    #endif
 
     init(defaults: UserDefaults = .standard) {
         // Retire the old false-positive flag. Privacy permission is owned by the OS and
@@ -39,6 +42,17 @@ final class LocalNetworkAuthorization {
     func request() {
         guard status != .requesting else { return }
         cancel()
+        #if DEBUG
+        if simulatesApproval {
+            status = .requesting
+            timeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                self?.finish(.granted)
+            }
+            return
+        }
+        #endif
         #if os(macOS)
         // The Mac app is sandboxed without the network.server entitlement, so it cannot
         // publish the temporary Bonjour probe. macOS prompts on the first local connection
@@ -140,4 +154,9 @@ final class LocalNetworkAuthorization {
     }
 
     func markDenied() { finish(.denied) }
+
+    #if DEBUG
+    func grantForTesting() { finish(.granted) }
+    func simulateApprovalForTesting() { simulatesApproval = true }
+    #endif
 }

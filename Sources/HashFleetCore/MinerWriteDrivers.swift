@@ -457,6 +457,28 @@ extension MinerFirmwareAdapter {
 
     // MARK: - Unified Endpoint Execution & Translation
 
+    /// The HTTP route used by each statistics operation. Some drivers expose one route for both.
+    public func statisticsReadPath(for endpoint: MinerEndpoint) -> String? {
+        guard endpoint == .statistics || endpoint == .dashboardStatistics else { return nil }
+        switch resolvedFamilyName {
+        case "canaan", "canaannano3", "braiins", "luxos": return nil
+        case "axeforge", "harloos": return "/api/history"
+        case "thoros": return "/v2/miner/hashrate"
+        case "warpaxe": return "/api/v1/history"
+        default: return endpoint.path
+        }
+    }
+
+    /// Checks API capabilities using OPTIONS or the firmware's existing status fallback.
+    public func preflightCapabilities(query: [URLQueryItem] = []) async throws -> MinerAPIPreflightResult {
+        switch resolvedFamilyName {
+        case "canaan", "canaannano3", "braiins", "luxos", "axeforge", "harloos", "thoros":
+            return MinerAPIPreflightResult(body: try await execute(.options, query: query))
+        default:
+            return try await MinerAPIClient(device: device, session: session).executePreflight(query: query)
+        }
+    }
+
     /// Executes a `MinerEndpoint` request, translating paths, methods, headers, and settings
     /// payload keys for non-Bitaxe firmwares (NerdQAxe, BitForge, NMAxe, AxeForge, Canaan cgminer).
     public func execute(

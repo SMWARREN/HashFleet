@@ -5,24 +5,14 @@ import HashFleetCore
 extension DashboardView {
     internal func dashboardContent(viewport: GeometryProxy) -> some View {
         VStack(alignment: .leading, spacing: usesNumberFirstOverview ? 0 : 8) {
-            if store.isDemo { demoNotice }
-            if store.isPoolIconDemo { poolIconDemoGallery }
+            if store.isPoolIconDemo {
+                let width = min(viewport.size.width, FleetLayout.dashboardContentWidth) - 2 * FleetLayout.pagePadding
+                AnyView(poolIconDemoGallery(width: width))
+            } else if store.isDemo {
+                demoNotice
+            }
             if store.visibleDevices.isEmpty {
-                // Leave a visible gap before the first card, separate from that card's inner padding.
-                heading
-                    .padding(.bottom, usesCompactHorizontalLayout ? 28 : 0)
-                FleetOnboardingView(
-                    addMiner: { showingAddMiner = true },
-                    exploreDemo: { store.loadDemo() }
-                )
-                Button {
-                    showingFeatureTour = true
-                } label: {
-                    Label("New here? Start the feature tour", systemImage: "sparkles")
-                        .fleetFont(.subheadline, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .accessibilityIdentifier("dashboard.onboardingTour")
+                welcomeContent(width: max(0, min(1120, viewport.size.width - 2 * FleetLayout.pagePadding)))
             } else {
                 populatedContent(viewport: viewport)
             }
@@ -41,95 +31,135 @@ extension DashboardView {
 
     private func populatedContent(viewport: GeometryProxy) -> some View {
         let headlineKind = FleetHistoryKind.available(in: store.visibleDevices).first ?? .sha256
-        let headline = headlineKind.totals(devices: store.visibleDevices, snapshots: store.snapshots)
-        let compactDashboard = viewport.size.width < FleetLayout.tier1Threshold
-        let sectionSpacing: CGFloat = usesNumberFirstOverview ? 8 : (compactDashboard ? 10 : 14)
-        return VStack(alignment: .leading, spacing: sectionSpacing) {
-                // Keep the normal dashboard free of a scrolling strip. Large text and
-                // VoiceOver still need complete per-miner summaries before the charts
-                // and lazy card grid. These environments select the existing static,
-                // fully wrapping presentation, with no clock or pause control.
-                if dashboardMode == .full && !FleetLayout.isMac
-                    && (voiceOver || (!usesNumberFirstOverview && dynamicTypeSize.isAccessibilitySize)) {
-                    FleetStatusTicker(fleet: store)
-                        .fleetCard(padding: FleetLayout.cardPadding, fill: FleetTheme.raised)
-                }
-                if !store.isDemo && (store.isReconnecting || populatedFleetHasErrors) {
-                    fleetOverviewNotice
-                        .accessibilityIdentifier("dashboard.bitsy")
-                        .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
-                }
-                FleetHeroCard(
-                    hashrate: headline.hashrate,
-                    power: store.powerReading,
-                    onlineCount: store.onlineCount,
-                    deviceCount: store.visibleDevices.count,
-                    isDemo: store.isDemo,
-                    isRefreshing: store.isRefreshing,
-                    isInitialLoading: !store.isDemo
-                        && headlineKind.devices(in: store.visibleDevices).allSatisfy { device in
-                            let snapshot = store.snapshots[device.id]
-                            return snapshot?.isReconnecting == true || MinerLoadingPolicy.shouldShowSkeleton(
-                                info: snapshot?.info,
-                                error: snapshot?.error,
-                                isDemo: store.isDemo
-                            )
-                        },
-                    realtimeMonitoring: store.preferences.realtimeMonitoring,
-                    liveConnectionCount: store.liveConnectedDeviceIDs.count,
-                    liveFallbackCount: store.liveConnectionErrors.count,
-                    sourceTitle: headlineKind.title,
-                    compact: compactDashboard,
-                    numberFirst: usesNumberFirstOverview
-                )
-                .fleetTourTarget("guide.hero")
-                .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
-                if dashboardMode == .full {
-                    fleetErrorSummary.fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
-                    cpuHashrate
-                    .fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
-                } else {
-                    reportedFleetAlerts
-                }
-                FleetHistoryCard(
-                    devices: store.visibleDevices,
-                    snapshots: store.snapshots,
-                    isDemo: store.isDemo,
-                    initialRecentRange: .oneMinute,
-                    isCompactDashboard: compactDashboard,
-                    dashboardMode: dashboardMode,
-                    numberFirst: usesNumberFirstOverview,
-                    prefersHistoryPopover: usesNumberFirstOverview && dynamicTypeSize.isAccessibilitySize
-                )
-                    .accessibilityIdentifier("dashboard.history")
-                    .fleetTourTarget("guide.history")
-                    .fleetStaggeredEntrance(index: 4, reduceMotion: reduceMotion)
-                if dashboardMode == .full && headlineKind == .sha256 { fleetHashrateComparison }
-                FleetChainCard(fleet: store, insights: insights, compact: compactDashboard)
-                    .fleetTourTarget("guide.chain")
-                    .fleetStaggeredEntrance(index: 5, reduceMotion: reduceMotion)
-                if dashboardMode == .essentials {
-                    fleetErrorSummary
-                }
-                minersSection(viewport: viewport)
-                    .id("fleet-miners")
-                    .fleetStaggeredEntrance(index: 6, reduceMotion: reduceMotion)
-                if dashboardMode == .full {
-                    AnyView(secondaryOverview(wide: isWideDashboard(viewport)))
-                } else {
-                    AnyView(essentialsFleetDetails(compact: compactDashboard, wide: isWideDashboard(viewport)))
-                }
-                footer
-                    .fleetStaggeredEntrance(index: 11, reduceMotion: reduceMotion)
+        let compact = viewport.size.width < FleetLayout.tier1Threshold
+        let paired = !FleetLayout.isMac && usesDemoDashboardPresentation
+            && viewport.size.width - 2 * FleetLayout.pagePadding >= 700
+            && !dynamicTypeSize.isAccessibilitySize
+        let showsMinersBeforeContext = usesDemoDashboardPresentation || usesSavedFleetOverview
+        let hero = overviewHero(kind: headlineKind, compact: compact, paired: paired)
+        let history = overviewHistory(compact: compact, paired: paired)
+        return VStack(alignment: .leading, spacing: usesDemoDashboardPresentation ? 14 : (usesNumberFirstOverview ? 8 : (compact ? 10 : 14))) {
+            // Large text and VoiceOver keep the complete per-miner summary before the chart.
+            if dashboardMode == .full && !FleetLayout.isMac
+                && (voiceOver || (!usesNumberFirstOverview && dynamicTypeSize.isAccessibilitySize)) {
+                FleetStatusTicker(fleet: store)
+                    .fleetCard(padding: FleetLayout.cardPadding, fill: FleetTheme.raised)
             }
+            if !store.isDemo && (store.isReconnecting || populatedFleetHasErrors) {
+                fleetOverviewNotice
+                    .accessibilityIdentifier("dashboard.bitsy")
+                    .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
+            }
+            if paired {
+                HStack(alignment: .top, spacing: 14) {
+                    hero
+                    history
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                overviewAlerts
+            } else {
+                hero
+                overviewAlerts
+                history
+            }
+            if showsMinersBeforeContext {
+                overviewMiners(viewport: viewport)
+            }
+            if dashboardMode == .full && headlineKind == .sha256 {
+                fleetHashrateComparison
+            }
+            FleetChainCard(fleet: store, insights: insights, compact: compact, adaptiveSurface: usesAdaptiveOverviewSurfaces)
+                .fleetTourTarget("guide.chain")
+                .fleetStaggeredEntrance(index: 5, reduceMotion: reduceMotion)
+            if dashboardMode == .essentials {
+                fleetErrorSummary
+            }
+            if !showsMinersBeforeContext {
+                overviewMiners(viewport: viewport)
+            }
+            if dashboardMode == .full {
+                AnyView(secondaryOverview(wide: isWideDashboard(viewport)))
+            } else {
+                AnyView(essentialsFleetDetails(compact: compact, wide: isWideDashboard(viewport)))
+            }
+            footer.fleetStaggeredEntrance(index: 11, reduceMotion: reduceMotion)
+        }
+    }
+
+    private func overviewHero(kind: FleetHistoryKind, compact: Bool, paired: Bool) -> some View {
+        let reading = kind.totals(devices: store.visibleDevices, snapshots: store.snapshots)
+        return FleetHeroCard(
+            hashrate: reading.hashrate,
+            power: store.powerReading,
+            onlineCount: store.onlineCount,
+            deviceCount: store.visibleDevices.count,
+            isDemo: store.isDemo,
+            isRefreshing: store.isRefreshing,
+            isInitialLoading: !store.isDemo && kind.devices(in: store.visibleDevices).allSatisfy { device in
+                let snapshot = store.snapshots[device.id]
+                return snapshot?.isReconnecting == true
+                    || MinerLoadingPolicy.shouldShowSkeleton(info: snapshot?.info, error: snapshot?.error, isDemo: store.isDemo)
+            },
+            realtimeMonitoring: store.preferences.realtimeMonitoring,
+            liveConnectionCount: store.liveConnectedDeviceIDs.count,
+            liveFallbackCount: store.liveConnectionErrors.count,
+            sourceTitle: kind.title,
+            compact: compact,
+            numberFirst: usesNumberFirstOverview,
+            adaptiveSurface: usesAdaptiveOverviewSurfaces,
+            fillsRow: paired
+        )
+        .fleetTourTarget("guide.hero")
+        .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
+    }
+
+    private func overviewHistory(compact: Bool, paired: Bool) -> some View {
+        FleetHistoryCard(
+            devices: store.visibleDevices,
+            snapshots: store.snapshots,
+            isDemo: store.isDemo,
+            initialRecentRange: .oneMinute,
+            isCompactDashboard: compact,
+            dashboardMode: dashboardMode,
+            numberFirst: usesNumberFirstOverview,
+            adaptiveSurface: usesAdaptiveOverviewSurfaces,
+            fillsRow: paired
+        )
+        .accessibilityIdentifier("dashboard.history")
+        .fleetTourTarget("guide.history")
+        .fleetStaggeredEntrance(index: 4, reduceMotion: reduceMotion)
+    }
+
+    @ViewBuilder private var overviewAlerts: some View {
+        if dashboardMode == .full {
+            fleetErrorSummary.fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
+            cpuHashrate.fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
+        } else {
+            reportedFleetAlerts
+        }
+    }
+
+    private func overviewMiners(viewport: GeometryProxy) -> AnyView {
+        AnyView(minersSection(viewport: viewport)
+            .id("fleet-miners")
+            .fleetStaggeredEntrance(index: 6, reduceMotion: reduceMotion))
+    }
+
+    private var usesSavedFleetOverview: Bool { !store.isDemo && usesNumberFirstOverview }
+
+    private var usesAdaptiveOverviewSurfaces: Bool {
+        usesSavedFleetOverview || usesDemoDashboardPresentation || store.isPoolIconDemo
     }
 
     @ViewBuilder
     private var fleetHashrateComparison: some View {
         let slices = FleetHashrateShare.slices(devices: store.visibleDevices, snapshots: store.snapshots)
         if slices.count >= 2 {
-            FleetHashrateShareStrip(slices: slices)
-                .fleetCard(padding: FleetSurfaceSpacing.cardInset, fill: FleetTheme.charcoal)
+            FleetHashrateShareStrip(slices: slices, adaptiveSurface: usesAdaptiveOverviewSurfaces)
+                .fleetCard(padding: FleetSurfaceSpacing.cardInset,
+                           fill: usesAdaptiveOverviewSurfaces ? FleetTheme.surface : FleetTheme.charcoal,
+                           border: usesAdaptiveOverviewSurfaces ? FleetTheme.separator : FleetTheme.ink.opacity(0.045),
+                           cornerRadius: usesAdaptiveOverviewSurfaces ? 20 : 24)
         }
     }
 
@@ -147,6 +177,7 @@ extension DashboardView {
                 .frame(minHeight: 44)
         }
         .fleetCard(padding: FleetSurfaceSpacing.cardInset)
+        .accessibilityIdentifier("dashboard.fleetDetails")
     }
 
     @ViewBuilder
@@ -296,25 +327,6 @@ extension DashboardView {
         .frame(maxWidth: .infinity, minHeight: 44)
     }
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("YOUR MINING COMPANION")
-                .fleetFont(.caption, weight: .medium, design: .monospaced)
-                .tracking(1.6)
-                .foregroundStyle(FleetTheme.secondary)
-                .accessibilityHidden(true)
-            Text("Fleet overview")
-                .fleetFont(.largeTitle, weight: .bold)
-                .tracking(-1.2)
-            Text("Good things start with a single miner.")
-                .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("dashboard.firstMinerHeading")
-    }
-
     func summaryMetrics(wide: Bool) -> some View {
         let layout: AnyLayout
         if FleetLayout.isMac {
@@ -362,7 +374,7 @@ extension DashboardView {
         let columns = dynamicTypeSize.isAccessibilitySize ? 1 : preferredColumns
         let gridItems = Array(repeating: GridItem(.flexible(), spacing: FleetLayout.cardGridSpacing), count: columns)
         VStack(alignment: .leading, spacing: usesNumberFirstOverview ? 4 : 10) {
-            minerSectionHeader(listSummary: listSummary, availableWidth: availableWidth)
+            minerSectionHeader(listSummary: listSummary, availableWidth: availableWidth, columns: columns)
             if filteredDevices.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -398,7 +410,8 @@ extension DashboardView {
     @ViewBuilder
     private func minerSectionHeader(
         listSummary: FleetDashboardListSummary,
-        availableWidth: CGFloat
+        availableWidth: CGFloat,
+        columns: Int
     ) -> some View {
         let sampleCount = usesNumberFirstOverview && store.isDemo && searchText.isEmpty
             ? "\(store.visibleDevices.count) sample miners" : nil
@@ -409,14 +422,17 @@ extension DashboardView {
                                     spacing: usesNumberFirstOverview ? 8 : 12))
         layout {
             VStack(alignment: .leading, spacing: usesNumberFirstOverview ? 2 : 4) {
-                Text("Your miners")
+                Text(usesDemoDashboardPresentation ? "Sample miners" : "Your miners")
                     .fleetFont(usesNumberFirstOverview ? .headline : .title3, weight: .semibold)
                     .accessibilityAddTraits(.isHeader)
-                Text(sampleCount ?? listSummary.subtitle)
-                    .fleetFont(usesNumberFirstOverview ? .footnote : .subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(sampleCount ?? listSummary.accessibilityLabel)
+                    .accessibilityIdentifier("dashboard.minerSectionTitle")
+                if !usesDemoDashboardPresentation || !searchText.isEmpty {
+                    Text(sampleCount ?? listSummary.subtitle)
+                        .fleetFont(usesNumberFirstOverview ? .footnote : .subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(sampleCount ?? listSummary.accessibilityLabel)
+                }
             }
             if !overviewTypeSize.isAccessibilitySize {
                 Spacer(minLength: 8)
@@ -434,7 +450,7 @@ extension DashboardView {
                 .foregroundStyle(FleetTheme.accent)
                 .accessibilityIdentifier("dashboard.essentialsAddMiner")
             }
-            minerSectionControls(availableWidth: availableWidth)
+            minerSectionControls(availableWidth: availableWidth, columns: columns)
         }
     }
 
@@ -444,84 +460,18 @@ extension DashboardView {
     /// already-large generic type produced by `minersSection`. On the affected device,
     /// Swift metadata resolution recurses through that type tree until the main-thread
     /// stack guard is hit during the first dashboard render.
-    private func minerSectionControls(availableWidth: CGFloat) -> AnyView {
+    private func minerSectionControls(availableWidth: CGFloat, columns: Int) -> AnyView {
         AnyView(HStack(alignment: .center, spacing: 8) {
-            minerDisplayMenu
+            minerDisplayButton
             if FleetLayout.isMac {
-                Menu {
-                    Button {
-                        macMinerColumns = 0
-                    } label: {
-                        Label("Automatic", systemImage: macMinerColumns == 0 ? "checkmark" : "arrow.left.and.right")
-                    }
-                    Divider()
-                    Button {
-                        macMinerColumns = 1
-                    } label: {
-                        Label("One column", systemImage: macMinerColumns == 1 ? "checkmark" : "rectangle")
-                    }
-                    Button {
-                        macMinerColumns = 2
-                    } label: {
-                        Label("Two columns", systemImage: macMinerColumns == 2
-                            ? "checkmark" : "rectangle.split.2x1")
-                    }
-                    .disabled(!FleetLayout.canUseTwoMacDashboardColumns(availableWidth: availableWidth))
-                    Button {
-                        macMinerColumns = 3
-                    } label: {
-                        Label("Three columns", systemImage: macMinerColumns == 3
-                            ? "checkmark" : "rectangle.split.3x1")
-                    }
-                    .disabled(!FleetLayout.canUseThreeMacDashboardColumns(availableWidth: availableWidth))
-                } label: {
-                    Image(systemName: "rectangle.grid.2x2")
-                        .fleetFont(.caption, weight: .semibold)
-                        .foregroundStyle(FleetTheme.ink)
-                        .fleetPillPadding()
-                        .background(FleetTheme.raised, in: Capsule())
-                        .frame(minWidth: 48, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .fleetDesignedMenu()
-                .accessibilityLabel("Miner card columns")
-                .accessibilityValue(
-                    "\(FleetLayout.macDashboardCardColumns(for: availableWidth, preferred: macMinerColumns)) columns"
-                )
-                .accessibilityIdentifier("dashboard.macColumns")
-                .help("Automatically fit three, two or one columns, or choose a column limit")
+                FleetMacColumnPicker(scope: .dashboard,
+                                     fittingColumns: FleetLayout.macDashboardCardColumns(for: availableWidth, preferred: 0),
+                                     columns: columns, preferred: $macMinerColumns)
             }
 
-            // Expand/Collapse ALL button
             if !store.visibleDevices.isEmpty {
-                Menu {
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            for device in store.visibleDevices {
-                                minerExpansion[device.id] = true
-                            }
-                        }
-                    } label: {
-                        Label("Expand all", systemImage: "chevron.down.circle")
-                    }
-                    Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            for device in store.visibleDevices {
-                                minerExpansion[device.id] = false
-                            }
-                        }
-                    } label: {
-                        Label("Collapse all", systemImage: "chevron.up.circle")
-                    }
-                    if !store.isDemo {
-                        Divider()
-                        Button(role: .destructive) {
-                            confirmingDeleteAll = true
-                        } label: {
-                            Label("Delete all miners…", systemImage: "trash")
-                        }
-                        .accessibilityIdentifier("dashboard.minersDeleteAll")
-                    }
+                Button {
+                    showingMinerActions = true
                 } label: {
                     Image(systemName: "ellipsis")
                         .fleetFont(.caption, weight: .semibold)
@@ -531,8 +481,9 @@ extension DashboardView {
                         .frame(minWidth: 48, minHeight: 48)
                         .contentShape(Rectangle())
                 }
-                .fleetDesignedMenu()
+                .buttonStyle(.plain)
                 .accessibilityLabel("Miner actions")
+                .accessibilityIdentifier("dashboard.minerActions")
             }
         })
     }

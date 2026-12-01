@@ -23,18 +23,63 @@ enum NumberFirstPreview {
 
 /// Demo mode presentation on the dashboard: simulated readings notice banner and sample pool icon gallery.
 extension DashboardView {
-    internal var demoNotice: some View {
+    @ViewBuilder internal var demoNotice: some View {
+        if usesDemoDashboardPresentation {
+            demoHeader
+        } else {
+            compactDemoNotice
+        }
+    }
+
+    private var demoHeader: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        return layout {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Demo fleet")
+                    .fleetFont(.largeTitle, weight: .bold)
+                    .tracking(-0.85)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("dashboard.demoHeading")
+                Label("Simulated readings", systemImage: "sparkles")
+                    .fleetFont(.subheadline, weight: .medium)
+                    .foregroundStyle(FleetTheme.accent)
+                    .accessibilityLabel("Demo · simulated readings")
+                    .accessibilityIdentifier("dashboard.bitsy")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            exitDemoButton
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 10)
+    }
+
+    var exitDemoButton: some View {
+        Button(action: store.clearDemo) {
+            Label("Exit demo", systemImage: "arrow.up.right")
+                .fleetFont(.footnote, weight: .semibold)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(FleetTheme.surface, in: Capsule())
+                .overlay { Capsule().strokeBorder(FleetTheme.separator.opacity(0.65)) }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("dashboard.exitDemo")
+    }
+
+    private var compactDemoNotice: some View {
         let layout =
             overviewTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .center, spacing: usesNumberFirstOverview ? 8 : 12))
         return layout {
             VStack(alignment: .leading, spacing: 3) {
-                Label(
-                    store.isPoolIconDemo ? "Pool icon demo · mock data" : "Demo · simulated readings",
-                    systemImage: "sparkles"
-                )
-                .fleetFont(usesNumberFirstOverview ? .caption : .footnote, weight: .semibold)
+                Label("Demo · simulated readings", systemImage: "sparkles")
+                    .fleetFont(usesNumberFirstOverview ? .caption : .footnote, weight: .semibold)
                 if !usesNumberFirstOverview {
                     Text("No changes are sent to your hardware.")
                         .fleetFont(.footnote)
@@ -56,55 +101,4 @@ extension DashboardView {
         .padding(.horizontal, 4)
     }
 
-    internal var poolIconDemoGallery: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Explore every pool and coin")
-                .fleetFont(.title2, weight: .bold)
-                .accessibilityAddTraits(.isHeader)
-            Text(
-                "\(SoloPoolPreset.allCases.count) sample miners, one per pool. Tap any miner to explore its pool. " +
-                    "These are in-app icons, not Home Screen icons."
-            )
-            .fleetFont(.subheadline)
-            .foregroundStyle(FleetTheme.secondary)
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 145), spacing: 10)],
-                spacing: 10
-            ) {
-                ForEach(Array(store.visibleDevices.enumerated()), id: \.element.id) { index, device in
-                    let context = MinerMiningContext.resolve(info: store.snapshots[device.id]?.info)
-                    NavigationLink {
-                        MinerDetailView(device: device, store: store, insights: insights)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 8) {
-                                CoinGeckoIcon(coin: context.pool?.coin, fallbackTicker: context.coinLabel, size: 34)
-                                Text(context.coinLabel).fleetFont(.headline)
-                            }
-                            Text(context.providerLabel).fleetFont(.subheadline, weight: .semibold)
-                            Text(device.name).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
-                        .padding(FleetSurfaceSpacing.cardInset)
-                        .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 14))
-                        .contentShape(Rectangle())
-                        .fleetMinerTransitionSource(
-                            id: device.id,
-                            in: minerTransitionNamespace,
-                            enabled: !reduceMotion
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(device.name), \(context.headline), mock miner")
-                    .accessibilityHint("Open and change this miner's simulated pool")
-                    .accessibilityIdentifier("demo.pool.miner.\(index)")
-                    .fleetStaggeredEntrance(index: index, reduceMotion: reduceMotion)
-                }
-            }
-            Text("These are sample readings only. Your real miners keep their existing settings.")
-                .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
-        }
-        .accessibilityIdentifier("demo.pool.gallery")
-    }
 }

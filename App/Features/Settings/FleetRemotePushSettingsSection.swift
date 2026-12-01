@@ -1,9 +1,15 @@
 import SwiftUI
 
-/// Native-only controls in the existing Notifications group, shared by iOS and the primary Mac app.
+/// iPhone and iPad controls in the Notifications group.
 struct FleetRemotePushSettingsSection: View {
-    @State private var model = FleetRemotePushCoordinator.shared
+    @State private var model: FleetRemotePushCoordinator = {
+        #if DEBUG && os(iOS)
+        if let fixture = FleetRemotePushCoordinator.disconnectUITestFixture { return fixture }
+        #endif
+        return .shared
+    }()
     @State private var confirmDisconnect = false
+    @State private var disconnectAfterDismissal = false
 
     var body: some View {
         Section {
@@ -69,6 +75,9 @@ struct FleetRemotePushSettingsSection: View {
                     .frame(minHeight: 44)
                     .disabled(model.isWorking || !model.canConnect)
                     .accessibilityIdentifier("notifications.remote.disconnect")
+                    .sheet(isPresented: $confirmDisconnect, onDismiss: disconnectIfConfirmed) {
+                        ScheduledSummaryDisconnectSheet { disconnectAfterDismissal = true }
+                    }
             }
         } header: {
             Text("Scheduled push summaries")
@@ -81,12 +90,71 @@ struct FleetRemotePushSettingsSection: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .listRowBackground(FleetTheme.surface)
-        .confirmationDialog("Disconnect this installation?", isPresented: $confirmDisconnect) {
-            Button("Delete this installation’s server settings", role: .destructive) {
-                Task { await model.disconnect() }
+    }
+
+    private func disconnectIfConfirmed() {
+        guard disconnectAfterDismissal else { return }
+        disconnectAfterDismissal = false
+        Task { await model.disconnect() }
+    }
+}
+
+private struct ScheduledSummaryDisconnectSheet: View {
+    let onDisconnect: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Disconnect this device?", deviceName: "Scheduled miner summaries",
+                                  symbol: "bell.slash", identifier: "notifications.remote.disconnectReview.title")
+                impact
+                actions
             }
-        } message: {
-            Text("Removes its push token and schedules. Your local fleet, hardware, local alerts and other users are untouched.")
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 520, height: 370, startsCompactOnPhone: true, compactPhoneHeight: 400)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("notifications.remote.disconnectReview.sheet")
+    }
+
+    private var impact: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Hash Fleet deletes this device’s push token and scheduled summaries from the server.")
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityIdentifier("notifications.remote.disconnectReview.server")
+            Divider().accessibilityHidden(true)
+            Text("Your saved miners, hardware settings, and local alerts stay in place. Other devices keep their own schedules.")
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityIdentifier("notifications.remote.disconnectReview.local")
+        }
+        .fleetFont(.subheadline)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Keep connected", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("notifications.remote.disconnectReview.cancel")
+            Button(role: .destructive) {
+                onDisconnect()
+                dismiss()
+            } label: {
+                Text("Disconnect").foregroundStyle(FleetTheme.destructive)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+            .accessibilityIdentifier("notifications.remote.disconnectReview.confirm")
         }
     }
 }

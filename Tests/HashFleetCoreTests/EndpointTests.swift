@@ -73,6 +73,66 @@ struct EndpointTests {
         #expect(MinerEndpoint.catalog.allSatisfy { $0.title.isEmpty == false })
     }
 
+    @Test(arguments: [
+        ("AxeForge", "/api/history"), ("HarloOS", "/api/history"),
+        ("ThorOS", "/v2/miner/hashrate"), ("WarpAxe", "/api/v1/history"),
+        ("bitaxe", "/api/system/statistics/dashboard")
+    ])
+    func dashboardStatisticsPathMatchesTheSentRequest(_ fixture: (firmware: String, path: String)) async throws {
+        let query = [URLQueryItem(name: "limit", value: "2")]
+        let transport = MockTransport { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url?.path == fixture.path)
+            #expect(request.url?.query == "limit=2")
+            #expect(try requestBody(request).isEmpty)
+            return try stubResponse(for: request, data: Data("{}".utf8))
+        }
+        let device = MinerDevice(name: "Statistics fixture", address: transport.host, firmwareFamily: fixture.firmware)
+        let adapter = MinerFirmwareAdapter(device: device, session: transport.session)
+        #expect(adapter.statisticsReadPath(for: .dashboardStatistics) == fixture.path)
+        let historyPath = fixture.firmware == "bitaxe" ? "/api/system/statistics" : fixture.path
+        #expect(adapter.statisticsReadPath(for: .statistics) == historyPath)
+        #expect(try await adapter.execute(.dashboardStatistics, query: query) == Data("{}".utf8))
+    }
+
+    @Test func preflightPreservesCapabilityHeadersWithoutAResponseBody() async throws {
+        let transport = MockTransport { request in
+            #expect(request.httpMethod == "OPTIONS")
+            #expect(request.url?.path == "/api/system/info")
+            #expect(request.url?.query == "detail=1")
+            #expect(try requestBody(request).isEmpty)
+            return try stubResponse(for: request, status: 204, headers: [
+                "allow": "GET, OPTIONS",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "ACCESS-CONTROL-ALLOW-ORIGIN": "*",
+                "Access-Control-Allow-Headers": " "
+            ])
+        }
+        let adapter = MinerFirmwareAdapter(device: transport.client.device, session: transport.session)
+        let result = try await adapter.preflightCapabilities(query: [URLQueryItem(name: "detail", value: "1")])
+        #expect(result.statusCode == 204)
+        #expect(result.body.isEmpty)
+        #expect(result.allowedMethods == "GET, OPTIONS")
+        #expect(result.crossOriginMethods == "GET, POST, OPTIONS")
+        #expect(result.allowedOrigin == "*")
+        #expect(result.allowedRequestHeaders == nil)
+    }
+
+    @Test func preflightKeepsTranslatedFirmwareStatusReads() async throws {
+        let body = Data(#"{"status":"ready"}"#.utf8)
+        let transport = MockTransport { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url?.path == "/api/status")
+            return try stubResponse(for: request, data: body, headers: ["Allow": "GET"])
+        }
+        let device = MinerDevice(name: "AxeForge fixture", address: transport.host, firmwareFamily: "axeforge")
+        let adapter = MinerFirmwareAdapter(device: device, session: transport.session)
+        let result = try await adapter.preflightCapabilities()
+        #expect(result.statusCode == nil)
+        #expect(result.allowedMethods == nil)
+        #expect(result.body == body)
+    }
+
     @Test(arguments: FirmwareOperation.supported)
     func methodsPathsTypesAndTimeoutsMatchFirmware(operation: FirmwareOperation) throws {
         let endpoint = operation.endpoint

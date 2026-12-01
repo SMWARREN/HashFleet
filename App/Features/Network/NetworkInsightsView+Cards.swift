@@ -5,30 +5,61 @@ extension NetworkInsightsView {
     internal func poolNetworkCard(
         _ coin: MiningPoolCoin, result: MiningDataResult<SoloFuryPoolStats>, now: Date
     ) -> some View {
-        InsightsSourceCard(title: "\(coin.ticker) · SoloFury network & pool", result: result,
-            isDemo: insights.isDemo, now: now) { value in
-            InsightsRow("Reported network difficulty", value: value.networkDifficulty.map(InsightsFormat.compact) ?? "Not reported")
-                .accessibilityIdentifier("insights.poolNetwork.\(coin.ticker).difficulty")
-            InsightsRow("Reported block height", value: value.blockHeight.map(FleetFormat.blockHeight) ?? "Not reported")
-                .accessibilityIdentifier("insights.poolNetwork.\(coin.ticker).height")
-            InsightsRow("Pool hashrate · 1 hour", value: InsightsFormat.hashrate(value.totalHashRate1hrHPS))
-                .accessibilityIdentifier("insights.poolNetwork.\(coin.ticker).hashrate")
-            InsightsRow("Pool miners / workers", value: "\(value.totalMiners?.formatted() ?? "?") / \(value.totalWorkers?.formatted() ?? "?")")
-                .accessibilityIdentifier("insights.poolNetwork.\(coin.ticker).counts")
-            Text("Pool-reported network data can fill a missing public explorer reading. Pool hashrate is not your miner's hashrate. No wallet is sent for these summaries.")
-                .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-            if result.sourceTimestamp == nil {
-                Text("No provider snapshot timestamp is supplied. Age reflects retrieval time, not an independently verified node update.")
-                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+        let name = MiningCoin(rawValue: coin.ticker)?.fullName ?? coin.ticker
+        let identifier = "insights.poolNetwork.\(coin.ticker)"
+        return InsightsSourceCard(title: name, result: result, isDemo: insights.isDemo, now: now, coin: coin) { value in
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            layout {
+                poolNetworkMetricGroup("Network", symbol: "point.3.connected.trianglepath.dotted") {
+                    poolNetworkMetric("Block height", value: value.blockHeight.map(FleetFormat.blockHeight) ?? "Not reported")
+                        .accessibilityIdentifier("\(identifier).height")
+                    poolNetworkMetric("Difficulty", value: value.networkDifficulty.map(InsightsFormat.compact) ?? "Not reported")
+                        .accessibilityIdentifier("\(identifier).difficulty")
+                }
+                poolNetworkMetricGroup("SoloFury pool", symbol: "square.stack.3d.up") {
+                    poolNetworkMetric("Hashrate · 1h", value: InsightsFormat.hashrate(value.totalHashRate1hrHPS))
+                        .accessibilityIdentifier("\(identifier).hashrate")
+                    poolNetworkMetric("Miners / workers", value: "\(value.totalMiners?.formatted() ?? "?") / \(value.totalWorkers?.formatted() ?? "?")")
+                        .accessibilityIdentifier("\(identifier).counts")
+                }
             }
         }
+    }
 
+    private func poolNetworkMetricGroup<Content: View>(
+        _ title: String, symbol: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(title, systemImage: symbol)
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FleetTheme.canvas.opacity(0.72), in: RoundedRectangle(cornerRadius: 11))
+    }
+
+    private func poolNetworkMetric(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+            Text(value)
+                .fleetFont(.subheadline, weight: .semibold, design: .rounded)
+                .monospacedDigit()
+        }
+        .accessibilityRepresentation { Text("\(title), \(value)") }
     }
 
     internal func additionalCoinCard(
         _ coin: MiningPoolCoin, result: MiningDataResult<BitcoinCashStatistics>, now: Date
     ) -> some View {
-        InsightsSourceCard(title: "\(coin.ticker) · network", result: result, isDemo: insights.isDemo, now: now) { value in
+        InsightsSourceCard(title: "\(coin.ticker) · network", result: result, isDemo: insights.isDemo,
+            now: now, symbol: "point.3.connected.trianglepath.dotted") { value in
             InsightsRow(coin == .dgb ? "SHA-256d network difficulty" : "Network difficulty",
                 value: value.difficulty.map(InsightsFormat.compact) ?? "Not reported")
                 .accessibilityIdentifier("insights.coinNetwork.\(coin.ticker).difficulty")
@@ -50,7 +81,8 @@ extension NetworkInsightsView {
             title: "BCH · network",
             result: cash,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "bitcoinsign"
         ) { value in
             InsightsRow(
                 "BCH price",
@@ -77,7 +109,8 @@ extension NetworkInsightsView {
             title: "CKPool · public pool",
             result: pool,
             isDemo: insights.isDemo,
-            now: now
+            now: now,
+            symbol: "square.stack.3d.up"
         ) { value in
             InsightsRow(
                 "Pool hashrate · 1 hour",
@@ -102,10 +135,8 @@ extension NetworkInsightsView {
     internal var toolsAndLookupsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             FleetSectionLabel(title: "Tools & pool lookups")
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 220), spacing: 12)],
-                spacing: 12
-            ) {
+            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                 minimumColumnWidth: 224, spacing: 12) {
                 insightsActionTile(
                     title: "Connected pool stats",
                     subtitle: "Hashrate & shares from your configured pools",
@@ -116,11 +147,8 @@ extension NetworkInsightsView {
                 insightsActionTile(
                     title: "CKPool statistics",
                     subtitle: "Look up solo worker stats for any address",
-                    icon: "person.crop.circle.badge.magnifyingglass",
-                    destination: AnyView(CKPoolLookupView(
-                        insights: insights,
-                        externalDataEnabled: fleet.preferences.externalDataEnabled
-                    )),
+                    icon: "magnifyingglass.circle",
+                    destination: AnyView(CKPoolLookupView(insights: insights, fleet: fleet)),
                     identifier: "insights.lookup"
                 )
                 insightsActionTile(
@@ -160,7 +188,7 @@ extension NetworkInsightsView {
                     Text(subtitle)
                         .fleetFont(.caption)
                         .foregroundStyle(FleetTheme.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
@@ -168,7 +196,7 @@ extension NetworkInsightsView {
                     .foregroundStyle(FleetTheme.secondary.opacity(0.5))
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .leading)
             .fleetCard(padding: 0, cornerRadius: 16)
         }
         .accessibilityIdentifier(identifier)

@@ -74,6 +74,39 @@ final class MinerDiscoveryCoordinator {
     }
 
     #if DEBUG
+    static func uiTestFixture() -> MinerDiscoveryCoordinator? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("--ui-testing"),
+              let scenario = arguments.first(where: { $0.hasPrefix("--ui-test-discovery=") }) else { return nil }
+        let localAddress = "192.0.2.10"
+        let hosts = ["192.0.2.41", "192.0.2.42"]
+        let candidates = [
+            MinerDiscoveryCandidate(address: hosts[0], name: "Workshop Gamma", model: "BM1370", detectedFamily: "bitaxe"),
+            MinerDiscoveryCandidate(address: hosts[1], name: "Office Gamma", model: "BM1370", detectedFamily: "bitaxe")
+        ]
+        switch scenario {
+        case "--ui-test-discovery=results", "--ui-test-discovery=empty":
+            let found = scenario.hasSuffix("results") ? candidates : []
+            return MinerDiscoveryCoordinator(
+                planProvider: { MinerDiscoveryScanPlan(localAddress: localAddress, hosts: hosts) },
+                runner: { _, _ in found }
+            )
+        case "--ui-test-discovery=unavailable":
+            return MinerDiscoveryCoordinator(planProvider: { nil }, runner: { _, _ in [] })
+        case "--ui-test-discovery=scanning":
+            // Present a partial result through the real progress callback without opening sockets.
+            let sample = Array(candidates.prefix(1))
+            let plan = MinerDiscoveryScanPlan(localAddress: localAddress, hosts: (1...254).map { "192.0.2.\($0)" })
+            return MinerDiscoveryCoordinator(planProvider: { plan }, runner: { _, progress in
+                progress(sample, 96)
+                try await Task.sleep(for: .seconds(60))
+                return sample
+            })
+        default:
+            return nil
+        }
+    }
+
     func setTestState(_ state: MinerDiscoveryState, candidates: [MinerDiscoveryCandidate] = []) {
         self.state = state
         self.candidates = candidates

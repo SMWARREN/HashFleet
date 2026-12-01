@@ -102,10 +102,14 @@ struct FleetInAppAlertBanner: View {
     let alert: FleetInAppAlert
     let open: () -> Void
     let dismiss: () -> Void
+    var maxHeight: CGFloat?
 
     private var symbol: String {
         switch alert.style {
-        case .warning: "exclamationmark.triangle.fill"
+        case .warning:
+            if alert.requiresAcknowledgement { "thermometer.high" }
+            else if alert.isConnectionStatus { "wifi.exclamationmark" }
+            else { "exclamationmark.triangle.fill" }
         case .recovery: "checkmark.circle.fill"
         case .record: "trophy.fill"
         }
@@ -113,74 +117,185 @@ struct FleetInAppAlertBanner: View {
 
     private var tint: Color {
         switch alert.style {
-        case .warning: FleetTheme.accent
-        case .recovery: .green
+        case .warning: FleetTheme.warning
+        case .recovery: FleetTheme.positive
         case .record: FleetTheme.accent
         }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .fleetFont(.title3)
-                .foregroundStyle(tint)
-                .frame(width: 36, height: 36)
-                .background(tint.opacity(0.14), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.title)
-                    .fleetFont(.subheadline, weight: .semibold)
-                    .foregroundStyle(FleetTheme.ink)
-                Text(alert.body)
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .lineLimit(3)
+        let shape = RoundedRectangle(cornerRadius: 18)
+        Group {
+            if let maxHeight {
+                ViewThatFits(in: .vertical) {
+                    bannerButton.fixedSize(horizontal: false, vertical: true)
+                    scrollableBanner
+                }
+                .frame(maxHeight: maxHeight, alignment: .top)
+            } else {
+                bannerButton
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Dismiss", systemImage: "xmark", action: dismiss)
-                .labelStyle(.iconOnly)
-                .fleetFont(.caption, weight: .bold)
-                .foregroundStyle(FleetTheme.secondary)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel("Dismiss alert")
         }
-        .padding(FleetSurfaceSpacing.cardInset)
-        .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background {
+            shape.fill(FleetTheme.surface)
+            shape.fill(LinearGradient(colors: [tint.opacity(0.09), .clear],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(tint.opacity(0.35), lineWidth: 1)
+            shape.strokeBorder(tint.opacity(0.35)).allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: Text("Dismiss"), dismiss)
-        .accessibilityIdentifier("inAppAlert.banner")
+    }
+
+    private var bannerButton: some View {
+        ZStack(alignment: .topTrailing) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading.padding(.trailing, 38)
+                    message
+                        .lineLimit(alert.requiresAcknowledgement ? nil : 4)
+                    openLabel
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .padding(14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(alert.title). \(alert.body)")
+            .accessibilityHint("Opens the miner’s details.")
+            .accessibilityIdentifier("inAppAlert.banner")
+
+            dismissButton.padding(8)
+        }
+    }
+
+    private var scrollableBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading
+                    message
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 6)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityIdentifier("inAppAlert.messageScroll")
+
+            Divider().accessibilityHidden(true)
+            HStack {
+                Button(action: open) {
+                    openLabel
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("inAppAlert.banner")
+                dismissButton
+            }
+        }
+        .padding(14)
+    }
+
+    private var heading: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(tint)
+                .frame(width: 34, height: 34)
+                .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            Text(alert.title)
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var message: some View {
+        Text(alert.body)
+            .fleetFont(.subheadline)
+            .foregroundStyle(FleetTheme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var openLabel: some View {
+        Label("View miner", systemImage: "arrow.right")
+            .fleetFont(.caption, weight: .semibold)
+            .foregroundStyle(FleetTheme.accent)
+    }
+
+    private var dismissButton: some View {
+        Button(action: dismiss) {
+            Image(systemName: "xmark")
+                .fleetFont(.caption, weight: .bold)
+                .foregroundStyle(FleetTheme.secondary)
+                .frame(width: 28, height: 28)
+                .background(FleetTheme.raised, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss alert")
+        .accessibilityIdentifier("inAppAlert.dismiss")
     }
 }
 
-/// Hosts the in-app alert stack at the top of the app, above every screen. Each banner
-/// auto-dismisses; warnings stay longer than recoveries and records.
+/// Hosts alerts above the current screen. Temperature warnings stay until acknowledged.
 struct FleetInAppAlertOverlay: View {
     @Bindable var center: FleetInAppAlertCenter
     var reconnectingDeviceIDs: Set<UUID> = []
     let openMiner: (UUID) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+
+    private var canShowStack: Bool {
+        #if os(iOS)
+        !textSize.isAccessibilitySize && verticalSizeClass != .compact
+        #else
+        !textSize.isAccessibilitySize
+        #endif
+    }
 
     var body: some View {
+        let available = center.alerts.filter {
+            $0.shouldPresent(isReconnecting: reconnectingDeviceIDs.contains($0.deviceID))
+        }
+        let visible = canShowStack ? available : Array(available.prefix(1))
+        let pending = center.pendingAlertCount + available.count - visible.count
+        Group {
+            if canShowStack || visible.isEmpty {
+                stack(visible, pending: pending)
+            } else {
+                GeometryReader { geometry in
+                    stack(visible, pending: pending,
+                          maxBannerHeight: max(0, geometry.size.height - (pending > 0 ? 116 : 64)))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .animation(animation, value: visible)
+        .onChange(of: visible, initial: true) { _, alerts in
+            FleetInAppSurface.dashboardBannerVisible = alerts.contains { $0.style == .record }
+        }
+        .onDisappear { FleetInAppSurface.dashboardBannerVisible = false }
+    }
+
+    private func stack(_ visible: [FleetInAppAlert], pending: Int, maxBannerHeight: CGFloat? = nil) -> some View {
         VStack(spacing: 8) {
-            ForEach(center.alerts.filter {
-                $0.shouldPresent(isReconnecting: reconnectingDeviceIDs.contains($0.deviceID))
-            }) { alert in
+            ForEach(visible) { alert in
                 FleetInAppAlertBanner(
                     alert: alert,
                     open: {
                         center.dismiss(alert.id)
                         openMiner(alert.deviceID)
                     },
-                    dismiss: { withAnimation(animation) { center.dismiss(alert.id) } }
+                    dismiss: { withAnimation(animation) { center.dismiss(alert.id) } },
+                    maxHeight: maxBannerHeight
                 )
                 .background {
                     GeometryReader { geometry in
@@ -199,8 +314,8 @@ struct FleetInAppAlertOverlay: View {
                     withAnimation(animation) { center.dismiss(alert.id) }
                 }
             }
-            if center.pendingAlertCount > 0 {
-                Text("\(center.pendingAlertCount) more alerts · dismiss a banner to view")
+            if pending > 0 {
+                Text("\(pending) more alerts · dismiss a banner to view")
                     .fleetFont(.caption, weight: .semibold)
                     .foregroundStyle(FleetTheme.ink)
                     .padding(.horizontal, 12)
@@ -209,15 +324,10 @@ struct FleetInAppAlertOverlay: View {
                     .accessibilityIdentifier("inAppAlert.pendingCount")
             }
         }
-        .frame(maxWidth: FleetLayout.pageMaximumWidth(760))
+        .frame(maxWidth: 580)
         .padding(.horizontal, 16)
         // Sit below the navigation bar so toolbar buttons (Settings, Add miner) stay reachable.
         .padding(.top, 52)
-        .animation(animation, value: center.alerts)
-        .onChange(of: center.alerts, initial: true) { _, alerts in
-            FleetInAppSurface.dashboardBannerVisible = alerts.contains { $0.style == .record }
-        }
-        .onDisappear { FleetInAppSurface.dashboardBannerVisible = false }
     }
 
     private var animation: Animation? {

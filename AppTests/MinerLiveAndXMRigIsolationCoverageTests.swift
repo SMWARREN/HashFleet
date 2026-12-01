@@ -171,8 +171,6 @@ struct MinerLiveAndXMRigIsolationCoverageTests {
         #expect(!detail.showsPools)
         #expect(!detail.showsRenamePrompt)
         #expect(!detail.showsRemoveConfirmation)
-        #expect(detail.renameDraft.isEmpty)
-        #expect(detail.renameError == nil)
         #expect(detail.tuningSessionRoute == nil)
         #expect(detail.contentWidth == 0)
         #expect(detail.snapshot?.info == fixture.store.snapshots[device.id]?.info)

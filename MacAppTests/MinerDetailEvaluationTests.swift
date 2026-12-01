@@ -345,13 +345,15 @@ struct MinerDetailEvaluationTests {
         model.recordReceived(Data(#"{"data":{"hashRate":1180}}"#.utf8), endpoint: .liveWebSocket)
         #expect(model.frames.count == 1)
         #expect(model.latestFields["hashRate"] != nil)
-        #expect(model.status.contains("Receiving"))
+        #expect(model.connectionState == .receiving)
         model.recordReceived(Data("log line".utf8), endpoint: .logWebSocket)
         #expect(model.frames.count == 2)
-        model.clear()
+        model.clear(for: .liveWebSocket)
+        #expect(model.frames.map(\.endpoint) == [.logWebSocket])
+        model.clear(for: .logWebSocket)
         #expect(model.frames.isEmpty)
         model.disconnect()
-        #expect(model.status == "Disconnected")
+        #expect(model.connectionState == .disconnected)
 
         let populatedModel = MinerLiveModel()
         populatedModel.recordReceived(Data(#"{"data":{"hashRate":1180,"voltage":5200,"temp":54}}"#.utf8), endpoint: .liveWebSocket)
@@ -366,8 +368,10 @@ struct MinerDetailEvaluationTests {
         draft.edit(.frequency, "600")
         draft.edit(.coreVoltage, "1200")
         if let review = draft.review {
-            evaluate(MinerTuningPreviewReview(request: review, canConfirm: true, isLive: true, attemptMessage: nil, confirm: {}))
-            evaluate(MinerTuningPreviewReview(request: review, canConfirm: false, isLive: false, attemptMessage: "Applying...", confirm: {}))
+            evaluate(MinerTuningPreviewReview(request: review, target: "Workshop miner",
+                                             canConfirm: true, isLive: true, attemptMessage: nil, confirm: {}))
+            evaluate(MinerTuningPreviewReview(request: review, target: "Workshop miner", canConfirm: false,
+                                             isLive: true, isApplying: true, attemptMessage: nil, confirm: {}))
         }
         draft.reset()
         _ = draft.next(.frequency, direction: 1)
@@ -383,7 +387,7 @@ struct MinerDetailEvaluationTests {
 
     // MARK: - MinerCoolingPreview
 
-    @Test func evaluateCoolingPreviewVariants() {
+    @Test func evaluateCoolingPreviewVariants() throws {
         let info = fullInfo()
         for mode in FleetPreferences.DashboardMode.allCases {
             evaluate(MinerCoolingPreview(mode: mode, info: info, canEdit: true))
@@ -405,7 +409,8 @@ struct MinerDetailEvaluationTests {
         evaluate(cooling.actions)
         evaluate(MinerCoolingPreview(mode: .full, info: info, canEdit: false, live: live))
 
-        let review = MinerCoolingPreview.Review(changes: ["temptarget": .integer(60)], json: "{\"temptarget\": 60}")
+        let review = try MinerCoolingPreview.Review(changes: ["temptarget": .integer(60)],
+                                                    baseline: MinerCoolingPreviewDraft(info: info))
         evaluate(cooling.reviewSheet(review))
     }
 

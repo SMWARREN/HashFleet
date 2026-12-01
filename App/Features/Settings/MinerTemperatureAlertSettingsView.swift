@@ -4,7 +4,6 @@ import HashFleetCore
 struct MinerTemperatureAlertSettingsView: View {
     let device: MinerDevice
     @State private var model: MinerTemperatureAlertSettingsModel
-    @Environment(\.openURL) private var openURL
     @FocusState private var editingThreshold: Bool
     private let thresholdAnchor = "temperatureAlerts.threshold"
 
@@ -14,7 +13,13 @@ struct MinerTemperatureAlertSettingsView: View {
     }
 
     var body: some View {
-        FleetSettingsForm {
+        FleetSettingsForm(minimumRows: 1) {
+            FleetMinerAlertHero(
+                title: device.name,
+                message: "Watch for high temperatures on this miner’s primary chip.",
+                identifier: "temperatureAlerts.minerHero",
+                symbol: "thermometer.high"
+            )
             policySection
             behaviorSection
             deliverySection
@@ -30,102 +35,100 @@ struct MinerTemperatureAlertSettingsView: View {
     }
 
     private var policySection: some View {
-        FleetSettingsSection(
-            header: AnyView(Text("This miner only")),
-            footer: AnyView(Text("""
-                Off by default. Save applies only to this miner. The threshold is in Celsius even if other \
-                displays use different units. No fan, tuning or hardware protection settings are changed.
-                """))
-        ) {
-            FleetSettingsRow { Text(device.name).fleetFont(.headline) }
-            FleetSettingsRow {
-            Toggle("Enable temperature alerts", isOn: $model.isEnabled)
-                .disabled(model.isSaving)
-                .accessibilityIdentifier("temperatureAlerts.enabled")
-            }
-            FleetSettingsRow {
-            TextField("Alert threshold (°C)", text: $model.thresholdText)
-                .keyboardType(.decimalPad)
-                .focused($editingThreshold)
-                .disabled(model.isSaving)
-                .accessibilityLabel("Alert threshold in degrees Celsius")
-                .accessibilityIdentifier(thresholdAnchor)
+        FleetSettingsSection("Alert settings", footer: "Settings are stored in Hash Fleet for this miner.") {
+            FleetSettingsRow(showsSeparator: false) {
+                VStack(alignment: .leading, spacing: 11) {
+                    Toggle("Enable temperature alerts", isOn: $model.isEnabled)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .frame(minHeight: 44)
+                        .disabled(model.isSaving)
+                        .accessibilityIdentifier("temperatureAlerts.enabled")
+                    Divider().accessibilityHidden(true)
+                    FleetMinerAlertThresholdField(
+                        unit: "°C", range: MinerTemperatureAlertPolicy.thresholdRange,
+                        accessibilityLabel: "Alert threshold in degrees Celsius", identifierPrefix: "temperatureAlerts",
+                        validationError: model.proposedPolicy == nil
+                            ? MinerTemperatureAlertPolicy.ValidationError.invalidThreshold.localizedDescription : nil,
+                        isSaving: model.isSaving, text: $model.thresholdText, isEditing: $editingThreshold
+                    )
+                    if let issue = model.saveIssue {
+                        FleetMinerAlertSaveNotice(issue: issue, identifierPrefix: "temperatureAlerts")
+                    }
+                    Button("Save alert settings") {
+                        editingThreshold = false
+                        Task { await model.save() }
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                    .disabled(model.isSaving || model.proposedPolicy == nil || !model.hasChanges)
+                    .accessibilityIdentifier("temperatureAlerts.save")
+                    saveFeedback
+                }
             }
             .id(thresholdAnchor)
-            if model.proposedPolicy == nil {
-                Text(MinerTemperatureAlertPolicy.ValidationError.invalidThreshold.localizedDescription)
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.warning)
-                    .accessibilityIdentifier("temperatureAlerts.validation")
-            }
-            FleetSettingsRow { Button("Save alert settings") {
-                editingThreshold = false
-                Task { await model.save() }
-            }
-            .disabled(model.isSaving || model.proposedPolicy == nil || !model.hasChanges)
-            .accessibilityIdentifier("temperatureAlerts.save") }
-            if model.hasChanges {
-                Text("Changes are not applied until you save.")
-                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-            }
-            if model.isSaving { ProgressView("Checking notification permission…") }
-            if let message = model.savedMessage {
-                Text(message).fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                    .accessibilityIdentifier("temperatureAlerts.saved")
-            }
-            if let error = model.error {
-                Text(error).fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                    .accessibilityIdentifier("temperatureAlerts.error")
-            }
         }
-        .listRowBackground(FleetTheme.surface)
+    }
+
+    @ViewBuilder
+    private var saveFeedback: some View {
+        if model.isSaving {
+            ProgressView("Checking notification permission…")
+        } else if let message = model.savedMessage {
+            Label(message, systemImage: "checkmark.circle")
+                .foregroundStyle(FleetTheme.positive)
+                .accessibilityIdentifier("temperatureAlerts.saved")
+        } else if model.saveIssue == nil && model.hasChanges {
+            Text("Changes are not applied until you save.")
+                .foregroundStyle(FleetTheme.secondary)
+        }
     }
 
     private var behaviorSection: some View {
-        FleetSettingsSection("When an alert is detected") {
-            Text("The first fresh primary-chip reading at or above your threshold can alert immediately. "
-                + "Missing, invalid, offline and cached readings never trigger alerts.")
-            Text("One alert per hot episode. A fresh reading at least 5 °C below your threshold rearms it. "
-                + "Another hot reading can alert only after a 30-minute cooldown, which applies even "
-                + "across app restarts.")
-            Text("Changing an alert policy begins a new episode, but does not bypass the cooldown.")
-            Text("The 30–110 °C entry range is not a safe operating recommendation. "
-                + "Follow your miner manufacturer's limits. "
-                + "This alert is not a hardware safety system or automatic shutdown.")
-                .foregroundStyle(FleetTheme.warning)
+        let rearm = MinerTemperatureAlertPolicy.hysteresisCelsius.formatted()
+        let cooldown = Int(MinerTemperatureAlertPolicy.cooldown / 60)
+        return FleetSettingsSection("When an alert is detected") {
+            VStack(alignment: .leading, spacing: 8) {
+                MonitoringNoteRow(symbol: "thermometer.high", title: "Trigger at the threshold",
+                    message: "The first fresh chip reading at or above your threshold can send a warning.", tint: FleetTheme.accent)
+                Divider().accessibilityHidden(true)
+                MonitoringNoteRow(symbol: "arrow.counterclockwise", title: "Rearm after cooling",
+                    message: "One warning per hot episode. A fresh reading at least \(rearm) °C below the threshold rearms the alert.")
+                Divider().accessibilityHidden(true)
+                MonitoringNoteRow(symbol: "clock", title: "\(cooldown)-minute cooldown",
+                    message: "The cooldown still applies after a settings change or app restart.")
+            }
         }
-        .fleetFont(.footnote)
-        .listRowBackground(FleetTheme.surface)
     }
 
     private var deliverySection: some View {
         FleetSettingsSection("Notification delivery") {
-#if os(macOS)
-            Text("Local notifications require permission and a reachable miner. Hash Fleet continues monitoring while its window is closed; quitting the app stops checks.")
-#else
-            Text("While Fleet is open, detected heat warnings stay in the app. Away from the app, local notifications are best effort and require system permission and a reachable miner.")
-            Text("\(FleetDeviceCopy.current.systemName) chooses when background checks run. Checks may be delayed or not run, "
-                + "especially after force-quitting. There is no guaranteed check interval "
-                + "or continuous background protection. Focus and Scheduled Summary may delay delivery.")
-#endif
-            notificationSettingsButton
+            VStack(alignment: .leading, spacing: 10) {
+                MonitoringNoteRow(
+                    symbol: "bell.badge",
+                    title: "Local delivery",
+                    message: deliveryDetail,
+                    tint: FleetTheme.accent
+                )
+                MonitoringNoteRow(
+                    symbol: "exclamationmark.shield",
+                    title: "Follow your miner’s thermal limits",
+                    message: "This is a best-effort warning. Rely on the miner’s hardware protections for automatic shutdown.",
+                    tint: FleetTheme.warning
+                )
+                if model.saveIssue != .permissionDenied {
+                    FleetMinerAlertNotificationSettingsButton(identifierPrefix: "temperatureAlerts")
+                }
+            }
         }
-        .fleetFont(.footnote)
-        .listRowBackground(FleetTheme.surface)
+        .fleetSectionFullWidth()
     }
 
-    @ViewBuilder
-    private var notificationSettingsButton: some View {
-#if os(macOS)
-        Button("Open Notification Settings", systemImage: "arrow.up.forward.app") {
-            openURL(FleetNotificationSettingsModel.settingsURL)
-        }
-        .accessibilityIdentifier("temperatureAlerts.openSettings")
-#else
-        Button("Open Settings", systemImage: "arrow.up.forward.app") {
-            openURL(FleetNotificationSettingsModel.settingsURL)
-        }
-        .accessibilityIdentifier("temperatureAlerts.openSettings")
-#endif
+    private var deliveryDetail: String {
+        #if os(macOS)
+        "Notifications require permission, a reachable miner and fresh readings. Hash Fleet keeps checking while its window is closed, until you quit the app."
+        #else
+        "Warnings appear in Hash Fleet while it’s open. Away from the app, delivery needs permission, fresh readings and a reachable miner. "
+            + "\(FleetDeviceCopy.current.systemName) schedules background checks. Force-quitting stops these checks until you reopen Hash Fleet. "
+            + "Focus and Scheduled Summary can delay delivery."
+        #endif
     }
 }

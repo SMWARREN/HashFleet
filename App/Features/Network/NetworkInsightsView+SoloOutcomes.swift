@@ -87,7 +87,7 @@ extension NetworkInsightsView {
                     .foregroundStyle(FleetTheme.secondary)
             }
         }
-        .fleetSectionGridCardContent()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fleetCard(padding: 16, cornerRadius: 16)
         .accessibilityIdentifier("insights.solo")
     }

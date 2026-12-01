@@ -43,7 +43,7 @@ struct FleetInformationPageViewportTests {
             readiness: { $0.recognizes("Your hash. Your hardware.") },
             inspection: { view in
                 let first = try await FleetViewRenderHarness.capture(view, named: "about-\(dimensions)-initial.png")
-                #expect(first.recognizes("devices running ESP-Miner.", allowingLineWraps: true))
+                #expect(first.recognizes("miners on your network.", allowingLineWraps: true))
                 try await Task.sleep(for: .seconds(3.2))
                 let idle = try await FleetViewRenderHarness.capture(view, named: "about-\(dimensions)-idle.png")
                 // iOS glass chrome can change its edge dithering even when geometry is static.
@@ -70,7 +70,7 @@ struct FleetInformationPageViewportTests {
                 let after = try #require(returned.recognition.words.first { $0.text == "Your" })
                 #expect(abs(before.bounds.minY - after.bounds.minY) <= 2)
                 #expect(abs(before.bounds.minX - after.bounds.minX) <= 2)
-                #expect(returned.recognizes("devices running ESP-Miner.", allowingLineWraps: true))
+                #expect(returned.recognizes("miners on your network.", allowingLineWraps: true))
             }
         )
     }
@@ -262,9 +262,10 @@ struct FleetSupplementalRenderingCoverageTests {
 
         #expect(rendered.pngData.count > 0 && rendered.pixelVariation > 1)
         #expect(rendered.visibleText.contains("About Hash Fleet"))
-        #expect(rendered.visibleText.contains("Your hash. Your hardware."))
+        #expect(rendered.recognizes("miners on your network.", allowingLineWraps: true))
         #expect(rendered.visibleText.contains("No Hash Fleet account or analytics"))
-        #expect(rendered.visibleText.contains("Never expose its API directly to the internet."))
+        #expect(rendered.recognizes("trusted VPN"))
+        #expect(rendered.recognizes("off the public internet.", allowingLineWraps: true))
         #expect(rendered.recognizes("Support Hash Fleet"))
         #expect(!rendered.recognizes("Copy BTC address"))
         #expect(!rendered.recognizes("Leave an optional tip via PayPal"))

@@ -156,6 +156,20 @@ struct MinerTuningPreviewTests {
         #expect(draft.value(for: .frequency) == 525 && draft.review == nil)
     }
 
+    @Test func thorOSVoltageIsShownAsAReadingButExcludedFromTuning() throws {
+        let info = MinerInfo(raw: [
+            "firmwareFamily": .string("thorOS"), "frequency": .integer(600),
+            "coreVoltage": .integer(780), "coreVoltageActual": .integer(780)
+        ])
+        var draft = MinerTuningPreviewDraft(info: info)
+        #expect(draft.fields == [.frequency])
+        #expect(MinerTuningPreviewReadings(info: info).voltage == 780)
+        draft.edit(.coreVoltage, "800")
+        draft.edit(.frequency, "601")
+        let review = try #require(draft.review)
+        #expect(review.payload == .object(["frequency": .number(601)]))
+    }
+
     @Test func absentAndMalformedFieldsNeverBorrowFromOtherReadings() {
         let readings = MinerTuningPreviewReadings(info: .init(raw: configured))
         #expect(readings.clock == nil && readings.voltage == nil)
@@ -249,6 +263,45 @@ struct MinerCoolingPreviewDraftTests {
                 #expect(draft[field] == edge)
                 #expect(draft.adjusted(field, increasing: !increasing) != nil)
             }
+        }
+    }
+
+    @Test func nmaxeSupportsAutomaticWithoutATemperatureTarget() throws {
+        let automatic = MinerCoolingPreviewDraft(info: .init(raw: [
+            "firmwareFamily": .string("nmaxe"), "autofanspeed": .integer(1), "manualFanSpeed": .integer(65)
+        ]))
+        #expect(automatic.hasControls)
+        #expect(automatic[.target] == nil)
+        var manual = automatic
+        manual.select(automatic: false)
+        manual.adjust(.manual, increasing: true)
+        #expect(try manual.liveChanges(from: automatic) == [
+            "autofanspeed": .integer(0), "manualFanSpeed": .integer(66)
+        ])
+        var restored = manual
+        restored.select(automatic: true)
+        #expect(try restored.liveChanges(from: manual) == ["autofanspeed": .integer(1)])
+    }
+
+    @Test func avalonReconcilesWhenManualDutyBecomesAvailable() {
+        let family: [String: JSONValue] = ["firmwareFamily": .string("canaan")]
+        let automaticOnly = MinerCoolingPreviewDraft(info: .init(raw: family))
+        let withDuty = MinerCoolingPreviewDraft(info: .init(raw: family.merging(["fanspeed": .integer(42)]) { _, duty in duty }))
+        let updatedDuty = MinerCoolingPreviewDraft(info: .init(raw: family.merging(["fanspeed": .integer(43)]) { _, duty in duty }))
+        #expect(automaticOnly != withDuty)
+        #expect(withDuty == updatedDuty)
+    }
+
+    @Test func automaticIsAvailableWhenManualFanSettingIsUnreported() throws {
+        for family in ["nmaxe", "thorOS"] {
+            let baseline = MinerCoolingPreviewDraft(info: .init(raw: [
+                "firmwareFamily": .string(family), "autofanspeed": .integer(0)
+            ]))
+            #expect(baseline.hasControls)
+            #expect(!baseline.supportsMode(automatic: false))
+            var draft = baseline
+            draft.select(automatic: true)
+            #expect(try draft.liveChanges(from: baseline) == ["autofanspeed": .integer(1)])
         }
     }
 
@@ -368,10 +421,11 @@ struct MinerDetailRenderingCoverageTests {
             #expect(!missingHero.visibleText.contains(originalRate))
             #expect(missingHero.pngData != reportedHero.pngData)
         case .offline:
-            #expect(rendered.visibleText.contains("Fixture connection unavailable"))
+            // Compact detail shows the connection summary before its error disclosure.
+            #expect(rendered.visibleText.contains("Offline") || rendered.visibleText.contains("Fixture connection unavailable"))
             #expect(rendered.visibleText.contains("LAST KNOWN HASHRATE"))
         case .reconnecting:
-            #expect(rendered.visibleText.contains("RECONNECTING"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Reconnecting"))
         case .live:
             #expect(rendered.visibleText.contains("LIVE HASHRATE"))
         case .cpu:
@@ -384,6 +438,7 @@ struct MinerDetailRenderingCoverageTests {
     func detailShowsToolsDirectly() async throws {
         let fixture = try FleetRenderFixture()
         defer { fixture.cleanup() }
+        fixture.store.preferences.dashboardMode = .full
         let device = try #require(fixture.store.devices.first)
         let detail = MinerDetailView(device: device, store: fixture.store, insights: fixture.insights)
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { detail.controls }, height: 1_600)

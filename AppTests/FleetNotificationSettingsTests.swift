@@ -325,7 +325,7 @@ struct FleetNotificationSettingsTests {
         #expect(Model.foregroundExplanation.contains("without repeating events already delivered as system notifications"))
         #expect(Model.Alert.sessionBestShare.explanation.contains("keep only all-time record alerts"))
         #expect(Model.foregroundExplanation.contains("stay until dismissed"))
-        #expect(Model.Alert.sessionBestShare.explanation.contains("not a brief toast"))
+        #expect(Model.Alert.sessionBestShare.explanation.contains("stays until dismissed"))
     }
 
     @Test func allAlertCasesHaveUniqueTitlesIdentifiersAndExplanations() {

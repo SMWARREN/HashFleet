@@ -45,22 +45,15 @@ final class FleetNotificationSettingsModel {
                 "When a miner reports a block counter increase or a new block-found flag. "
                     + "A high-difficulty share alone does not qualify."
             case .bestShare:
-                "Master control for all-time or session best-share alerts. The all-time record takes priority when both improve. "
-                    + "Use Session-best alerts below to suppress only session records. This is not proof of a block."
+                "Controls all-time or session best-share alerts. The all-time record takes priority when both improve."
             case .sessionBestShare:
-                "In the app, a miner's new session difficulty record shows the same illustrated popup as an "
-                    + "all-time best. It stays until dismissed, not a brief toast. Turn this off to keep only all-time "
-                    + "record alerts. You can also turn it off on that popup, and turn it back on here."
+                "Show a banner that stays until dismissed. Turn this off here or on the banner to keep only all-time record alerts."
             case .disconnect:
-                "When a reachable miner stops responding, and again when it comes back online. "
-                    + "Each outage alerts once, with the time the connection was lost."
+                "When a miner loses its connection and when it comes back online. Each outage alerts once."
             case .metricChange:
-                "When hashrate, power, or efficiency moves well outside the miner's own recent "
-                    + "range, or hashrate falls to zero while the miner still answers. "
-                    + "Small fluctuations stay silent. Temperature has its own per-miner setting."
+                "When hashrate, power, or efficiency moves outside its recent range, or a reachable miner stops hashing."
             case .power:
-                "Delivers a miner's per-miner high-power alarm, and again when its power returns "
-                    + "below the threshold. Each miner's wattage threshold is set under Monitoring."
+                "When power crosses a miner’s wattage limit in either direction. Set the limit in Power alerts."
             }
         }
     }

@@ -6,6 +6,7 @@ enum DemoFleet {
         case populated
         case empty
         case staleDaily
+        case mixedHourly
     }
 
     static var devices: [MinerDevice] {
@@ -71,7 +72,7 @@ enum DemoFleet {
         if device.kind == .xmrig {
             return [
                 "hostname": .string(device.name), "hashRate": .number(rate),
-                "version": .string("XMRig demo fixture"), "algorithm": .string("rx/0"),
+                "version": .string("Demo fixture"), "algorithm": .string("rx/0"),
                 "sharesAccepted": .integer(64), "sharesRejected": .integer(0),
                 "uptimeSeconds": .integer(3_600), "miningPaused": .bool(false)
             ]
@@ -122,6 +123,13 @@ enum DemoFleet {
             ])])
             raw["expectedHashrate"] = .number(rate)
             raw["version"] = .string("Demo ASIC register fixture")
+            if uiTestFallbackNotice, index == 0, var pools = raw["pools"]?.arrayValue,
+               pools.indices.contains(1), var fallback = pools[1].objectValue {
+                fallback["stratumTLS"] = .integer(1)
+                pools[1] = .object(fallback)
+                raw["pools"] = .array(pools)
+                raw["primaryPoolError"] = .string("Primary pool timed out.")
+            }
         }
         if NumberFirstPreview.minerDetail {
             if arguments.contains("--ui-test-preview-detail-limited") {
@@ -151,13 +159,25 @@ enum DemoFleet {
 
     private static func sampleHistory(rate: Double, index: Int, now: Date, mode: HistoryMode) -> [HashratePoint] {
         switch mode {
-        case .populated:
-            return (0..<60).map { point in
+        case .populated, .mixedHourly:
+            let recent = (0..<60).map { point in
                 HashratePoint(
                     date: now.addingTimeInterval(Double(point - 59) * 10),
                     value: rate + sin(Double(point) * 0.65 + Double(index)) * (rate < 1 ? rate * 0.04 : 42)
                 )
             }
+            guard case .mixedHourly = mode,
+                  let currentHour = Calendar.current.dateInterval(of: .hour, for: now)?.start else { return recent }
+            // Keep this capture fixture out of ordinary demo history.
+            let missingHours = [20, 16, 9, 4]
+            let zeroHours = [12, 11]
+            let earlier = (1..<24).reversed().compactMap { age -> HashratePoint? in
+                guard !missingHours.contains(age) else { return nil }
+                let date = currentHour.addingTimeInterval(Double(-age) * 3600 + 1800)
+                let value = zeroHours.contains(age) ? 0 : rate * (age.isMultiple(of: 5) ? 0.6 : 1)
+                return HashratePoint(date: date, value: value)
+            }
+            return earlier.filter { $0.date < (recent.first?.date ?? now) } + recent
         case .empty:
             return []
         case .staleDaily:

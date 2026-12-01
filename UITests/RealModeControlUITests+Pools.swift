@@ -39,16 +39,17 @@ extension RealModeControlUITests {
         let review = app.buttons["settings.pool.review"]
         reveal(review, in: app)
         review.tap()
-        let alert = app.alerts["Save primary pool?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "primary.example.invalid:4444")).firstMatch.exists)
+        let reviewBar = app.navigationBars["Review pool changes"]
+        XCTAssertTrue(reviewBar.waitForExistence(timeout: 5))
+        let requestedAddress = app.descendants(matching: .any)["settings.pool.requestedAddress"].firstMatch
+        XCTAssertTrue(requestedAddress.label.contains("primary.example.invalid:4444"))
         XCTAssertTrue(server.writes.isEmpty)
-        alert.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        app.buttons["settings.pool.cancelReview"].tap()
+        XCTAssertTrue(reviewBar.waitForNonExistence(timeout: 5))
         XCTAssertEqual(port.value as? String, "4444")
         XCTAssertTrue(server.writes.isEmpty)
         review.tap()
-        alert.buttons["settings.pool.confirm"].firstMatch.tap()
+        app.buttons["settings.pool.confirm"].tap()
 
         let saved = app.descendants(matching: .any)["settings.pool.saved"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
@@ -111,7 +112,7 @@ extension RealModeControlUITests {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertNotEqual(password.value as? String, "Leave blank to keep it")
         XCTAssertEqual(worker.value as? String, "keyboard.fixture")
-        XCTAssertFalse(app.alerts["Save primary pool?"].exists)
+        XCTAssertFalse(app.navigationBars["Review pool changes"].exists)
         XCTAssertTrue(server.writes.isEmpty)
     }
 
@@ -133,13 +134,15 @@ extension RealModeControlUITests {
         let review = app.buttons["settings.pool.review"]
         reveal(review, in: app)
         review.tap()
-        let alert = app.alerts["Save primary pool?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Review pool changes"].waitForExistence(timeout: 5))
         server.setInfoResponse(status: 200, json: try poolFixture(port: 3333, primaryID: 2))
-        alert.buttons["settings.pool.confirm"].firstMatch.tap()
-        let error = app.descendants(matching: .any)["settings.pool.error"].firstMatch
+        let confirm = app.buttons["settings.pool.confirm"]
+        confirm.tap()
+        let error = app.descendants(matching: .any)["settings.pool.reviewError"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 5))
         XCTAssertTrue(error.label.contains("Nothing was sent"))
+        XCTAssertFalse(confirm.isEnabled)
+        app.buttons["settings.pool.cancelReview"].tap()
         XCTAssertFalse(review.isEnabled)
         XCTAssertTrue(server.writes.isEmpty)
     }

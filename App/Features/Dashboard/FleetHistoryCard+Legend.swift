@@ -21,8 +21,15 @@ extension FleetHistoryCard {
 
         return Group {
             if selection != nil {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(items) { item in legendItemView(item) }
+                let columns = [GridItem(dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 240),
+                                        spacing: 8, alignment: .leading)]
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(items) { item in
+                        legendItemView(item)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], spacing: 8) {
@@ -56,8 +63,8 @@ extension FleetHistoryCard {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if let seriesValue = item.seriesValue {
-                Text(seriesValue.isMissing ? "—" : seriesValue.formattedRate)
-                    .fleetFont(.caption, design: .monospaced)
+                Text(seriesValue.isMissing ? "No reading" : seriesValue.formattedRate)
+                    .fleetFont(.caption, weight: .semibold, design: .monospaced)
                     .foregroundStyle(seriesValue.isMissing ? FleetTheme.secondary : FleetTheme.ink)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
