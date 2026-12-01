@@ -30,7 +30,7 @@ class BundleAssetTests(unittest.TestCase):
         self.assertFalse(PACK.hashed_asset("a-" * 100_000 + "!" + ".js"))
 
     def test_asset_paths_stay_constrained(self):
-        for path in ("assets/app-12345678.js", "images/demo.webp", "favicon.png", "support/index.html", "llms.txt"):
+        for path in ("assets/app-12345678.js", "images/demo.webp", "favicon.png", "support/index.html", "guide/index.html", "llms.txt"):
             with self.subTest(path=path):
                 self.assertTrue(PACK.allowed_asset(path))
         for path in ("../assets/app-12345678.js", "assets//app-12345678.js",
