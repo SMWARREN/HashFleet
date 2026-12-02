@@ -168,7 +168,7 @@ struct FleetMinerAlertRoster<Destination: View>: View {
     }
 }
 
-struct FleetMinerAlertNotificationSettingsButton: View {
+struct FleetMinerAlertSettingsButton: View {
     let identifierPrefix: String
     @Environment(\.openURL) private var openURL
 
@@ -227,7 +227,7 @@ struct FleetMinerAlertSaveNotice: View {
                     .accessibilityIdentifier("\(identifierPrefix).error")
             }
             if issue == .permissionDenied {
-                FleetMinerAlertNotificationSettingsButton(identifierPrefix: identifierPrefix)
+                FleetMinerAlertSettingsButton(identifierPrefix: identifierPrefix)
             }
         }
         .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.warning.opacity(0.42), cornerRadius: 12)

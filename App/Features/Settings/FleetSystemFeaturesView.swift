@@ -228,7 +228,8 @@ struct FleetSystemFeaturesView: View {
         + "Manage access in App settings › Widgets."
     private let launcherTitle = "Control Center & Lock Screen"
     private let launcherSymbol = "switch.2"
-    private let launcherNote = "In Control Center, touch and hold, then choose Add a Control. On the Lock Screen, touch and hold, tap Customize, then replace either bottom control with Open Hash Fleet."
+    private let launcherNote = "In Control Center, touch and hold, then choose Add a Control. "
+        + "On the Lock Screen, touch and hold, tap Customize, then replace either bottom control with Open Hash Fleet."
     #endif
 }
 

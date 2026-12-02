@@ -195,7 +195,7 @@ final class MinerOperationModel {
             }
             capability = "Responded successfully on this firmware"
             let display = endpoint == .recovery
-                ? String(decoding: data, as: UTF8.self)
+                ? String(decoding: data, as: UTF8.self) // swiftlint:disable:this optional_data_string_conversion
                 : MinerRequestSafety.pretty(data)
             response =
                 display.isEmpty

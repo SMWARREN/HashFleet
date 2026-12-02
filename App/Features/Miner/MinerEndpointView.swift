@@ -366,46 +366,52 @@ struct MinerEndpointView: View {
         let result: MinerCommandResult
         if let failure = model.error {
             FleetHaptics.error()
-            let title = switch endpoint {
-            case .restart: "Restart unconfirmed"
-            case .identify: "Identify request unconfirmed"
-            case .pause: "Pause request unconfirmed"
-            case .resume: "Resume request unconfirmed"
-            case .dismissBlockFound: "Alert dismissal unconfirmed"
-            case .boot: "Boot change unconfirmed"
-            case .deletePool: "Pool deletion unconfirmed"
-            default: "Change not completed"
-            }
             result = MinerCommandResult(
                 command: commandTitle,
-                title: title,
+                title: failureTitle(for: endpoint),
                 message: failure
             )
         } else {
             FleetHaptics.success()
             await store.refresh()
-            let message = switch endpoint {
-            case .restart: "Check the miner’s status as it reconnects."
-            case .identify: "Look for a signal on the selected miner."
-            case .pause: "Use Resume Mining when you’re ready to start hashing again."
-            case .resume: "Check this miner’s hashrate to confirm it has started hashing again."
-            case .dismissBlockFound: "Check the miner’s reported alert status below. Its recorded block count is preserved."
-            case .boot: "Wait for the miner to reconnect, then check its running partition."
-            case .updatePool(let slot) where usesPoolSlotEndpointEditor:
-                "Read System Info to verify the reported configuration for slot \(slot)."
-            case .deletePool:
-                "Check the miner’s pool list to verify that the slot was cleared."
-            default: "Check the latest miner readings to verify the requested values."
-            }
             result = MinerCommandResult(
                 command: commandTitle,
                 title: endpoint == .identify ? "Identify request accepted" : "Request accepted",
-                message: message,
+                message: verificationMessage(for: endpoint),
                 didWrite: true
             )
         }
         // The native review is already dismissed, even for a fast request or error.
         commandResult = result
+    }
+
+    private func failureTitle(for endpoint: MinerEndpoint) -> String {
+        switch endpoint {
+        case .restart: "Restart unconfirmed"
+        case .identify: "Identify request unconfirmed"
+        case .pause: "Pause request unconfirmed"
+        case .resume: "Resume request unconfirmed"
+        case .dismissBlockFound: "Alert dismissal unconfirmed"
+        case .boot: "Boot change unconfirmed"
+        case .deletePool: "Pool deletion unconfirmed"
+        default: "Change not completed"
+        }
+    }
+
+    private func verificationMessage(for endpoint: MinerEndpoint) -> String {
+        switch endpoint {
+        case .restart: "Check the miner’s status as it reconnects."
+        case .identify: "Look for a signal on the selected miner."
+        case .pause: "Use Resume Mining when you’re ready to start hashing again."
+        case .resume: "Check this miner’s hashrate to confirm it has started hashing again."
+        case .dismissBlockFound: "Check the miner’s reported alert status below. Its recorded block count is preserved."
+        case .boot: "Wait for the miner to reconnect, then check its running partition."
+        case .updatePool(let slot) where usesPoolSlotEndpointEditor:
+            "Read System Info to verify the reported configuration for slot \(slot)."
+        case .deletePool:
+            "Check the miner’s pool list to verify that the slot was cleared."
+        default: "Check the latest miner readings to verify the requested values."
+        }
     }
 
     private func finishAcknowledgedWrite() {

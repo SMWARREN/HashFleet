@@ -249,7 +249,9 @@ struct FleetHistoryCard: View {
             await loadHistoricalData(for: selectedWindow)
         }
     }
+}
 
+extension FleetHistoryCard {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "waveform.path")

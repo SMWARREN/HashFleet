@@ -115,7 +115,7 @@ struct MinerTemperatureAlertSettingsView: View {
                     tint: FleetTheme.warning
                 )
                 if model.saveIssue != .permissionDenied {
-                    FleetMinerAlertNotificationSettingsButton(identifierPrefix: "temperatureAlerts")
+                    FleetMinerAlertSettingsButton(identifierPrefix: "temperatureAlerts")
                 }
             }
         }

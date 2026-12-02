@@ -21,7 +21,7 @@ extension MinerEndpointView {
                             readEndpointFailure(
                                 title: "Dashboard statistics read failed",
                                 guidance: "Check the miner connection and request options, then try again.",
-                                reason: error, retryTitle: "Retry read", pendingTitle: "Reading…",
+                                reason: error, buttonTitles: ("Retry read", "Reading…"),
                                 identifier: "endpoint.dashboardStats.failure"
                             ) {
                                 dashboardStatisticsRequestContext(path: dashboardPath)

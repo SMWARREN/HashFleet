@@ -11,7 +11,7 @@ extension MinerEndpointView {
                 if let error = model.error {
                     readEndpointFailure(title: "Recovery page read failed",
                                         guidance: "Check the miner connection and whether its firmware provides a recovery page.",
-                                        reason: error, retryTitle: "Retry read", pendingTitle: "Reading…",
+                                        reason: error, buttonTitles: ("Retry read", "Reading…"),
                                         identifier: "endpoint.recovery.failure") {
                         recoveryRequestContext
                     }

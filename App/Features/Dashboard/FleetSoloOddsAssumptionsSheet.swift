@@ -15,10 +15,12 @@ struct FleetSoloOddsAssumptionsSheet: View {
                     assumption("Chance of a block", symbol: "percent", identifier: "chance",
                                detail: "The chance of finding at least one block assumes continuous mining at steady hashrate and difficulty. Each hash is independent of earlier shares.")
                     assumption("Hashrate used", symbol: "cpu", identifier: "hashrate",
-                               detail: "Each active coin uses its miners’ combined hashrate. Other coins use the fresh fleet rate in separate scenarios. Pool rotation changes how long you mine each coin.")
+                               detail: "Each active coin uses its miners’ combined hashrate. Other coins use the fresh fleet rate in separate scenarios. "
+                               + "Pool rotation changes how long you mine each coin.")
                 }
                 assumption("Block reward & value", symbol: "cube", identifier: "reward",
-                           detail: "Block reward is the base subsidy before network allocations, excluding transaction fees. The estimated USD value uses a recent coin price. Actual earnings depend on finding a block, pool terms, and costs.")
+                           detail: "Block reward is the base subsidy before network allocations, excluding transaction fees. The estimated USD value uses a recent coin price. "
+                           + "Actual earnings depend on finding a block, pool terms, and costs.")
 
                 Button("Done") { dismiss() }
                     .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: !FleetLayout.isMac))

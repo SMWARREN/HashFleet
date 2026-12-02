@@ -37,7 +37,7 @@ struct MinerAvalonControlsPage: View {
         let title: String
         let detail: String
         let command: String
-        var fallbackCommand: String? = nil
+        var fallbackCommand: String?
         let payload: [String: JSONValue]
         let destructive: Bool
     }

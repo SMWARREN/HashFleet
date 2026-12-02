@@ -55,7 +55,7 @@ extension MinerEndpointView {
                     readEndpointFailure(
                         title: "Statistics read failed",
                         guidance: "Check the request options and miner connection, then try again.",
-                        reason: error, retryTitle: "Retry read", pendingTitle: "Reading…",
+                        reason: error, buttonTitles: ("Retry read", "Reading…"),
                         identifier: "endpoint.statistics.failure"
                     ) {
                         statisticsRequestContext
@@ -399,7 +399,7 @@ extension MinerEndpointView {
 
     func readEndpointFailure<RequestContext: View>(
         title: LocalizedStringKey, guidance: LocalizedStringKey, reason: String,
-        retryTitle: String, pendingTitle: String, identifier: String,
+        buttonTitles: (retry: String, pending: String), identifier: String,
         @ViewBuilder requestContext: () -> RequestContext = { EmptyView() }
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -420,7 +420,7 @@ extension MinerEndpointView {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                readEndpointButton(title: retryTitle, reloadTitle: retryTitle, pendingTitle: pendingTitle)
+                readEndpointButton(title: buttonTitles.retry, reloadTitle: buttonTitles.retry, pendingTitle: buttonTitles.pending)
             }
 
             VStack(alignment: .leading, spacing: 8) {

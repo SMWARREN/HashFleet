@@ -14,7 +14,7 @@ extension MinerEndpointView {
                     readEndpointFailure(
                         title: "Configuration read failed",
                         guidance: "Check the miner’s connection, then retry the read.",
-                        reason: error, retryTitle: "Retry read", pendingTitle: "Reading…", identifier: "endpoint.asic.failure"
+                        reason: error, buttonTitles: ("Retry read", "Reading…"), identifier: "endpoint.asic.failure"
                     )
                 } else {
                     asicConfigurationRequest

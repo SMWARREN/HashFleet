@@ -379,7 +379,9 @@ struct NetworkInsightsView: View {
             }
         }
     }
+}
 
+extension NetworkInsightsView {
     private func priceCard(_ network: NetworkSnapshot, now: Date) -> some View {
         InsightsSourceCard(title: "BTC · USD", result: network.price, isDemo: insights.isDemo, now: now, symbol: "bitcoinsign") {
             let priceText = $0.usd.map { $0.formatted(.currency(code: "USD")) } ?? "Not reported"

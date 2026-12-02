@@ -27,7 +27,7 @@ def check_dashboard(root: Path) -> list[str]:
     )[0]
     if re.search(r"\.fleetDesignedMenu\(\)\s*\.fleetToolbarMenu\(\)", toolbar):
         errors.append("The real settings Menu must not override its toolbar style with an inner plain style")
-    if "FleetHeaderTitle()" not in toolbar:
+    if "FleetHeaderTitle(" not in toolbar:
         errors.append("The iPad dashboard must use the same actual header title view as the Mac")
     if "FleetMacToolbarBrand()" not in toolbar or "placement: .principal" not in toolbar:
         errors.append("The Mac dashboard must keep its standalone brand in the principal title/search slot")

@@ -116,7 +116,7 @@ struct MinerPowerAlertSettingsView: View {
                     tint: FleetTheme.warning
                 )
                 if model.saveIssue != .permissionDenied {
-                    FleetMinerAlertNotificationSettingsButton(identifierPrefix: "powerAlerts")
+                    FleetMinerAlertSettingsButton(identifierPrefix: "powerAlerts")
                 }
             }
         }

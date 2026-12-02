@@ -14,7 +14,7 @@ extension MinerEndpointView {
                     readEndpointFailure(
                         title: "Wi-Fi scan failed",
                         guidance: "Check that you can reach the miner, then try again.",
-                        reason: error, retryTitle: "Retry scan", pendingTitle: "Scanning…", identifier: "endpoint.wifi.failure"
+                        reason: error, buttonTitles: ("Retry scan", "Scanning…"), identifier: "endpoint.wifi.failure"
                     )
                 } else if hasUnrecognizedWiFiReply {
                     wifiScanOutcome(

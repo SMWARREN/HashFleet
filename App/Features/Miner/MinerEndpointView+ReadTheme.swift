@@ -81,7 +81,7 @@ extension MinerEndpointView {
                 if let error = model.error {
                     readEndpointFailure(title: "Theme read failed",
                                         guidance: "Check the miner’s connection, then retry the read.",
-                                        reason: error, retryTitle: "Retry read", pendingTitle: "Reading…",
+                                        reason: error, buttonTitles: ("Retry read", "Reading…"),
                                         identifier: "endpoint.theme.failure") {
                         themeRequestContext
                     }

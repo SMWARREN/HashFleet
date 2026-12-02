@@ -161,7 +161,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
             return pending
         }
         guard let pending else { return false }
-        respond(pending, status: status, body: Data(json.utf8))
+        LoopbackMinerHTTP.respond(pending, status: status, body: Data(json.utf8))
         return true
     }
 
@@ -192,7 +192,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
             return pending
         }
         guard let pending else { return false }
-        respond(pending.connection, status: accept ? 200 : 400, body: Data((accept
+        LoopbackMinerHTTP.respond(pending.connection, status: accept ? 200 : 400, body: Data((accept
             ? #"{"status":"success"}"# : #"{"error":"Cooling settings rejected by fixture"}"#).utf8))
         return true
     }
@@ -223,7 +223,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
             return pending
         }
         guard let pending else { return false }
-        respond(pending.connection, status: accept ? 200 : 404,
+        LoopbackMinerHTTP.respond(pending.connection, status: accept ? 200 : 404,
                 body: Data((accept ? #"{"status":"success"}"# : #"{"error":"Unsupported command"}"#).utf8))
         return true
     }
@@ -238,7 +238,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
             return pending
         }
         guard let pending else { return false }
-        respond(pending.connection, status: accept ? 200 : 400, body: Data((accept
+        LoopbackMinerHTTP.respond(pending.connection, status: accept ? 200 : 400, body: Data((accept
             ? #"{"status":"success"}"# : #"{"error":"Display settings rejected by fixture"}"#).utf8))
         return true
     }
@@ -346,8 +346,8 @@ final class LoopbackMinerServer: @unchecked Sendable {
             }
             guard range.lowerBound <= 32 * 1_024,
                   let text = String(data: buffer[..<range.lowerBound], encoding: .utf8),
-                  let header = self.parseHeaders(text) else {
-                self.respond(connection, status: 400, body: Data(#"{"error":"Malformed fixture request"}"#.utf8))
+                  let header = LoopbackMinerHTTP.parseHeaders(text) else {
+                LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Malformed fixture request"}"#.utf8))
                 return
             }
             let bodyStart = range.upperBound
@@ -370,80 +370,15 @@ final class LoopbackMinerServer: @unchecked Sendable {
             }
         }
     }
+}
 
-    private struct ParsedHeaders {
-        let method: String
-        let path: String
-        let query: [URLQueryItem]
-        let fields: [String: String]
-        let length: Int
-    }
-
-    private func parseHeaders(_ text: String) -> ParsedHeaders? {
-        let lines = text.components(separatedBy: "\r\n")
-        guard let first = lines.first else { return nil }
-        let parts = first.split(separator: " ")
-        guard parts.count == 3, parts[2].hasPrefix("HTTP/1."), parts[1].hasPrefix("/") else { return nil }
-        var fields: [String: String] = [:]
-        for line in lines.dropFirst() {
-            let pair = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard pair.count == 2 else { return nil }
-            let key = pair[0].trimmingCharacters(in: .whitespaces).lowercased()
-            guard !key.isEmpty, fields[key] == nil else { return nil }
-            fields[key] = pair[1].trimmingCharacters(in: .whitespaces)
-        }
-        // URLSession's Data-backed requests use Content-Length. Reject chunked
-        // framing instead of accidentally counting a partial or ambiguous write.
-        guard fields["transfer-encoding"] == nil,
-              let length = Int(fields["content-length"] ?? "0"),
-              (0...(256 * 1_024)).contains(length)
-        else { return nil }
-        let target = String(parts[1])
-        let path = String(target.split(separator: "?", maxSplits: 1)[0])
-        let query = URLComponents(string: target)?.queryItems ?? []
-        return ParsedHeaders(method: String(parts[0]), path: path, query: query, fields: fields, length: length)
-    }
-
+private extension LoopbackMinerServer {
     private func handle(_ request: Request, connection: NWConnection) {
         lock.withLock { requests.append(request) }
-        if request.method == "GET",
-           let (page, unavailable) = lock.withLock({ webPages[request.path].map { ($0, webPagesUnavailable) } }) {
-            if unavailable {
-                connection.cancel()
-            } else {
-                respond(connection, status: page.status, body: page.body, contentType: "text/html; charset=utf-8")
-            }
-        } else if request.method == "GET", request.path == "/api/system/info" {
-            handleInfo(connection: connection)
-        } else if request.method == "OPTIONS", request.path == "/api/system/info",
-                  let response = lock.withLock({ fixturePreflightResponse }) {
-            respond(connection, status: response.status, body: response.body, headers: response.headers)
-        } else if request.method == "GET", request.path == "/api/system/asic" {
-            let response = lock.withLock { (fixtureASICStatus, fixtureASICBody) }
-            respond(connection, status: response.0, body: response.1)
-        } else if request.method == "GET", ["/api/ws/live", "/api/ws"].contains(request.path),
-                  lock.withLock({ liveConsoleStreamsEnabled }),
-                  request.headers["upgrade"]?.lowercased() == "websocket",
-                  let key = request.headers["sec-websocket-key"] {
-            sendLiveConsoleFrames(request.path, key: key, connection: connection)
-        } else if request.method == "GET", request.path == "/api/system/wifi/scan",
-                  let response = lock.withLock({ fixtureWiFiScanResponse }) {
-            respond(connection, status: response.status, body: response.body)
-        } else if request.method == "GET", request.path == "/api/system/statistics",
-                  let response = lock.withLock({ fixtureStatisticsResponse }) {
-            respond(connection, status: response.status, body: response.body)
-        } else if request.method == "GET", request.path == "/api/system/statistics/dashboard",
-                  let response = lock.withLock({ fixtureDashboardStatisticsResponse }) {
-            respond(connection, status: response.status, body: response.body)
-        } else if request.method == "GET", request.path == "/api/system/scoreboard",
-                  let response = lock.withLock({ fixtureScoreboardResponse }) {
-            respond(connection, status: response.status, body: response.body)
-        } else if request.method == "GET", request.path == "/api/system/logs",
-                  let response = lock.withLock({ fixtureBufferedLogsResponse }) {
-            respond(connection, status: response.status, body: response.body, contentType: "text/plain; charset=utf-8")
-        } else if request.method == "GET", request.path == "/api/theme",
-                  let response = lock.withLock({ fixtureThemeResponse }) {
-            respond(connection, status: response.status, body: response.body)
+        if request.method == "GET", handleRead(request, connection: connection) { return }
+        if request.method == "OPTIONS", request.path == "/api/system/info",
+           let response = lock.withLock({ fixturePreflightResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body, headers: response.headers)
         } else if request.method == "POST", request.body.isEmpty,
                   ["/api/system/pause", "/api/system/resume"].contains(request.path) {
             if lock.withLock({ fixturePaused != nil }) {
@@ -452,39 +387,81 @@ final class LoopbackMinerServer: @unchecked Sendable {
                     pendingMiningAction = (connection, request.path == "/api/system/pause")
                     return true
                 }
-                if !held { respond(connection, status: 400, body: Data(#"{"error":"Duplicate command"}"#.utf8)) }
+                if !held { LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Duplicate command"}"#.utf8)) }
             } else if request.path == "/api/system/pause" {
-                respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
+                LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
             } else {
-                respond(connection, status: 404, body: Data(#"{"error":"Unsupported command"}"#.utf8))
+                LoopbackMinerHTTP.respond(connection, status: 404, body: Data(#"{"error":"Unsupported command"}"#.utf8))
             }
         } else if request.method == "POST", request.path == "/api/system/restart", request.body.isEmpty,
                   lock.withLock({ fixtureDisplay != nil }) {
-            respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
         } else if request.method == "POST", request.path == "/api/system/identify", request.body.isEmpty,
                   lock.withLock({ identifyCommandEnabled }) {
-            respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
         } else if request.method == "POST", request.path == "/api/system/boot", lock.withLock({ bootSelectionEnabled }),
                   let fields = try? JSONSerialization.jsonObject(with: request.body) as? [String: String],
                   fields == ["partition": "ota_1"] {
-            respond(connection, status: 200, body: Data(#"{"message":"Fixture accepted next boot partition"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"message":"Fixture accepted next boot partition"}"#.utf8))
         } else if request.method == "POST", request.path == "/api/system/blockFound/dismiss", request.body.isEmpty,
                   let count = lock.withLock({ () -> Int? in
                       guard let count = fixtureBlockFoundAlert?.count else { return nil }
                       fixtureBlockFoundAlert?.active = false
                       return count
                   }) {
-            respond(connection, status: 200, body: Data(#"{"blockFound":\#(count),"showNewBlock":false}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"blockFound":\#(count),"showNewBlock":false}"#.utf8))
         } else if request.method == "PUT", request.path == "/api/system/pools/3", lock.withLock({ poolSlotUpdateEnabled }) {
-            respond(connection, status: 200, body: Data(#"{"message":"Fixture accepted pool replacement"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"message":"Fixture accepted pool replacement"}"#.utf8))
         } else if request.method == "DELETE", request.path == "/api/system/pools/4", request.body.isEmpty,
                   lock.withLock({ poolSlotDeletionEnabled }) {
-            respond(connection, status: 200, body: Data(#"{"message":"Fixture cleared pool slot"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"message":"Fixture cleared pool slot"}"#.utf8))
         } else if request.method == "PATCH", request.path == "/api/system" {
             handlePatch(request, connection: connection)
         } else {
-            respond(connection, status: 404, body: Data(#"{"error":"Endpoint unsupported by loopback fixture"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 404, body: Data(#"{"error":"Endpoint unsupported by loopback fixture"}"#.utf8))
         }
+    }
+
+    private func handleRead(_ request: Request, connection: NWConnection) -> Bool {
+        if let (page, unavailable) = lock.withLock({ webPages[request.path].map { ($0, webPagesUnavailable) } }) {
+            if unavailable {
+                connection.cancel()
+            } else {
+                LoopbackMinerHTTP.respond(connection, status: page.status, body: page.body, contentType: "text/html; charset=utf-8")
+            }
+        } else if request.path == "/api/system/info" {
+            handleInfo(connection: connection)
+        } else if request.path == "/api/system/asic" {
+            let response = lock.withLock { (fixtureASICStatus, fixtureASICBody) }
+            LoopbackMinerHTTP.respond(connection, status: response.0, body: response.1)
+        } else if ["/api/ws/live", "/api/ws"].contains(request.path),
+                  lock.withLock({ liveConsoleStreamsEnabled }),
+                  request.headers["upgrade"]?.lowercased() == "websocket",
+                  let key = request.headers["sec-websocket-key"] {
+            LoopbackMinerHTTP.sendLiveConsoleFrames(request.path, key: key,
+                                                    logFrames: lock.withLock { fixtureLiveLogFrames }, connection: connection)
+        } else if request.path == "/api/system/wifi/scan",
+                  let response = lock.withLock({ fixtureWiFiScanResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
+        } else if request.path == "/api/system/statistics",
+                  let response = lock.withLock({ fixtureStatisticsResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
+        } else if request.path == "/api/system/statistics/dashboard",
+                  let response = lock.withLock({ fixtureDashboardStatisticsResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
+        } else if request.path == "/api/system/scoreboard",
+                  let response = lock.withLock({ fixtureScoreboardResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
+        } else if request.path == "/api/system/logs",
+                  let response = lock.withLock({ fixtureBufferedLogsResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body, contentType: "text/plain; charset=utf-8")
+        } else if request.path == "/api/theme",
+                  let response = lock.withLock({ fixtureThemeResponse }) {
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
+        } else {
+            return false
+        }
+        return true
     }
 
     private func handleInfo(connection: NWConnection) {
@@ -496,7 +473,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
         }
         guard !held else { return }
         if let response = lock.withLock({ fixtureInfoResponse }) {
-            respond(connection, status: response.status, body: response.body)
+            LoopbackMinerHTTP.respond(connection, status: response.status, body: response.body)
             return
         }
         let setpoints = lock.withLock { (fixtureFrequency, fixtureCoreVoltage) }
@@ -529,9 +506,9 @@ final class LoopbackMinerServer: @unchecked Sendable {
         }
         do {
             let body = try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys])
-            respond(connection, status: 200, body: body)
+            LoopbackMinerHTTP.respond(connection, status: 200, body: body)
         } catch {
-            respond(connection, status: 500, body: Data("{}".utf8))
+            LoopbackMinerHTTP.respond(connection, status: 500, body: Data("{}".utf8))
         }
     }
 
@@ -540,7 +517,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
            let fields = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
            fields.count == 1, let pools = fields["pools"] as? [[String: Any]], pools.count == 1 {
             lock.withLock { fixtureInfoResponse = (200, readback) }
-            respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
             return
         }
         if let display = lock.withLock({ fixtureDisplay }) {
@@ -551,7 +528,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
                 pendingDisplayWrite = (connection, fields)
                 return true
             }
-            if !accepted { respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture display payload"}"#.utf8)) }
+            if !accepted { LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture display payload"}"#.utf8)) }
             return
         }
         if let cooling = lock.withLock({ fixtureCooling }) {
@@ -562,7 +539,7 @@ final class LoopbackMinerServer: @unchecked Sendable {
                 pendingCoolingWrite = (connection, fields)
                 return true
             }
-            if !accepted { respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture cooling payload"}"#.utf8)) }
+            if !accepted { LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture cooling payload"}"#.utf8)) }
             return
         }
         if lock.withLock({ tuningWritesEnabled }) {
@@ -577,24 +554,24 @@ final class LoopbackMinerServer: @unchecked Sendable {
                 return true
             }
             if accepted {
-                respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
+                LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
                 return
             }
         }
         guard let hostname = object?["hostname"] as? String, !hostname.isEmpty else {
-            respond(connection, status: 400, body: Data(#"{"error":"Fixture PATCH requires hostname"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Fixture PATCH requires hostname"}"#.utf8))
             return
         }
         lock.withLock { fixtureHostname = hostname }
         let message = #"{"status":"success","message":"Loopback hostname updated"}"#
-        respond(connection, status: 200, body: Data(message.utf8))
+        LoopbackMinerHTTP.respond(connection, status: 200, body: Data(message.utf8))
     }
 
     private func handleTuning(_ request: Request, connection: NWConnection) {
         guard let fields = try? JSONSerialization.jsonObject(with: request.body) as? [String: Int],
             !fields.isEmpty, Set(fields.keys).isSubset(of: ["frequency", "coreVoltage"])
         else {
-            respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture tuning payload"}"#.utf8))
+            LoopbackMinerHTTP.respond(connection, status: 400, body: Data(#"{"error":"Invalid fixture tuning payload"}"#.utf8))
             return
         }
         lock.withLock {
@@ -602,41 +579,6 @@ final class LoopbackMinerServer: @unchecked Sendable {
             if let frequency = fields["frequency"] { fixtureFrequency = frequency }
             if let voltage = fields["coreVoltage"] { fixtureCoreVoltage = voltage }
         }
-        respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
-    }
-
-    private func respond(_ connection: NWConnection, status: Int, body: Data,
-                         contentType: String = "application/json", headers: [String: String] = [:]) {
-        let reason = [200: "OK", 204: "No Content", 400: "Bad Request", 404: "Not Found",
-                      405: "Method Not Allowed", 500: "Internal Server Error"][status] ?? "Error"
-        let extraHeaders = headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)\r\n" }.joined()
-        let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(contentType)\r\n"
-            + "Content-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\(extraHeaders)\r\n"
-        var response = Data(head.utf8)
-        response.append(body)
-        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
-    }
-}
-
-private extension LoopbackMinerServer {
-    func sendLiveConsoleFrames(_ path: String, key: String, connection: NWConnection) {
-        let accept = Data(Insecure.SHA1.hash(data: Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8)))
-            .base64EncodedString()
-        let header = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-            + "Sec-WebSocket-Accept: \(accept)\r\n\r\n"
-        let frames = path == "/api/ws/live"
-            ? [#"{"data":{"hashRate":1234,"temp":51,"power":19.5}}"#, #"{"data":{"fanspeed":65,"sharesAccepted":2486}}"#]
-            : lock.withLock { fixtureLiveLogFrames }
-        var data = Data(header.utf8)
-        for frame in frames {
-            let payload = Data(frame.utf8)
-            // Fixture messages use the short, unmasked server-to-client text-frame format.
-            precondition(payload.count <= 125)
-            data.append(contentsOf: [0x81, UInt8(payload.count)])
-            data.append(payload)
-        }
-        connection.send(content: data, completion: .contentProcessed { error in
-            if error != nil { connection.cancel() }
-        })
+        LoopbackMinerHTTP.respond(connection, status: 200, body: Data(#"{"status":"success"}"#.utf8))
     }
 }

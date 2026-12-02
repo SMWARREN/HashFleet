@@ -107,9 +107,7 @@ struct FleetInAppAlertBanner: View {
     private var symbol: String {
         switch alert.style {
         case .warning:
-            if alert.requiresAcknowledgement { "thermometer.high" }
-            else if alert.isConnectionStatus { "wifi.exclamationmark" }
-            else { "exclamationmark.triangle.fill" }
+            if alert.requiresAcknowledgement { "thermometer.high" } else if alert.isConnectionStatus { "wifi.exclamationmark" } else { "exclamationmark.triangle.fill" }
         case .recovery: "checkmark.circle.fill"
         case .record: "trophy.fill"
         }

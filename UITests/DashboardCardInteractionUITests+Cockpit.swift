@@ -224,29 +224,7 @@ extension DashboardCardInteractionUITests {
             apply.tap()
             XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
             confirm.tap()
-            let outcome = app.staticTexts[matches ? "tuningSession.status" : "tuningSession.error"]
-            XCTAssertTrue(outcome.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertEqual(server.writes.count, 1)
-            let write = try XCTUnwrap(server.writes.first)
-            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: write.body) as? [String: Int])
-            XCTAssertEqual(fields, ["frequency": 510, "coreVoltage": 1175])
-            let journal = server.journal
-            let writeIndex = try XCTUnwrap(journal.firstIndex { $0.method == "PATCH" })
-            XCTAssertTrue(journal[..<writeIndex].contains { $0.path == "/api/system/info" && $0.method == "GET" })
-            XCTAssertTrue(journal.dropFirst(writeIndex + 1).contains {
-                $0.path == "/api/system/info" && $0.method == "GET"
-            }, "Verification must use an Info GET started after the actual PATCH")
-            if matches {
-                XCTAssertTrue(outcome.label.contains("Verified"), outcome.label)
-                XCTAssertFalse(app.buttons["tuningSession.reset"].isEnabled)
-                XCTAssertFalse(app.staticTexts["tuningSession.payload"].exists)
-            } else {
-                XCTAssertTrue(outcome.label.contains("do not match"), outcome.label)
-                XCTAssertTrue(app.buttons["tuningSession.reset"].isEnabled, "An unverified draft must survive")
-                XCTAssertTrue(app.staticTexts["tuningSession.payload"].exists)
-                XCTAssertFalse(app.staticTexts["Tuning applied"].exists)
-            }
-            capture(matches ? "Actual app verified loopback tuning" : "Actual app retains unverified tuning draft", app)
+            try verifyTuningReadback(in: app, server: server, matches: matches)
             app.terminate()
             server.stop()
         }
@@ -340,5 +318,31 @@ extension DashboardCardInteractionUITests {
         session.tap()
         XCTAssertTrue(app.navigationBars["Frequency & voltage"].waitForExistence(timeout: 5))
         XCTAssertTrue(server.writes.isEmpty, "Opening Controls and navigating must never write")
+    }
+
+    private func verifyTuningReadback(in app: XCUIApplication, server: LoopbackMinerServer, matches: Bool) throws {
+        let outcome = app.staticTexts[matches ? "tuningSession.status" : "tuningSession.error"]
+        XCTAssertTrue(outcome.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(server.writes.count, 1)
+        let write = try XCTUnwrap(server.writes.first)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: write.body) as? [String: Int])
+        XCTAssertEqual(fields, ["frequency": 510, "coreVoltage": 1175])
+        let journal = server.journal
+        let writeIndex = try XCTUnwrap(journal.firstIndex { $0.method == "PATCH" })
+        XCTAssertTrue(journal[..<writeIndex].contains { $0.path == "/api/system/info" && $0.method == "GET" })
+        XCTAssertTrue(journal.dropFirst(writeIndex + 1).contains {
+            $0.path == "/api/system/info" && $0.method == "GET"
+        }, "Verification must use an Info GET started after the actual PATCH")
+        if matches {
+            XCTAssertTrue(outcome.label.contains("Verified"), outcome.label)
+            XCTAssertFalse(app.buttons["tuningSession.reset"].isEnabled)
+            XCTAssertFalse(app.staticTexts["tuningSession.payload"].exists)
+        } else {
+            XCTAssertTrue(outcome.label.contains("do not match"), outcome.label)
+            XCTAssertTrue(app.buttons["tuningSession.reset"].isEnabled, "An unverified draft must survive")
+            XCTAssertTrue(app.staticTexts["tuningSession.payload"].exists)
+            XCTAssertFalse(app.staticTexts["Tuning applied"].exists)
+        }
+        capture(matches ? "Actual app verified loopback tuning" : "Actual app retains unverified tuning draft", app)
     }
 }

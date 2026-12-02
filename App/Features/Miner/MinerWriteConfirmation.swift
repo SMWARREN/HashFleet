@@ -227,7 +227,9 @@ struct MinerWriteConfirmation: View {
         .fleetFont(.headline)
         .accessibilityAddTraits(.isHeader)
     }
+}
 
+extension MinerWriteConfirmation {
     private var standardReview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: usesCompactEditorReview ? 10 : 12) {
@@ -422,8 +424,7 @@ struct MinerWriteConfirmation: View {
         .accessibilityValue(showsExactRequest ? "Expanded" : "Collapsed")
         .accessibilityIdentifier("confirmation.showExactRequest")
         if showsExactRequest {
-            if isRestart { exactRequest.padding(.vertical, 8) }
-            else { standardRequestDetails }
+            if isRestart { exactRequest.padding(.vertical, 8) } else { standardRequestDetails }
         }
         if mustOpenExactRequest {
             Text("Open the exact request to review its parameters before sending.")

@@ -11,7 +11,7 @@ extension MinerEndpointView {
                 if let error = model.error {
                     readEndpointFailure(title: "Preflight check failed",
                                         guidance: "Check the miner connection and whether its firmware supports this request.",
-                                        reason: error, retryTitle: "Retry check", pendingTitle: "Checking…",
+                                        reason: error, buttonTitles: ("Retry check", "Checking…"),
                                         identifier: "endpoint.preflight.failure") {
                         preflightRequestContext
                     }

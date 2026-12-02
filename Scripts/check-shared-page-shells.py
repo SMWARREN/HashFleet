@@ -31,8 +31,8 @@ PAGE_ROOTS = {
 
 
 def sidebar_owns_offset(source: str, offset: int) -> bool:
-    start = source.find("private struct FleetSidebarList<")
-    end = source.find("private struct FleetSidebarSearchModifier:", start)
+    start = source.find("struct FleetSidebarList<")
+    end = source.find("struct FleetSidebarSearchModifier:", start)
     return start >= 0 and end > start and start <= offset < end
 
 
@@ -40,7 +40,7 @@ def feature_file_violations(path: Path) -> list[str]:
     errors = []
     source = path.read_text()
     for match in RAW_CONTAINER.finditer(source):
-        if path.name == "DashboardView+WideLayout.swift" and sidebar_owns_offset(source, match.start()):
+        if path.name == "FleetSidebarControls.swift" and sidebar_owns_offset(source, match.start()):
             continue
         line = source.count("\n", 0, match.start()) + 1
         errors.append(f"{path.relative_to(ROOT)}:{line}: raw page container bypasses the common shell")
@@ -88,7 +88,7 @@ def self_test() -> None:
     assert not RAW_CONTAINER.search("    FleetSettingsList { content }")
     assert SETTINGS_LIST.search("FleetSettingsList { content }")
     assert SETTINGS_LIST.search("FleetSettingsList(minimumRows: 1) { content }")
-    source = "private struct FleetSidebarList<T> {\n List { content }\n}\nprivate struct FleetSidebarSearchModifier: ViewModifier {}"
+    source = "struct FleetSidebarList<T> {\n List { content }\n}\nstruct FleetSidebarSearchModifier: ViewModifier {}"
     assert sidebar_owns_offset(source, source.index(" List"))
     assert not sidebar_owns_offset(source, len(source) - 1)
 
