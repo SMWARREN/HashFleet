@@ -10,7 +10,6 @@
 .hash-chart--mini .chart-plot { display: block; height: 100%; }
 .chart-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 5px; color: var(--muted); font: 6px 'SFMono-Regular', Consolas, monospace; }
 
-.native-preview { width: 100%; height: auto; border-radius: 10px; }
 .native-walkthrough { padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--canvas); min-width: 0; }
 .native-capture-label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font: 9px/1.5 'SFMono-Regular', Consolas, monospace; letter-spacing: .8px; }
 .native-capture-label > span { display: flex; align-items: center; gap: 7px; color: var(--accent-ink); }
@@ -20,7 +19,7 @@
 .native-tour-toolbar > label { display: flex; flex-direction: column; gap: 6px; min-width: 175px; color: var(--dim); font-size: 11px; }
 .native-tour-toolbar select { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 7px; padding: 8px 28px 8px 12px; color: var(--ink); background: var(--surface); font-size: 12px; }
 .native-tour-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.native-tour-actions > button, .native-tour-shortcuts > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 7px; min-height: 40px; padding: 8px 11px; font-size: 11px; background: var(--surface); }
+.native-tour-actions > button, .native-tour-shortcuts > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 7px; min-height: 44px; padding: 10px 14px; font-size: 12px; background: var(--surface); }
 .native-tour-actions > button:first-child svg { transform: rotate(180deg); }
 .native-tour-actions > button:disabled { cursor: default; opacity: .4; }
 .native-tour-actions > button[aria-pressed='true'] { border-color: var(--accent-ink); color: var(--accent-ink); }
@@ -56,6 +55,8 @@
 @media (max-width: 700px) {
   .native-walkthrough { padding: 16px; }
   .native-tour-toolbar > label { width: 100%; }
+  .native-tour-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .native-tour-actions > button { padding-inline: 10px; }
   .native-tour-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .native-tour-actions > button { min-height: 44px; }
   .native-walkthrough--mac .native-viewport { max-height: 520px; }

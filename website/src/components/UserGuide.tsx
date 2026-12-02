@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import Icon from './Icon'
+import MinerCompatibility from './MinerCompatibility'
 import captureIndex from '../lib/user-guide.json'
 
-type Device = 'iphone' | 'mac' | 'watch'
+type Device = 'iphone' | 'ipad' | 'mac' | 'watch'
 type Appearance = 'light' | 'dark'
-type Capture = { device: Device, appearance: Appearance | 'default', file: string, width: number, height: number }
+type Capture = { device: Device, appearance: Appearance | 'default', file: string, directory?: 'native' | 'watch', width: number, height: number }
 type GuideScreen = { id: string, title: string, steps: Partial<Record<Device, string[]>>, captures: Capture[] }
 type GuideSection = { id: string, title: string, screens: GuideScreen[] }
 
 const sections = captureIndex as GuideSection[]
 const devices = [
   { id: 'iphone', name: 'iPhone', icon: 'phone' },
+  { id: 'ipad', name: 'iPad', icon: 'tablet' },
   { id: 'mac', name: 'Mac', icon: 'mac' },
   { id: 'watch', name: 'Apple Watch', icon: 'watch' },
 ] as const
@@ -21,6 +23,11 @@ function getScreenAnchor() {
   return sections.some(section => section.screens.some(screen => screen.id === anchor)) ? anchor : null
 }
 
+function openCompatibility() {
+  const details = document.getElementById('compatibility')
+  if (details instanceof HTMLDetailsElement) details.open = true
+}
+
 function ScreenPicture({ screen, device, appearance }: Readonly<{
   screen: GuideScreen, device: typeof devices[number], appearance: Appearance,
 }>) {
@@ -29,8 +36,10 @@ function ScreenPicture({ screen, device, appearance }: Readonly<{
 
   const captures = screen.captures.filter(capture => capture.device === device.id)
   const capture = captures.find(item => item.appearance === appearance) ?? captures[0]
-  const caption = capture?.appearance === 'default' ? 'Captured appearance'
-    : capture ? `${capture.appearance === 'light' ? 'Light' : 'Dark'} appearance` : ''
+  const source = capture ? `/images/${capture.directory ?? 'guide'}/${capture.file}` : undefined
+  const appearanceLabels = { default: 'Captured appearance', light: 'Light appearance', dark: 'Dark appearance' }
+  const alt = `${screen.title} in Hash Fleet on ${device.name}`
+  const appearanceSuffix = capture && capture.appearance !== 'default' ? ` in ${capture.appearance} appearance` : ''
 
   return <section className={`guide-device guide-device--${device.id}`} aria-label={`${screen.title} on ${device.name}`}>
     <h4><Icon name={device.icon} size={18} />{device.name}</h4>
@@ -38,13 +47,13 @@ function ScreenPicture({ screen, device, appearance }: Readonly<{
       {steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
     </ol>
     {capture ? <figure>
-      <a className="guide-picture" href={`/images/guide/${capture.file}`} target="_blank" rel="noreferrer"
+      <a className="guide-picture" href={source} target="_blank" rel="noreferrer"
         aria-label={`Open full-size ${screen.title} screenshot on ${device.name}`}>
-        <img src={`/images/guide/${capture.file}`} width={capture.width} height={capture.height}
-          alt={`${screen.title} in Hash Fleet on ${device.name}${capture.appearance === 'default' ? '' : ` in ${capture.appearance} appearance`}`}
+        <img src={source} width={capture.width} height={capture.height}
+          alt={alt + appearanceSuffix}
           loading="lazy" decoding="async" />
       </a>
-      <figcaption>{caption}<a href={`/images/guide/${capture.file}`} target="_blank" rel="noreferrer">Open image <Icon name="external" size={13} /></a></figcaption>
+      <figcaption>{appearanceLabels[capture.appearance]}<a href={source} target="_blank" rel="noreferrer">Open image <Icon name="external" size={13} /></a></figcaption>
     </figure> : <p className="guide-missing">Screenshot unavailable for {device.name}.</p>}
   </section>
 }
@@ -65,6 +74,11 @@ export default function UserGuide() {
 
   useEffect(() => {
     const followAnchor = () => {
+      if (window.location.hash === '#compatibility') {
+        openCompatibility()
+        requestAnimationFrame(() => document.getElementById('compatibility')?.scrollIntoView({ block: 'start' }))
+        return
+      }
       const anchor = getScreenAnchor()
       if (!anchor) return
       if (!document.getElementById(anchor)) {
@@ -102,6 +116,7 @@ export default function UserGuide() {
       <div className="guide-intro">
         <h1>User Guide</h1>
         <p>Find a Hash Fleet screen, follow the steps to open it, and see how it looks on your device.</p>
+        <a className="guide-compatibility-link" href="#compatibility" onClick={openCompatibility}>Find your miner <Icon name="arrow" size={16} /></a>
         <div className="guide-intro-devices" aria-label="Devices covered">{devices.map(device => <span key={device.id}><Icon name={device.icon} size={16} />{device.name}</span>)}</div>
       </div>
       <div className="guide-layout">
@@ -125,9 +140,13 @@ export default function UserGuide() {
         </div>
         <nav className="guide-contents" aria-label="Table of contents">
           <h2>Contents</h2>
-          <ul>{visible.map(section => <li key={section.id}><a href={`#${section.id}`}>{section.title}</a></li>)}</ul>
+          <ul>
+            <li><a href="#compatibility" onClick={openCompatibility}>Supported miners and firmware</a></li>
+            {visible.map(section => <li key={section.id}><a href={`#${section.id}`}>{section.title}</a></li>)}
+          </ul>
         </nav>
         <div className="guide-results">
+          <MinerCompatibility />
           {count === 0 && <div className="guide-empty"><h2>No screens found</h2><p>Try a different search or select all devices.</p><button type="button" className="button button-text" onClick={() => { setQuery(''); setSelectedDevice('all') }}>Clear filters</button></div>}
           {visible.map(section => <section className="guide-section" key={section.id} id={section.id} aria-labelledby={`${section.id}-heading`}>
             <h2 id={`${section.id}-heading`}>{section.title}</h2>

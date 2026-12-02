@@ -678,7 +678,7 @@
         "title": "Explore the guided demo",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Feature tour"
           ],
@@ -723,7 +723,7 @@
         "title": "Learn Essentials",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Essentials walkthrough"
           ],
@@ -860,9 +860,10 @@
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "miner-cards-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-miners-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -878,8 +879,9 @@
         "title": "Demo fleet in Essentials",
         "steps": {
           "iphone": [
-            "Tap the gear",
-            "Select About",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
+            "Expand More tools",
+            "Select About Hash Fleet",
             "Choose Explore a sample fleet",
             "Return to Overview",
             "Select Essentials"
@@ -889,15 +891,22 @@
             "Choose Explore a sample fleet",
             "Return to Overview",
             "Select Essentials"
+          ],
+          "ipad": [
+            "Open About Hash Fleet in the sidebar. In Essentials, look under More tools.",
+            "Choose Explore a sample fleet",
+            "Select Overview in the sidebar",
+            "Select Essentials"
           ]
         },
         "captures": [
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "demo-fleet-in-essentials-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-fleet-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -909,9 +918,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "demo-fleet-in-essentials-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-overview-20261201.webp",
+            "width": 2400,
+            "height": 1640,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -919,6 +929,20 @@
             "file": "demo-fleet-in-essentials-mac-light.webp",
             "width": 1440,
             "height": 968
+          },
+          {
+            "device": "ipad",
+            "appearance": "dark",
+            "file": "ipad-fleet-20261201.webp",
+            "width": 1100,
+            "height": 1467
+          },
+          {
+            "device": "ipad",
+            "appearance": "light",
+            "file": "ipad-fleet-light-20261201.webp",
+            "width": 1100,
+            "height": 1467
           }
         ]
       },
@@ -927,8 +951,9 @@
         "title": "Demo fleet in Full View",
         "steps": {
           "iphone": [
-            "Tap the gear",
-            "Select About",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
+            "Expand More tools",
+            "Select About Hash Fleet",
             "Choose Explore a sample fleet",
             "Return to Overview",
             "Select Full View"
@@ -938,15 +963,22 @@
             "Choose Explore a sample fleet",
             "Return to Overview",
             "Select Full View"
+          ],
+          "ipad": [
+            "Open About Hash Fleet in the sidebar. In Essentials, look under More tools.",
+            "Choose Explore a sample fleet",
+            "Select Overview in the sidebar",
+            "Select Full View"
           ]
         },
         "captures": [
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "demo-fleet-in-full-view-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-fleet-full-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -958,9 +990,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "demo-fleet-in-full-view-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-overview-full-20261201.webp",
+            "width": 2400,
+            "height": 1640,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -968,6 +1001,13 @@
             "file": "demo-fleet-in-full-view-mac-light.webp",
             "width": 1440,
             "height": 968
+          },
+          {
+            "device": "ipad",
+            "appearance": "dark",
+            "file": "ipad-full-20261201.webp",
+            "width": 1100,
+            "height": 1467
           }
         ]
       },
@@ -1040,9 +1080,10 @@
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "iphone-fleet-menu-tools-in-essentials-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-menu-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -1732,15 +1773,20 @@
           "mac": [
             "Select a miner in the sidebar",
             "Use Essentials"
+          ],
+          "ipad": [
+            "Select a miner in the sidebar",
+            "Choose Essentials"
           ]
         },
         "captures": [
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "miner-detail-in-essentials-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-miner-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -1752,9 +1798,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "miner-detail-in-essentials-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-miner-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -1762,6 +1809,13 @@
             "file": "miner-detail-in-essentials-mac-light.webp",
             "width": 1440,
             "height": 968
+          },
+          {
+            "device": "ipad",
+            "appearance": "light",
+            "file": "ipad-detail-20261201.webp",
+            "width": 1100,
+            "height": 1467
           }
         ]
       },
@@ -1797,9 +1851,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "miner-detail-in-full-view-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-miner-full-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -11443,6 +11498,9 @@
           ],
           "mac": [
             "Select Network insights in the sidebar"
+          ],
+          "ipad": [
+            "Select Network insights in the sidebar. In Essentials, open More tools first."
           ]
         },
         "captures": [
@@ -11463,9 +11521,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "network-insights-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-network-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -11473,6 +11532,13 @@
             "file": "network-insights-mac-light.webp",
             "width": 1440,
             "height": 968
+          },
+          {
+            "device": "ipad",
+            "appearance": "light",
+            "file": "ipad-network-20261201.webp",
+            "width": 1100,
+            "height": 1467
           }
         ]
       },
@@ -11845,7 +11911,7 @@
         "title": "Energy & Electricity Estimates",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Electricity estimates"
           ],
@@ -11871,9 +11937,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "energy-electricity-estimates-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-energy-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -11889,7 +11956,7 @@
         "title": "Measured use without power history",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Electricity estimates",
             "Open Measured use before readings are available"
@@ -11935,7 +12002,7 @@
         "title": "Mining Achievements",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Mining achievements"
           ],
@@ -11961,9 +12028,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "mining-achievements-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-achievements-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -11979,7 +12047,7 @@
         "title": "Achievements before a record",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Mining achievements",
             "Open achievements before a record is saved"
@@ -12025,7 +12093,7 @@
         "title": "Celebration queue",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Preview a record",
@@ -12076,7 +12144,7 @@
         "title": "Block Found celebration",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Preview block found"
@@ -12123,7 +12191,7 @@
         "title": "All-time Best Share celebration",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Preview all-time best"
@@ -12170,7 +12238,7 @@
         "title": "Session Best Share celebration",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Preview session best"
@@ -12464,7 +12532,7 @@
         "title": "Fleet Reports",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports"
           ],
@@ -12490,9 +12558,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "fleet-reports-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-reports-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -12508,7 +12577,7 @@
         "title": "Report for an empty fleet",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports",
             "Open Reports & Export before adding miners"
@@ -12554,7 +12623,7 @@
         "title": "Snapshot PDF preview",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports",
             "Preview snapshot PDF"
@@ -12600,7 +12669,7 @@
         "title": "Snapshot PDF unavailable",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports",
             "Preview snapshot PDF",
@@ -12675,7 +12744,7 @@
         "title": "Fleet report save failed",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports",
             "Save a snapshot",
@@ -12723,7 +12792,7 @@
         "title": "Fleet report share failed",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet reports",
             "Share a snapshot",
@@ -12771,7 +12840,7 @@
         "title": "Backup & Restore",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup"
           ],
@@ -12797,9 +12866,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "backup-restore-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-backup-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -12815,7 +12885,7 @@
         "title": "Review a backup restore on iPhone",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Restore from backup",
@@ -12873,7 +12943,7 @@
         "title": "Backup restored",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Review a backup",
@@ -12923,7 +12993,7 @@
         "title": "Backup operation unavailable",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Open Backup & Restore with no saved miners"
@@ -12969,7 +13039,7 @@
         "title": "Backup restore failed",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Restore from backup",
@@ -13017,7 +13087,7 @@
         "title": "Backup export failed",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Export backup",
@@ -13109,7 +13179,7 @@
         "title": "Restore review · empty backup",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Restore from backup",
@@ -13159,7 +13229,7 @@
         "title": "Restore review · all miners already saved",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Select Fleet backup",
             "Restore from backup",
@@ -13215,7 +13285,7 @@
         "title": "App Settings",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings"
           ],
           "mac": [
@@ -13226,9 +13296,10 @@
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "app-settings-app-settings-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-settings-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -13240,9 +13311,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "app-settings-app-settings-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-settings-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -13258,7 +13330,7 @@
         "title": "Fleet Preferences",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Fleet"
           ],
@@ -13271,9 +13343,10 @@
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "fleet-preferences-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-fleet-settings-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -13303,7 +13376,7 @@
         "title": "Clear saved telemetry",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Fleet",
             "Clear telemetry",
@@ -13352,7 +13425,7 @@
         "title": "Widget Settings",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Widgets"
           ],
@@ -13397,7 +13470,7 @@
         "title": "Live Activity Settings",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Live Activity"
           ],
@@ -13442,7 +13515,7 @@
         "title": "Shortcuts & Controls",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Shortcuts & Controls"
           ],
@@ -13487,7 +13560,7 @@
         "title": "Shortcuts unavailable",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Shortcuts & Controls",
             "Open Shortcuts"
@@ -13520,7 +13593,7 @@
         "title": "Frame Pacing",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Frame pacing"
           ],
@@ -13565,7 +13638,7 @@
         "title": "Apple Watch settings on iPhone",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Apple Watch"
           ]
@@ -13592,8 +13665,9 @@
         "title": "About Hash Fleet",
         "steps": {
           "iphone": [
-            "Tap the gear",
-            "Select About"
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
+            "Expand More tools",
+            "Select About Hash Fleet"
           ],
           "mac": [
             "Select About Hash Fleet in the sidebar"
@@ -13603,9 +13677,10 @@
           {
             "device": "iphone",
             "appearance": "dark",
-            "file": "about-hash-fleet-iphone-dark.webp",
-            "width": 770,
-            "height": 1674
+            "file": "ios-about-20261201.webp",
+            "width": 1206,
+            "height": 2622,
+            "directory": "native"
           },
           {
             "device": "iphone",
@@ -13617,9 +13692,10 @@
           {
             "device": "mac",
             "appearance": "dark",
-            "file": "about-hash-fleet-mac-dark.webp",
-            "width": 1440,
-            "height": 968
+            "file": "mac-about-20261201.webp",
+            "width": 2560,
+            "height": 1720,
+            "directory": "native"
           },
           {
             "device": "mac",
@@ -13635,7 +13711,7 @@
         "title": "Support Hash Fleet",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select Support Hash Fleet"
           ],
           "mac": [
@@ -13678,7 +13754,7 @@
         "title": "Tip Jar result",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select Support Hash Fleet",
             "Tip Jar",
             "Read the purchase result"
@@ -13752,7 +13828,7 @@
         "title": "Tip awaiting approval",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select Support Hash Fleet",
             "Tip Jar",
             "Read the purchase status"
@@ -13799,7 +13875,7 @@
         "title": "Tip purchase incomplete",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select Support Hash Fleet",
             "Tip Jar",
             "Review the error"
@@ -13852,7 +13928,7 @@
         "title": "Notifications & Banners",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners"
           ],
@@ -13897,7 +13973,7 @@
         "title": "Temperature Alerts",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Temperature alerts"
           ],
@@ -13942,7 +14018,7 @@
         "title": "Edit a miner’s temperature alert",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Temperature alerts",
             "Select a miner"
@@ -13989,7 +14065,7 @@
         "title": "Power Alerts",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Power alerts"
           ],
@@ -14034,7 +14110,7 @@
         "title": "Edit a miner’s power alert",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Power alerts",
             "Select a miner"
@@ -14081,7 +14157,7 @@
         "title": "Temperature alert banner",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Enable alerts",
@@ -14130,7 +14206,7 @@
         "title": "Miner offline banner",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Enable status banners",
@@ -14179,7 +14255,7 @@
         "title": "Miner recovery banner",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Enable status banners",
@@ -14228,7 +14304,7 @@
         "title": "Monitoring error",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Widgets",
             "Try to refresh local readings",
@@ -14263,7 +14339,7 @@
         "title": "Disconnect scheduled summaries",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Scheduled summaries",
@@ -14298,7 +14374,7 @@
         "title": "Notifications and banners · test blocked by permission",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Send test notification"
@@ -14345,7 +14421,7 @@
         "title": "Notifications and banners · test submission failed",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Notifications & Banners",
             "Send test notification"
@@ -14392,7 +14468,7 @@
         "title": "Temperature alerts · unreadable saved record",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Temperature alerts",
             "Select a miner"
@@ -14439,7 +14515,7 @@
         "title": "Power alerts · unreadable saved record",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Power alerts",
             "Select a miner"
@@ -14486,7 +14562,7 @@
         "title": "Temperature Alerts · no miners",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Temperature alerts"
           ],
@@ -14531,7 +14607,7 @@
         "title": "Power Alerts · no miners",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Power alerts"
           ],
@@ -14576,7 +14652,7 @@
         "title": "Temperature alert · permission denied",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Temperature alerts",
             "Set an alert",
@@ -14625,7 +14701,7 @@
         "title": "Power alert · permission denied",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Power alerts",
             "Set an alert",
@@ -14874,7 +14950,7 @@
         "title": "Live Activity on the Lock Screen",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Live Activity",
             "Start monitoring",
@@ -14903,7 +14979,7 @@
         "title": "Live Activity in Dynamic Island",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Live Activity",
             "Start monitoring",
@@ -14932,7 +15008,7 @@
         "title": "Expanded Dynamic Island",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Live Activity",
             "Start monitoring",
@@ -14961,7 +15037,7 @@
         "title": "Minimal Dynamic Island",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Live Activity",
             "Start monitoring",
@@ -15193,7 +15269,7 @@
         "title": "Siri & Shortcuts on iPhone",
         "steps": {
           "iphone": [
-            "Tap the gear",
+            "Tap the Hash Fleet icon at the top left to open Fleet Menu",
             "Select App settings",
             "Shortcuts & Controls",
             "Siri & Shortcuts"
@@ -15288,9 +15364,10 @@
           {
             "device": "watch",
             "appearance": "default",
-            "file": "watch-fleet-dashboard-watch-default.webp",
+            "file": "watch-fleet-20261201.png",
             "width": 416,
-            "height": 496
+            "height": 496,
+            "directory": "watch"
           }
         ]
       },
@@ -15383,9 +15460,10 @@
           {
             "device": "watch",
             "appearance": "default",
-            "file": "watch-miner-detail-watch-default.webp",
+            "file": "watch-miner-20261201.png",
             "width": 416,
-            "height": 496
+            "height": 496,
+            "directory": "watch"
           }
         ]
       },
@@ -15403,9 +15481,10 @@
           {
             "device": "watch",
             "appearance": "default",
-            "file": "watch-miner-readings-watch-default.webp",
+            "file": "watch-status-20261201.png",
             "width": 416,
-            "height": 496
+            "height": 496,
+            "directory": "watch"
           }
         ]
       },
@@ -15483,9 +15562,10 @@
           {
             "device": "watch",
             "appearance": "default",
-            "file": "watch-add-miner-watch-default.webp",
+            "file": "watch-add-20261201.png",
             "width": 416,
-            "height": 496
+            "height": 496,
+            "directory": "watch"
           }
         ]
       },
@@ -15643,9 +15723,10 @@
           {
             "device": "watch",
             "appearance": "default",
-            "file": "watch-scan-results-watch-default.webp",
+            "file": "watch-discovery-20261201.png",
             "width": 416,
-            "height": 496
+            "height": 496,
+            "directory": "watch"
           }
         ]
       },
