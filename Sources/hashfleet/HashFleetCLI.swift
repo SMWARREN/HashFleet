@@ -1,5 +1,6 @@
-import HashFleetCore
+import Darwin
 import Foundation
+import HashFleetCore
 
 @main
 struct HashFleetCLI {
@@ -63,7 +64,7 @@ struct HashFleetCLI {
         let fleet: FleetStatusSnapshot
         let usedDiscovery = devices.isEmpty && configuredState == .unconfigured
         if usedDiscovery {
-            fleet = await discoverFleet(useFlatFirmwarePayload: json)
+            fleet = await discoverFleet(useFlatFirmwarePayload: json, progress: statusScanProgress(json: json))
         } else {
             let selectedDevices = devices.isEmpty ? configuredDevices : devices
             fleet = await FleetStatusService.read(
@@ -94,10 +95,40 @@ struct HashFleetCLI {
         if fleet.offlineCount > 0 { exit(EXIT_FAILURE) }
     }
 
+    typealias ScanProgress = @Sendable (String) -> Void
+    typealias Scanner = (FleetDiscoveryScanPlan, @escaping @Sendable ([FleetDiscoveryCandidate], Int) -> Void) async
+        -> [FleetDiscoveryCandidate]
+
+    private static func statusScanProgress(json: Bool) -> ScanProgress? {
+        guard !json, TerminalSession.hasTerminalOutput, isatty(STDERR_FILENO) == 1 else { return nil }
+        return { message in
+            try? FileHandle.standardError.write(contentsOf: Data("hashfleet: \(message)\n".utf8))
+        }
+    }
+
     /// Runs local discovery and enriches any multi-endpoint candidates (such as ThorOS, whose
     /// discovery probe reads `/v2/device/info`) with full telemetry via `MinerFirmwareAdapter`.
-    static func discoverFleet(useFlatFirmwarePayload: Bool = false) async -> FleetStatusSnapshot {
-        let candidates = await FleetNetworkDiscovery.scanCurrent()
+    static func discoverFleet(
+        useFlatFirmwarePayload: Bool = false,
+        progress: ScanProgress? = nil,
+        plan: FleetDiscoveryScanPlan? = FleetDiscoveryScanPlan.current(),
+        scan: Scanner = { plan, update in await FleetNetworkDiscovery.scan(plan: plan, onProgress: update) }
+    ) async -> FleetStatusSnapshot {
+        guard let plan, !plan.hosts.isEmpty else {
+            progress?("Local discovery skipped: no eligible IPv4 addresses to scan.")
+            return FleetStatusSnapshot(miners: [])
+        }
+        let hostCount = plan.hosts.count
+        progress?("Scanning the local network for miners (\(hostCount) addresses)...")
+        let candidates = await scan(plan) { _, checked in
+            if checked < hostCount {
+                progress?("Scan progress: \(checked)/\(hostCount) addresses checked.")
+            }
+        }
+        if !Task.isCancelled {
+            let noun = candidates.count == 1 ? "miner" : "miners"
+            progress?("Scan complete: \(candidates.count) \(noun) found.")
+        }
         let snapshots = await withTaskGroup(of: (Int, MinerStatusSnapshot).self) { group in
             for (index, candidate) in candidates.enumerated() {
                 group.addTask {
@@ -162,7 +193,8 @@ struct HashFleetCLI {
         Settings changes target only the selected miner and are checked with fresh readback.
 
         Read-only status for explicit hosts, the fleet configured in Hash Fleet, or a bounded
-        local-network discovery when no fleet is configured.
+        local-network discovery when no fleet is configured. In a terminal, text status reports
+        discovery progress on stderr. JSON and redirected output stay unchanged.
         Text includes all-time and session-best share difficulty, not solved-block claims.
         --details adds mining, cooling, hardware and pool information. Pool notices appear only when reported.
         --json keeps the existing complete raw status schema. Missing readings remain unavailable.
