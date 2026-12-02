@@ -372,10 +372,9 @@ struct FleetViewRenderHarnessTests {
         #expect(first.pngData != second.pngData)
         for (value, capture) in [(525, first), (675, second)] {
             #expect(capture.visibleText.contains("Tall fixture \(value) MHz"))
-            #expect(capture.visibleText.contains("Across strip boundary"))
-            #expect(capture.visibleText.components(separatedBy: "Across strip boundary").count - 1 == 1)
+            #expect(capture.recognition.occurrences(of: "Across strip boundary") == 1)
             #expect(capture.visibleText.contains("Bottom fixture \(value) MHz"))
-            #expect(capture.visibleText.components(separatedBy: "Repeated visible row").count - 1 == 2)
+            #expect(capture.recognition.occurrences(of: "Repeated visible row") == 2)
             #expect(!capture.visibleText.contains("Metadata replacement"))
             #expect(!capture.visibleText.contains("Hidden long fixture"))
         }
@@ -444,12 +443,12 @@ struct FleetViewRenderHarnessTests {
         let captured = try await FleetViewRenderHarness.render(
             FleetDelayedCopyProbe(), readiness: {
                 observations += 1
-                observedWaitingFrame = observedWaitingFrame || $0.visibleText.contains("Waiting for a frame")
-                return $0.visibleText.contains("Actual delayed copy")
+                observedWaitingFrame = observedWaitingFrame || $0.recognizes("Waiting for a frame")
+                return $0.recognizes("Actual delayed copy")
             })
         #expect(observedWaitingFrame && observations >= 2)
-        #expect(captured.visibleText.contains("Actual delayed copy"))
-        #expect(!captured.visibleText.contains("Waiting for a frame"))
+        #expect(captured.recognizes("Actual delayed copy"))
+        #expect(!captured.recognizes("Waiting for a frame"))
         #expect(!captured.pngData.isEmpty && captured.pixelVariation > 1)
     }
 

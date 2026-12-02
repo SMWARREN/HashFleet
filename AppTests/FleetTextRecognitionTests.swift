@@ -25,6 +25,15 @@ struct FleetTextRecognitionGeometryTests {
         #expect(FleetTextRecognition.text(observations) != FleetTextRecognition.paragraphText(observations))
     }
 
+    @Test func distinctOccurrencesSurviveRecognizerOverlapWithoutJoiningDifferentPositions() {
+        var recognition = result([])
+        recognition.lines = [line("Repeat", 10, 0), line("Repeat", 11, 2),
+                             line("Repeat", 115, 2), line("Repeat", 10, 80), line("Repeat", 9, 81),
+                             line("Re peat", 10, 110)]
+        #expect(recognition.occurrences(of: "Repeat") == 3)
+        #expect(recognition.occurrences(of: "repeat") == 0)
+    }
+
     @Test func refinementTargetsBoundedNumericAndMixedAlphabetObservations() {
         #expect(FleetTextRecognition.needsLineRefinement("9.20M"))
         #expect(FleetTextRecognition.needsLineRefinement("\u{0421}\u{043E}p\u{0443} SOL address"))
