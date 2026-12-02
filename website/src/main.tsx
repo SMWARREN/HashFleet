@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import SiteEntry from './SiteEntry'
+import { resolveSiteRoute } from './lib/routes'
 import './styles.css'
 import './home-refresh.css'
 
@@ -14,7 +15,12 @@ function dismissLaunchScreen() {
 }
 
 function Website() {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    if (resolveSiteRoute(window.location.pathname).kind === 'unavailable') {
+      dismissLaunchScreen()
+      return
+    }
+
     let dismissTimer: number | undefined
     const onLoad = () => {
       const splashMinimumDuration = 2_500

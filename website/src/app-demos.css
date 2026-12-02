@@ -56,9 +56,7 @@
   .native-walkthrough { padding: 16px; }
   .native-tour-toolbar > label { width: 100%; }
   .native-tour-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .native-tour-actions > button { padding-inline: 10px; }
-  .native-tour-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
-  .native-tour-actions > button { min-height: 44px; }
+  .native-tour-actions > button { padding-inline: 10px; min-height: 44px; }
   .native-walkthrough--mac .native-viewport { max-height: 520px; }
   .native-disclosure { font-size: 11px; }
   .native-capture-label small { font-size: 7px; }

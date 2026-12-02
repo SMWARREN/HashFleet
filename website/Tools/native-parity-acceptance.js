@@ -400,8 +400,12 @@ async function verifyNativePrivacyAndTheme(page, phoneTab, phone, captureId, foc
 }
 
 async function verifyNativeCompletion({ macTab, assets }) {
-  await page.getByRole('button', { name: 'Open navigation' }).click()
+  const openNavigation = page.getByRole('button', { name: 'Open navigation' })
+  await openNavigation.press('Enter')
   check(await page.getByRole('button', { name: 'Close navigation' }).getAttribute('aria-expanded') === 'true', 'Original mobile navigation opens')
+  await page.keyboard.press('Escape')
+  check(await focused(openNavigation), 'Escape closes mobile navigation and restores the menu button focus')
+  await openNavigation.click()
   await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Features' }).click()
   check(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded') === 'false', 'Original mobile menu closes after selection')
   check(await page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(element => element.id); return new Set(ids).size === ids.length }), 'All page IDs remain unique')

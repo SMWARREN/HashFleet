@@ -13,6 +13,7 @@ import http.client
 import json
 import math
 from typing import Any
+from urllib.parse import urlsplit
 
 
 THOR_CONFIG_PATH = "/v2/miner/config"
@@ -74,7 +75,22 @@ class LoopbackHandler(BaseHTTPRequestHandler):
 
     def allows_write_origin(self) -> bool:
         origins = self.headers.get_all("Origin", [])
-        return not origins or origins == [f"http://{self.headers['Host'].lower()}"]
+        if not origins:
+            return True
+        if len(origins) != 1:
+            return False
+        try:
+            origin = urlsplit(origins[0])
+        except ValueError:
+            return False
+        # The listener serves HTTP only on loopback. Reject any other authority
+        # or a value that carries components other than the scheme and authority.
+        return (
+            origin.scheme == "http"
+            and origin.netloc.lower() == self.headers["Host"].lower()
+            and not (origin.path or origin.query or origin.fragment)
+            and origin.geturl() == origins[0]
+        )
 
 
 def _validate_limits(port: int, guest_port: int, timeout_seconds: float, max_response_bytes: int) -> None:
@@ -121,106 +137,103 @@ def make_gateway(
     """Bind to loopback and relay to the trusted emulator port supplied by the supervisor."""
     _validate_limits(port, guest_port, timeout_seconds, max_response_bytes)
 
-    class Handler(LoopbackHandler):
-        def setup(self) -> None:
-            super().setup()
-            self.connection.settimeout(timeout_seconds)
+    server = GatewayServer(("127.0.0.1", port), GatewayHandler)
+    server.guest_port = guest_port
+    server.timeout_seconds = timeout_seconds
+    server.max_response_bytes = max_response_bytes
+    return server
 
-        def log_message(self, _format: str, *_args: Any) -> None:
+
+class GatewayHandler(LoopbackHandler):
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(self.server.timeout_seconds)
+    def log_message(self, _format: str, *_args: Any) -> None:
+        return
+    def _reply(
+        self,
+        status: int,
+        body: bytes = b"",
+        *,
+        allow: str | None = None,
+    ) -> None:
+        self.close_connection = True
+        self.send_response(status)
+        self.send_header("Content-Type", JSON_CONTENT_TYPE)
+        if allow is not None:
+            self.send_header("Allow", allow)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+    def do_GET(self) -> None:
+        if self.path not in READ_ONLY_PATHS:
+            self._reply(404, b'{"error":"not_found"}')
             return
-
-        def _reply(
-            self,
-            status: int,
-            body: bytes = b"",
-            *,
-            allow: str | None = None,
-        ) -> None:
-            self.close_connection = True
-            self.send_response(status)
-            self.send_header("Content-Type", JSON_CONTENT_TYPE)
-            if allow is not None:
-                self.send_header("Allow", allow)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            if body:
-                self.wfile.write(body)
-
-        def do_GET(self) -> None:
-            if self.path not in READ_ONLY_PATHS:
-                self._reply(404, b'{"error":"not_found"}')
-                return
-            if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") not in ("", "0"):
+        if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") not in ("", "0"):
+            self._reply(400, b'{"error":"request_body_not_allowed"}')
+            return
+        self._forward("GET", None)
+    def _forward(self, method: str, body: bytes | None) -> None:
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.guest_port, timeout=self.server.timeout_seconds,
+        )
+        try:
+            # No inbound headers, credentials or Host are relayed. Only a
+            # validated JSON body on an exact write route is forwarded.
+            headers = {"Accept": JSON_CONTENT_TYPE}
+            if body is not None:
+                headers["Content-Type"] = JSON_CONTENT_TYPE
+            connection.request(method, self.path, body=body, headers=headers)
+            status, payload = _read_guest_response(connection.getresponse(), self.server.max_response_bytes)
+            # This route is documented as JSON. Keep the guest payload
+            # bytes unchanged while avoiding reflection of arbitrary headers.
+            self._reply(status, payload)
+        except (OSError, http.client.HTTPException):
+            self._reply(502, b'{"error":"guest_unavailable"}')
+        finally:
+            connection.close()
+    def _write(self, method: str) -> None:
+        needs_body = WRITE_ROUTES.get((method, self.path))
+        if needs_body is None:
+            self._deny()
+            return
+        if not self.allows_write_origin():
+            self._reply(403, b'{"error":"cross_origin_write_rejected"}')
+            return
+        if self.headers.get("Transfer-Encoding"):
+            self._reply(400, b'{"error":"chunked_body_not_allowed"}')
+            return
+        length = _write_length(self.headers.get("Content-Length", "0") or "0")
+        if length > MAX_WRITE_BODY_BYTES:
+            self._reply(413, b'{"error":"request_body_too_large"}')
+            return
+        raw = self.rfile.read(length)
+        if not needs_body:
+            if raw:
                 self._reply(400, b'{"error":"request_body_not_allowed"}')
                 return
-
-            self._forward("GET", None)
-
-        def _forward(self, method: str, body: bytes | None) -> None:
-            connection = http.client.HTTPConnection("127.0.0.1", guest_port, timeout=timeout_seconds)
-            try:
-                # No inbound headers, credentials or Host are relayed. Only a
-                # validated JSON body on an exact write route is forwarded.
-                headers = {"Accept": JSON_CONTENT_TYPE}
-                if body is not None:
-                    headers["Content-Type"] = JSON_CONTENT_TYPE
-                connection.request(method, self.path, body=body, headers=headers)
-                status, payload = _read_guest_response(connection.getresponse(), max_response_bytes)
-                # This route is documented as JSON. Keep the guest payload
-                # bytes unchanged while avoiding reflection of arbitrary headers.
-                self._reply(status, payload)
-            except (OSError, http.client.HTTPException):
-                self._reply(502, b'{"error":"guest_unavailable"}')
-            finally:
-                connection.close()
-
-        def _write(self, method: str) -> None:
-            needs_body = WRITE_ROUTES.get((method, self.path))
-            if needs_body is None:
-                self._deny()
-                return
-            if not self.allows_write_origin():
-                self._reply(403, b'{"error":"cross_origin_write_rejected"}')
-                return
-            if self.headers.get("Transfer-Encoding"):
-                self._reply(400, b'{"error":"chunked_body_not_allowed"}')
-                return
-            length = _write_length(self.headers.get("Content-Length", "0") or "0")
-            if length > MAX_WRITE_BODY_BYTES:
-                self._reply(413, b'{"error":"request_body_too_large"}')
-                return
-            raw = self.rfile.read(length)
-            if not needs_body:
-                if raw:
-                    self._reply(400, b'{"error":"request_body_not_allowed"}')
-                    return
-                self._forward(method, None)
-                return
-            try:
-                parsed = json.loads(raw)
-            except ValueError:
-                parsed = None
-            if not isinstance(parsed, dict) or not parsed:
-                self._reply(400, b'{"error":"json_object_required"}')
-                return
-            self._forward(method, json.dumps(parsed).encode())
-
-        def do_PUT(self) -> None:
-            self._write("PUT")
-
-        def do_POST(self) -> None:
-            self._write("POST")
-
-        def _deny(self) -> None:
-            allow = {THOR_CONFIG_PATH: "GET, PUT", THOR_REBOOT_PATH: "POST"}.get(self.path, "GET")
-            self._reply(405, b'{"error":"method_not_allowed"}', allow=allow)
-
-        do_HEAD = _deny
-        do_PATCH = _deny
-        do_DELETE = _deny
-        do_OPTIONS = _deny
-        do_CONNECT = _deny
-        do_TRACE = _deny
-
-    return GatewayServer(("127.0.0.1", port), Handler)
+            self._forward(method, None)
+            return
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = None
+        if not isinstance(parsed, dict) or not parsed:
+            self._reply(400, b'{"error":"json_object_required"}')
+            return
+        self._forward(method, json.dumps(parsed).encode())
+    def do_PUT(self) -> None:
+        self._write("PUT")
+    def do_POST(self) -> None:
+        self._write("POST")
+    def _deny(self) -> None:
+        allow = {THOR_CONFIG_PATH: "GET, PUT", THOR_REBOOT_PATH: "POST"}.get(self.path, "GET")
+        self._reply(405, b'{"error":"method_not_allowed"}', allow=allow)
+    do_HEAD = _deny
+    do_PATCH = _deny
+    do_DELETE = _deny
+    do_OPTIONS = _deny
+    do_CONNECT = _deny
+    do_TRACE = _deny

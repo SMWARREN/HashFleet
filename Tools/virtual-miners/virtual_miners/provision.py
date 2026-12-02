@@ -32,6 +32,14 @@ def _entry_crc(entry: bytes | bytearray) -> int:
     return _crc(entry[:4] + entry[8:ENTRY_SIZE])
 
 
+def _read_entry(page: bytearray, offset: int) -> bytearray:
+    entry = page[offset:offset + ENTRY_SIZE]
+    span = entry[2]
+    if not span or offset + span * ENTRY_SIZE > PAGE_SIZE or _entry_crc(entry) != int.from_bytes(entry[4:8], "little"):
+        raise LabError("invalid entry in factory NVS page")
+    return entry
+
+
 def _write_entry(page: bytearray, offset: int, entry: bytearray, value: int | str) -> None:
     _, kind, span, _ = entry[:4]
     if isinstance(value, int) and kind == 0x02 and span == 1:
@@ -62,11 +70,8 @@ def _provision_page(page: bytearray, changes: dict[bytes, int | str]) -> None:
             index += 1
             continue
         offset = ENTRY_START + index * ENTRY_SIZE
-        entry = page[offset:offset + ENTRY_SIZE]
+        entry = _read_entry(page, offset)
         ns, kind, span, _ = entry[:4]
-        end = offset + span * ENTRY_SIZE
-        if not span or end > PAGE_SIZE or _entry_crc(entry) != int.from_bytes(entry[4:8], "little"):
-            raise LabError("invalid entry in factory NVS page")
         key = bytes(entry[8:24]).partition(b"\0")[0]
         if ns == 0 and key == b"main" and kind == 0x01 and span == 1:
             namespace = entry[24]

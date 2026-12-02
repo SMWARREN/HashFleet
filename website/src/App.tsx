@@ -120,7 +120,7 @@ const faqs: ReadonlyArray<{ question: string, answer: string, link?: { href: str
 
 export default function App({ initialPlatform = 'mac', startAtDemo = false }: Readonly<{ initialPlatform?: Platform, startAtDemo?: boolean }>) {
   const [platform, setPlatform] = useState<Platform>(initialPlatform)
-  const [iphoneHeroVisits, setIPhoneHeroVisits] = useState(0)
+  const [iPhoneHeroVisits, setIPhoneHeroVisits] = useState(0)
   const [showTargets, setShowTargets] = useState(true)
   const walkthroughOutlines = { showTargets, onToggleTargets: () => setShowTargets(value => !value) }
   const [menuOpen, setMenuOpen] = useState(false)
@@ -134,10 +134,18 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
   const dialogInvoker = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
-    if (menuOpen && focusMobileNavigation.current) {
+    if (!menuOpen) return
+    if (focusMobileNavigation.current) {
       mainNavigation.current?.querySelector('a')?.focus()
       focusMobileNavigation.current = false
     }
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      setMenuOpen(false)
+      menuButton.current?.focus()
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
   }, [menuOpen])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => {
@@ -199,12 +207,7 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header" id="top">
-      <div className="container header-inner" onKeyDown={event => {
-        if (menuOpen && event.key === 'Escape') {
-          setMenuOpen(false)
-          menuButton.current?.focus()
-        }
-      }}>
+      <div className="container header-inner">
         <Brand />
         <nav id="site-navigation" ref={mainNavigation} className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
           <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
@@ -257,7 +260,7 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
             {platforms.map((item, index) => <button ref={node => { tabRefs.current[index] = node }} id={`tab-${item.id}`} key={item.id} role="tab" aria-selected={platform === item.id} aria-controls={`panel-${item.id}`} tabIndex={platform === item.id ? 0 : -1} onKeyDown={event => tabKeyboard(event, index)} onClick={() => setPlatform(item.id)} className={platform === item.id ? 'is-active' : ''}><Icon name={item.icon} size={18} />{item.label}</button>)}
           </div>
           {platforms.map(item => <div key={item.id} id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} hidden={platform !== item.id} className={`demo-panel demo-panel--${item.id}`}>
-            {{ mac: <MacDemo outlineControls={walkthroughOutlines} />, iphone: <div className="iphone-stage"><div className="iphone-stage-copy"><span className="platform-number">02 / IPHONE</span><h3>A pocket-sized<br />{' '}<span>peace of mind.</span></h3><p>Follow the native Fleet Menu.<br />{' '}Inspect the real cards and detail screens.</p><ul><li><Icon name="check" size={17} /> Native, glanceable fleet overview</li><li><Icon name="check" size={17} /> Clear readings, honest missing data</li><li><Icon name="check" size={17} /> Built for iPhone and iPad</li></ul><span className="stage-note"><Icon name="shield" size={16} /> Captured native screens with clickable tour navigation.</span></div><IPhoneDemo key={iphoneHeroVisits} initialScreen={iphoneHeroVisits ? iphoneHeroCapture : undefined} outlineControls={walkthroughOutlines} /></div>, watch: <WatchDemo outlineControls={walkthroughOutlines} />, terminal: <div className="terminal-stage"><div className="terminal-stage-header"><div><span className="platform-number">04 / TERMINAL</span><h3>No mouse. No mystery.</h3></div><p>Type <code>hashfleet watch --demo</code><br />{' '}to explore with keys or buttons.</p></div><TerminalDemo /></div> }[item.id]}
+            {{ mac: <MacDemo outlineControls={walkthroughOutlines} />, iphone: <div className="iphone-stage"><div className="iphone-stage-copy"><span className="platform-number">02 / IPHONE</span><h3>A pocket-sized<br />{' '}<span>peace of mind.</span></h3><p>Follow the native Fleet Menu.<br />{' '}Inspect the real cards and detail screens.</p><ul><li><Icon name="check" size={17} /> Native, glanceable fleet overview</li><li><Icon name="check" size={17} /> Clear readings, honest missing data</li><li><Icon name="check" size={17} /> Built for iPhone and iPad</li></ul><span className="stage-note"><Icon name="shield" size={16} /> Captured native screens with clickable tour navigation.</span></div><IPhoneDemo key={iPhoneHeroVisits} initialScreen={iPhoneHeroVisits ? iphoneHeroCapture : undefined} outlineControls={walkthroughOutlines} /></div>, watch: <WatchDemo outlineControls={walkthroughOutlines} />, terminal: <div className="terminal-stage"><div className="terminal-stage-header"><div><span className="platform-number">04 / TERMINAL</span><h3>No mouse. No mystery.</h3></div><p>Type <code>hashfleet watch --demo</code><br />{' '}to explore with keys or buttons.</p></div><TerminalDemo /></div> }[item.id]}
           </div>)}
           <div className="demo-caption"><span><Icon name="shield" size={15} /> SAFE TO EXPLORE</span><p>{platforms.find(item => item.id === platform)?.caption} All readings are simulated. No real miners are connected.</p><span className="demo-caption-hint">{platform === 'terminal' || showTargets ? demoHints[platform] : 'Choose a capture or turn on Clickable areas.'}</span></div>
         </div>
