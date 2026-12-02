@@ -61,6 +61,29 @@ extension FleetChartSelectionTests {
     }
 
     @Test
+    func chartDescriptorRefreshReplacesAxesAndPointDataInPlace() throws {
+        let first = HashratePoint(date: baseDate, value: 650)
+        let initial = FleetAXChartDescriptorProvider(series: [.init(name: "Loopback", points: [first])],
+                                                     windowHeading: "Last minute", isDemo: false)
+        let descriptor = initial.makeChartDescriptor()
+        #expect(descriptor.yAxis?.title == "Hashrate in GH/s")
+
+        let next = HashratePoint(date: baseDate.addingTimeInterval(10), value: 1350)
+        let updated = FleetAXChartDescriptorProvider(series: [.init(name: "Loopback", points: [first, next])],
+                                                     windowHeading: "Last minute", isDemo: false,
+                                                     trendSummary: "Latest reading: 1.35 TH/s.")
+        updated.updateChartDescriptor(descriptor)
+        #expect(descriptor.title == "Fleet Hashrate History")
+        #expect(descriptor.yAxis?.title == "Hashrate in TH/s")
+        #expect(descriptor.summary?.contains("Latest reading: 1.35 TH/s.") == true)
+        let points = try #require(descriptor.series.first?.dataPoints)
+        try #require(points.count == 2)
+        #expect(points[0].yValue?.__number == 0.65)
+        #expect(points[1].xValue.__number == next.date.timeIntervalSince1970)
+        #expect(points[1].yValue?.__number == 1.35)
+    }
+
+    @Test
     func tooltipsIndependentlyAutoScaleAcrossMixedFleet() {
         let pt1 = HashratePoint(date: baseDate, value: 750.0) // 750 GH/s
         let pt2 = HashratePoint(date: baseDate, value: 2500.0) // 2.50 TH/s
