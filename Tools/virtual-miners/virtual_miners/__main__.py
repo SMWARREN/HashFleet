@@ -44,6 +44,48 @@ def _matches(miner: Miner, status: dict) -> bool:
     return all(status.get(key) == value for key, value in instance_settings(miner).items())
 
 
+def _verify_identity(miner: Miner, data: dict) -> None:
+    if miner.profile.api == "thoros":
+        if (
+            not str(data.get("version") or "").startswith(miner.profile.version + " ")
+            or data.get("boardVersion") != miner.profile.model
+            or data.get("ASICModel") != miner.profile.asic
+        ):
+            raise LabError(f"{miner.name}: response does not match the pinned ThorOS identity")
+    elif (
+        data.get("version") != FIRMWARE_TAG
+        or data.get("boardVersion") != miner.profile.revision
+        or data.get("ASICModel") != miner.profile.asic
+        or data.get("hostname") != miner.name
+    ):
+        raise LabError(f"{miner.name}: response does not match the pinned firmware/board identity")
+
+
+def _checked_response(miner: Miner, response: http.client.HTTPResponse) -> dict:
+    body = response.read(256 * 1024 + 1)
+    if len(body) > 256 * 1024:
+        raise LabError(f"{miner.name}: response too large")
+    data = json.loads(body)
+    if not isinstance(data, dict):
+        raise LabError(f"{miner.name}: expected a JSON object")
+    if miner.profile.api == "thoros" and isinstance(data.get("data"), dict):
+        inner = data["data"]
+        data = {
+            "hostname": miner.name, "version": inner.get("firmware_version"),
+            "boardVersion": inner.get("device_model"), "ASICModel": inner.get("chip_type"),
+        }
+    is_fixture = response.getheader("X-Virtual-Miner-Fixture") == "api-only"
+    if is_fixture != (miner.backend == "api-fixture"):
+        raise LabError(f"{miner.name}: HTTP backend did not match the selected mode")
+    if miner.backend == "esp-emu":
+        _verify_identity(miner, data)
+    return {
+        "name": miner.name, "backend": miner.backend, "status": 200,
+        "hostname": data.get("hostname"), "firmware": data.get("version"),
+        "board": data.get("boardVersion"), "asic": data.get("ASICModel"),
+    }
+
+
 def _check(miner: Miner, directory: Path, wait: int) -> dict:
     state = control(directory)
     if state is None or not _matches(miner, state):
@@ -58,45 +100,24 @@ def _check(miner: Miner, directory: Path, wait: int) -> dict:
             with client.getresponse() as response:
                 code = str(response.status)
                 if response.status == 200:
-                    body = response.read(256 * 1024 + 1)
-                    if len(body) > 256 * 1024:
-                        raise LabError(f"{miner.name}: response too large")
-                    data = json.loads(body)
-                    if not isinstance(data, dict):
-                        raise LabError(f"{miner.name}: expected a JSON object")
-                    if thor and isinstance(data.get("data"), dict):
-                        inner = data["data"]
-                        data = {
-                            "hostname": miner.name, "version": inner.get("firmware_version"),
-                            "boardVersion": inner.get("device_model"), "ASICModel": inner.get("chip_type"),
-                        }
-                    is_fixture = response.getheader("X-Virtual-Miner-Fixture") == "api-only"
-                    if is_fixture != (miner.backend == "api-fixture"):
-                        raise LabError(f"{miner.name}: HTTP backend did not match the selected mode")
-                    if miner.backend == "esp-emu" and thor and (
-                        not str(data.get("version") or "").startswith(miner.profile.version + " ")
-                        or data.get("boardVersion") != miner.profile.model
-                        or data.get("ASICModel") != miner.profile.asic
-                    ):
-                        raise LabError(f"{miner.name}: response does not match the pinned ThorOS identity")
-                    if miner.backend == "esp-emu" and not thor and (
-                        data.get("version") != FIRMWARE_TAG
-                        or data.get("boardVersion") != miner.profile.revision
-                        or data.get("ASICModel") != miner.profile.asic
-                        or data.get("hostname") != miner.name
-                    ):
-                        raise LabError(f"{miner.name}: response does not match the pinned firmware/board identity")
-                    return {
-                        "name": miner.name, "backend": miner.backend, "status": 200,
-                        "hostname": data.get("hostname"), "firmware": data.get("version"),
-                        "board": data.get("boardVersion"), "asic": data.get("ASICModel"),
-                    }
+                    return _checked_response(miner, response)
         except (OSError, http.client.HTTPException, ValueError):
             pass
         finally:
             client.close()
         time.sleep(0.2)
     raise LabError(f"{miner.name}: no ready HTTP API (last status {code}); see the run directory in 'list'")
+
+
+def _starting_status(miner: Miner, directory: Path) -> dict | None:
+    try:
+        status = control(directory)
+    except LabError:
+        # The private socket may be bound before the guest is ready.
+        return None
+    if status is not None and not _matches(miner, status):
+        raise LabError(f"{miner.name} is already starting with a different configuration")
+    return status
 
 
 def _start(miner: Miner, config: Path, state: Path, cache: Path) -> dict:
@@ -120,16 +141,8 @@ def _start(miner: Miner, config: Path, state: Path, cache: Path) -> dict:
     while time.monotonic() < deadline:
         if child.poll() is not None:
             raise LabError(f"{miner.name}: start failed; see {log}")
-        try:
-            status = control(directory)
-        except LabError:
-            # The private socket can be bound up to eight seconds before the guest is ready.
-            pass
-        else:
-            if status is not None:
-                if not _matches(miner, status):
-                    raise LabError(f"{miner.name} is already starting with a different configuration")
-                return status
+        if (status := _starting_status(miner, directory)) is not None:
+            return status
         time.sleep(0.05)
     if child.poll() is None:
         child.terminate()
@@ -151,37 +164,43 @@ def _stop(name: str, directory: Path) -> dict:
     return {"name": name, "running": False}
 
 
+def _setup(miners: dict[str, Miner], state: Path, cache: Path) -> None:
+    private_directory(state)
+    private_directory(cache)
+    if not (profiles := {miner.profile for miner in miners.values() if miner.backend == "esp-emu"}):
+        raise LabError("no real firmware selected; API fixtures need no downloads")
+    assets = {asset.file: asset for profile in profiles for asset in board_assets(profile)}
+    for asset in (emulator_asset(), *sorted(assets.values(), key=lambda item: item.file)):
+        path = install_asset(cache, asset)
+        print(f"{asset.sha256}  {path}")
+
+
 def _execute(args: argparse.Namespace) -> None:
     config = args.config.resolve()
     state = args.state_dir.expanduser().absolute()
     cache = (args.assets_dir if args.assets_dir is not None else state / "assets").expanduser().absolute()
     miners = load(config)
     if args.action == "setup":
-        private_directory(state)
-        private_directory(cache)
-        if not (profiles := {miner.profile for miner in miners.values() if miner.backend == "esp-emu"}):
-            raise LabError("no real firmware selected; API fixtures need no downloads")
-        assets = {asset.file: asset for profile in profiles for asset in board_assets(profile)}
-        for asset in (emulator_asset(), *sorted(assets.values(), key=lambda item: item.file)):
-            path = install_asset(cache, asset)
-            print(f"{asset.sha256}  {path}")
+        _setup(miners, state, cache)
         return
     if args.action in ("run", "start"):
         private_directory(state)
     names = [args.name] if args.action in ("run", "check") else args.names or list(miners)
     if unknown := next((name for name in names if name not in miners), None):
         raise LabError(f"unknown miner: {unknown}")
+    if args.action == "run":
+        supervise(miners[args.name], state, cache)
+        return
+    if args.action == "check":
+        result = _check(miners[args.name], state / args.name, args.wait)
+        print(json.dumps(result), flush=True)
+        return
     for name in dict.fromkeys(names):
         miner = miners[name]
-        if args.action == "run":
-            supervise(miner, state, cache)
-            return
         if args.action == "start":
             result = _start(miner, config, state, cache)
         elif args.action == "stop":
             result = _stop(name, state / name)
-        elif args.action == "check":
-            result = _check(miner, state / name, args.wait)
         else:
             result = control(state / name) or {
                 "name": name, "running": False, "backend": miner.backend,

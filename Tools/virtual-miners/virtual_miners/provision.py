@@ -20,7 +20,6 @@ PAGE_SIZE = 4096
 ENTRY_SIZE = 32
 ENTRY_START = 64
 SSID = "HashFleet-Lab"
-PASSWORD = "virtual-lab-only"
 # The release stores these in four-entry strings (65 to 96 bytes including NUL).
 POOL_USER = "hashfleet-virtual-miner-not-a-wallet-no-payout-address-or-account-name"
 
@@ -31,6 +30,24 @@ def _crc(data: bytes | bytearray) -> int:
 
 def _entry_crc(entry: bytes | bytearray) -> int:
     return _crc(entry[:4] + entry[8:ENTRY_SIZE])
+
+
+def _write_entry(page: bytearray, offset: int, entry: bytearray, value: int | str) -> None:
+    _, kind, span, _ = entry[:4]
+    if isinstance(value, int) and kind == 0x02 and span == 1:
+        struct.pack_into("<H", entry, 24, value)
+    elif isinstance(value, str) and kind == 0x21 and span > 1:
+        data = value.encode("ascii") + b"\0"
+        capacity = (span - 1) * ENTRY_SIZE
+        if not capacity - ENTRY_SIZE < len(data) <= capacity:
+            raise LabError("lab NVS setting would change factory entry span")
+        struct.pack_into("<H", entry, 24, len(data))
+        struct.pack_into("<I", entry, 28, _crc(data))
+        page[offset + ENTRY_SIZE:offset + span * ENTRY_SIZE] = data.ljust(capacity, b"\xff")
+    else:
+        raise LabError("factory NVS setting type does not match pinned layout")
+    struct.pack_into("<I", entry, 4, _entry_crc(entry))
+    page[offset:offset + ENTRY_SIZE] = entry
 
 
 def _provision_page(page: bytearray, changes: dict[bytes, int | str]) -> None:
@@ -56,28 +73,14 @@ def _provision_page(page: bytearray, changes: dict[bytes, int | str]) -> None:
         if namespace == ns and key in changes:
             if key in seen:
                 raise LabError("duplicate factory NVS key")
-            value = changes[key]
-            if isinstance(value, int) and kind == 0x02 and span == 1:
-                struct.pack_into("<H", entry, 24, value)
-            elif isinstance(value, str) and kind == 0x21 and span > 1:
-                data = value.encode("ascii") + b"\0"
-                capacity = (span - 1) * ENTRY_SIZE
-                if not capacity - ENTRY_SIZE < len(data) <= capacity:
-                    raise LabError("lab NVS setting would change factory entry span")
-                struct.pack_into("<H", entry, 24, len(data))
-                struct.pack_into("<I", entry, 28, _crc(data))
-                page[offset + ENTRY_SIZE:end] = data.ljust(capacity, b"\xff")
-            else:
-                raise LabError("factory NVS setting type does not match pinned layout")
-            struct.pack_into("<I", entry, 4, _entry_crc(entry))
-            page[offset:offset + ENTRY_SIZE] = entry
+            _write_entry(page, offset, entry, changes[key])
             seen.add(key)
         index += span
     if seen != changes.keys():
         raise LabError("factory NVS settings are incomplete")
 
 
-def provision(source: Path, destination: Path, miner: Miner) -> str:
+def provision(source: Path, destination: Path, miner: Miner, *, wifi_password: str) -> str:
     """Write a new, per-run emulator image. Return its SHA-256, not the factory hash."""
     original = source.read_bytes()
     if sha256(original).hexdigest() != miner.profile.flash_sha256:
@@ -91,7 +94,7 @@ def provision(source: Path, destination: Path, miner: Miner) -> str:
         b"selftest": 0,
         b"hostname": miner.name,
         b"wifissid": SSID if miner.scenario != "offline" else "No-Lab-AP",
-        b"wifipass": PASSWORD,
+        b"wifipass": wifi_password,
         b"stratumurl": "pool.invalid",
         b"fbstratumurl": "backup.invalid",
         b"stratumuser": POOL_USER,

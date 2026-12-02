@@ -12,6 +12,10 @@ import time
 
 from virtual_miners.backend import _ports
 
+ASIC_INITIALIZED = "ASIC initialized successfully with 1 chip(s)"
+
+SYSTEM_INFO_PATH = "/api/system/info"
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -80,10 +84,10 @@ def verify(assets: Path, state: Path, hashfleet: Path) -> None:
         wait_for_serial(logs["normal"], (
             "TPS546: Device ID: 54 49 54 6d 24 41", "EMC2101: Initializing EMC2101",
             "common: Chip 0 detected:", "Changing UART baud to 1000000",
-            "ASIC initialized successfully with 1 chip(s)",
+            ASIC_INITIALIZED,
         ))
         wait_for_serial(logs["missing"], ("ASIC 0 not found", "ASIC initialization failed"))
-        code, info = read(ports["normal"], "/api/system/info")
+        code, info = read(ports["normal"], SYSTEM_INFO_PATH)
         require(code == 200 and info.get("fanrpm") == 3000, "original EMC2101 fan telemetry missing")
         stats_code, stats = read(ports["normal"], "/api/system/statistics")
         require(stats_code == 200 and {"labels", "statistics"} <= stats.keys(), "original statistics shape missing")
@@ -98,22 +102,22 @@ def verify(assets: Path, state: Path, hashfleet: Path) -> None:
         cli("1/2 online", "normal", "missing", exit_code=1)
         new_log = run_logs("normal")["normal"]
         require(new_log != logs["normal"], "restart reused private guest flash")
-        wait_for_serial(new_log, ("ASIC initialized successfully with 1 chip(s)",))
+        wait_for_serial(new_log, (ASIC_INITIALIZED,))
         cli("2/2 online", "normal", "missing")
         lab("stop", "normal", "missing")
 
         faults = run_logs("hot", "offline", "no-power")
         wait_for_serial(faults["no-power"], ("Cannot find TPS546 regulator",))
         wait_for_serial(faults["hot"], (
-            "ASIC initialized successfully with 1 chip(s)",
+            ASIC_INITIALIZED,
             "Entering safe mode due to overheat condition",
         ))
         wait_for_serial(faults["offline"], ("http_server: Starting HTTP Server",))
-        code, hot = read(ports["hot"], "/api/system/info")
+        code, hot = read(ports["hot"], SYSTEM_INFO_PATH)
         temp = hot.get("temp")
         require(code == 200 and type(temp) in (int, float) and temp >= 95,
                 "guest HTTP did not report the injected overheat temperature")
-        offline = read(ports["offline"], "/api/system/info")[1]
+        offline = read(ports["offline"], SYSTEM_INFO_PATH)[1]
         require(offline.get("wifiStatus") != "Connected!", "offline station unexpectedly connected")
         print("Native GET-only guard, board faults, and independent restart verified.")
         print(f"The original firmware reported {temp} °C and entered its overheat safe mode.")

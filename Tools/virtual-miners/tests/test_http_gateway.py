@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from http.client import HTTPConnection
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
@@ -19,7 +20,7 @@ class UpstreamHandler(BaseHTTPRequestHandler):
         if self.path in {"/api/system/info", "/api/system/statistics"}:
             if getattr(self.server, "redirect", False):
                 self.send_response(302)
-                self.send_header("Location", "http://example.invalid/secret")
+                self.send_header("Location", "https://example.invalid/secret")
                 self.end_headers()
                 return
             if self.path == "/api/system/statistics":
@@ -68,7 +69,7 @@ class HttpGatewayTests(unittest.TestCase):
                 self.assertEqual(gateway.server_address[0], "127.0.0.1")
                 request = Request(
                     gateway.base_url + "/api/system/info",
-                    headers={"Authorization": "Bearer do-not-forward", "Host": "attacker.invalid"},
+                    headers={"Authorization": "Bearer do-not-forward"},
                 )
                 with urlopen(request, timeout=2) as response:
                     payload = response.read()
@@ -106,6 +107,11 @@ class HttpGatewayTests(unittest.TestCase):
         thread = start(upstream)
         try:
             with running_gateway(upstream.server_address[1]) as gateway:
+                request = Request(gateway.base_url + "/api/system/info", headers={"Host": "untrusted.invalid"})
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(request, timeout=2)
+                self.assertEqual(error.exception.code, 403)
+                self.assertFalse(hasattr(upstream, "seen_path"))
                 for path in (
                     "/api/system",
                     "/api/system/info/",
@@ -142,10 +148,14 @@ class HttpGatewayTests(unittest.TestCase):
         thread = start(upstream)
         try:
             with running_gateway(upstream.server_address[1]) as gateway:
-                with self.assertRaises(HTTPError) as error:
-                    urlopen(gateway.base_url + "/api/system/info", timeout=2)
-                self.assertEqual(error.exception.code, 502)
-                self.assertIsNone(error.exception.headers.get("Location"))
+                client = HTTPConnection(*gateway.server_address, timeout=2)
+                try:
+                    client.request("GET", "/api/system/info")
+                    with client.getresponse() as response:
+                        self.assertEqual(response.status, 502)
+                        self.assertIsNone(response.getheader("Location"))
+                finally:
+                    client.close()
         finally:
             upstream.shutdown()
             upstream.server_close()
@@ -195,6 +205,33 @@ class WriteUpstream(BaseHTTPRequestHandler):
 
 
 class ThorOSWriteGatewayTests(unittest.TestCase):
+    def test_rejects_cross_origin_and_invalid_lengths_before_relay(self) -> None:
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), WriteUpstream)
+        upstream.seen = []
+        thread = start(upstream)
+        try:
+            with running_gateway(upstream.server_address[1]) as gateway:
+                checks = (
+                    ({"Origin": "https://example.invalid"}, 403),
+                    ({"Content-Length": "9" * 5000}, 413),
+                    ({"Content-Length": "²"}, 413),
+                    ({"Origin": gateway.base_url}, 200),
+                )
+                for headers, status in checks:
+                    with self.subTest(status=status):
+                        client = HTTPConnection(*gateway.server_address, timeout=2)
+                        try:
+                            client.request("POST", "/v2/device/reboot", headers=headers)
+                            with client.getresponse() as response:
+                                self.assertEqual(response.status, status)
+                        finally:
+                            client.close()
+                self.assertEqual(len(upstream.seen), 1)
+        finally:
+            upstream.shutdown()
+            upstream.server_close()
+            thread.join(timeout=2)
+
     def test_only_documented_thoros_writes_are_relayed(self) -> None:
         upstream = ThreadingHTTPServer(("127.0.0.1", 0), WriteUpstream)
         upstream.seen = []

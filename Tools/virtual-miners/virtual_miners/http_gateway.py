@@ -15,20 +15,24 @@ import math
 from typing import Any
 
 
+THOR_CONFIG_PATH = "/v2/miner/config"
+THOR_REBOOT_PATH = "/v2/device/reboot"
+JSON_CONTENT_TYPE = "application/json"
+
 # Verified as GET routes in ESP-Miner v2.15.4 main/http_server/openapi.yaml.
 # Exclude logs and Wi-Fi scan. The info response itself may contain sensitive
 # device configuration, so callers must handle it as sensitive data.
 # ThorOS read routes are from the official THOR API Reference V1.0.0 (sections 1-2).
 READ_ONLY_PATHS = frozenset({
     "/api/system/info", "/api/system/statistics",
-    "/v2/device/info", "/v2/device/status", "/v2/miner/status", "/v2/miner/config",
+    "/v2/device/info", "/v2/device/status", "/v2/miner/status", THOR_CONFIG_PATH,
 })
 
 # Exact ThorOS write routes (THOR API Reference V1.0.0 sections 2.2 and 1.3).
 # Only these method/path pairs are relayed, with a bounded JSON body or none.
 WRITE_ROUTES = {
-    ("PUT", "/v2/miner/config"): True,   # JSON body required
-    ("POST", "/v2/device/reboot"): False,  # no body
+    ("PUT", THOR_CONFIG_PATH): True,   # JSON body required
+    ("POST", THOR_REBOOT_PATH): False,  # no body
 }
 MAX_WRITE_BODY_BYTES = 16 * 1024
 
@@ -51,6 +55,62 @@ class GatewayServer(ThreadingHTTPServer):
         self.server_close()
 
 
+class LoopbackHandler(BaseHTTPRequestHandler):
+    """Require an explicit local authority before serving an HTTP request."""
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        hosts = self.headers.get_all("Host", [])
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            allowed_hosts.update(("127.0.0.1", "localhost"))
+        if len(hosts) == 1 and hosts[0].lower() in allowed_hosts:
+            return True
+        self.close_connection = True
+        self.send_error(403, "Loopback host required")
+        return False
+
+    def allows_write_origin(self) -> bool:
+        origins = self.headers.get_all("Origin", [])
+        return not origins or origins == [f"http://{self.headers['Host'].lower()}"]
+
+
+def _validate_limits(port: int, guest_port: int, timeout_seconds: float, max_response_bytes: int) -> None:
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+        raise ValueError("port must be an integer from 0 to 65535")
+    if isinstance(guest_port, bool) or not isinstance(guest_port, int) or not 1 <= guest_port <= 65535:
+        raise ValueError("guest_port must be an integer from 1 to 65535")
+    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 30:
+        raise ValueError("timeout_seconds must be a finite number greater than 0 and at most 30")
+    if isinstance(max_response_bytes, bool) or not isinstance(max_response_bytes, int) or not 1 <= max_response_bytes <= 16 * 1024 * 1024:
+        raise ValueError("max_response_bytes must be an integer from 1 byte to 16 MiB")
+
+
+def _read_guest_response(response: http.client.HTTPResponse, limit: int) -> tuple[int, bytes]:
+    if 300 <= response.status < 400:
+        return 502, b'{"error":"upstream_redirect_rejected"}'
+    declared_length = response.getheader("Content-Length")
+    if declared_length is not None:
+        try:
+            if int(declared_length) > limit:
+                return 502, b'{"error":"upstream_response_too_large"}'
+        except ValueError:
+            return 502, b'{"error":"invalid_upstream_response"}'
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        return 502, b'{"error":"upstream_response_too_large"}'
+    return response.status, body
+
+
+def _write_length(value: str) -> int:
+    digits = value.lstrip("0") or "0"
+    if not value.isascii() or not value.isdecimal() or len(digits) > len(str(MAX_WRITE_BODY_BYTES)):
+        return MAX_WRITE_BODY_BYTES + 1
+    return int(digits)
+
+
 def make_gateway(
     port: int,
     guest_port: int,
@@ -58,25 +118,10 @@ def make_gateway(
     timeout_seconds: float = 2.0,
     max_response_bytes: int = 1_048_576,
 ) -> GatewayServer:
-    """Synchronously bind a loopback gateway to one fixed guest forward.
+    """Bind to loopback and relay to the trusted emulator port supplied by the supervisor."""
+    _validate_limits(port, guest_port, timeout_seconds, max_response_bytes)
 
-    ``port`` is the local API port. ``guest_port`` is the trusted emulator
-    host-forward port and is never sourced from an HTTP request. The server
-    binds 127.0.0.1 and supervisor owns ``serve_forever`` / ``shutdown``.
-    """
-
-    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
-        raise ValueError("port must be an integer from 0 to 65535")
-    if isinstance(guest_port, bool) or not isinstance(guest_port, int) or not 1 <= guest_port <= 65535:
-        raise ValueError("guest_port must be an integer from 1 to 65535")
-    upstream_port = guest_port
-    http_port = port
-    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 30:
-        raise ValueError("timeout_seconds must be a finite number greater than 0 and at most 30")
-    if isinstance(max_response_bytes, bool) or not isinstance(max_response_bytes, int) or not 1 <= max_response_bytes <= 16 * 1024 * 1024:
-        raise ValueError("max_response_bytes must be an integer from 1 byte to 16 MiB")
-
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(LoopbackHandler):
         def setup(self) -> None:
             super().setup()
             self.connection.settimeout(timeout_seconds)
@@ -88,13 +133,12 @@ def make_gateway(
             self,
             status: int,
             body: bytes = b"",
-            content_type: str = "application/json",
             *,
             allow: str | None = None,
         ) -> None:
             self.close_connection = True
             self.send_response(status)
-            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Type", JSON_CONTENT_TYPE)
             if allow is not None:
                 self.send_header("Allow", allow)
             self.send_header("Content-Length", str(len(body)))
@@ -114,34 +158,18 @@ def make_gateway(
             self._forward("GET", None)
 
         def _forward(self, method: str, body: bytes | None) -> None:
-            connection = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=timeout_seconds)
+            connection = http.client.HTTPConnection("127.0.0.1", guest_port, timeout=timeout_seconds)
             try:
                 # No inbound headers, credentials or Host are relayed. Only a
                 # validated JSON body on an exact write route is forwarded.
-                headers = {"Accept": "application/json"}
+                headers = {"Accept": JSON_CONTENT_TYPE}
                 if body is not None:
-                    headers["Content-Type"] = "application/json"
+                    headers["Content-Type"] = JSON_CONTENT_TYPE
                 connection.request(method, self.path, body=body, headers=headers)
-                response = connection.getresponse()
-                if 300 <= response.status < 400:
-                    self._reply(502, b'{"error":"upstream_redirect_rejected"}')
-                    return
-                declared_length = response.getheader("Content-Length")
-                if declared_length is not None:
-                    try:
-                        if int(declared_length) > max_response_bytes:
-                            self._reply(502, b'{"error":"upstream_response_too_large"}')
-                            return
-                    except ValueError:
-                        self._reply(502, b'{"error":"invalid_upstream_response"}')
-                        return
-                body = response.read(max_response_bytes + 1)
-                if len(body) > max_response_bytes:
-                    self._reply(502, b'{"error":"upstream_response_too_large"}')
-                    return
+                status, payload = _read_guest_response(connection.getresponse(), max_response_bytes)
                 # This route is documented as JSON. Keep the guest payload
                 # bytes unchanged while avoiding reflection of arbitrary headers.
-                self._reply(response.status, body, "application/json")
+                self._reply(status, payload)
             except (OSError, http.client.HTTPException):
                 self._reply(502, b'{"error":"guest_unavailable"}')
             finally:
@@ -152,14 +180,17 @@ def make_gateway(
             if needs_body is None:
                 self._deny()
                 return
+            if not self.allows_write_origin():
+                self._reply(403, b'{"error":"cross_origin_write_rejected"}')
+                return
             if self.headers.get("Transfer-Encoding"):
                 self._reply(400, b'{"error":"chunked_body_not_allowed"}')
                 return
-            length = self.headers.get("Content-Length", "0") or "0"
-            if not length.isdigit() or int(length) > MAX_WRITE_BODY_BYTES:
+            length = _write_length(self.headers.get("Content-Length", "0") or "0")
+            if length > MAX_WRITE_BODY_BYTES:
                 self._reply(413, b'{"error":"request_body_too_large"}')
                 return
-            raw = self.rfile.read(int(length)) if int(length) else b""
+            raw = self.rfile.read(length)
             if not needs_body:
                 if raw:
                     self._reply(400, b'{"error":"request_body_not_allowed"}')
@@ -182,7 +213,7 @@ def make_gateway(
             self._write("POST")
 
         def _deny(self) -> None:
-            allow = {"/v2/miner/config": "GET, PUT", "/v2/device/reboot": "POST"}.get(self.path, "GET")
+            allow = {THOR_CONFIG_PATH: "GET, PUT", THOR_REBOOT_PATH: "POST"}.get(self.path, "GET")
             self._reply(405, b'{"error":"method_not_allowed"}', allow=allow)
 
         do_HEAD = _deny
@@ -192,4 +223,4 @@ def make_gateway(
         do_CONNECT = _deny
         do_TRACE = _deny
 
-    return GatewayServer(("127.0.0.1", http_port), Handler)
+    return GatewayServer(("127.0.0.1", port), Handler)

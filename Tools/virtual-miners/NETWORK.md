@@ -12,7 +12,7 @@
 
 ## API boundary
 
-The gateway `make_gateway(port, guest_port)` binds only `127.0.0.1` and always targets its fixed local guest forward. It permits only exact `GET /api/system/info` and `GET /api/system/statistics` with no query. It strips request headers, rejects bodies, never follows redirects, applies timeouts and a 1 MiB response cap, and does not log payloads. Info can contain pool and Wi-Fi fields: do not store raw captures. Statistics excludes configuration and logs, but can include historical telemetry such as RSSI. Mutations, WebSocket routes, scans and log routes are not exposed. Use `stop` then `start` for a virtual power cycle, not the firmware's restart endpoint.
+The gateway `make_gateway(port, guest_port)` binds only `127.0.0.1` and always targets its fixed local guest forward. It accepts requests addressed to its own loopback host and port. The allowlist covers exact AxeOS info and statistics reads, ThorOS device and miner reads, `PUT /v2/miner/config`, and `POST /v2/device/reboot`. Writes that carry a browser origin must match the request's local origin. The gateway strips incoming headers, bounds the JSON body on config writes, rejects redirects, applies timeouts and a 1 MiB response cap, and does not log payloads. Info can contain pool and Wi-Fi fields. Statistics can include historical telemetry such as RSSI. WebSocket, scan, and log routes are excluded.
 
 `make_fixture(config)` is a distinct synthetic mode: `X-Virtual-Miner-Fixture: api-only` and `GET /healthz` identify that there is no firmware execution. It has no external traffic or controls. Failure to boot a real guest never starts a fixture.
 

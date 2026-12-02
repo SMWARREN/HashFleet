@@ -8,13 +8,12 @@ The BM1373 ASIC chain is served over ``--uart1-tcp``.
 """
 from __future__ import annotations
 
-import socket
 import threading
 import time
 from collections.abc import Callable
 
 from .config import Miner
-from .cosim import RegisterDevice, _bm_crc5, attach
+from .cosim import RegisterDevice, _bm_crc5, _serve_uart, attach
 
 THOR_TPS546_SCL = 12
 THOR_TPS546_SDA = 11
@@ -77,21 +76,24 @@ class ThorTps546Device(RegisterDevice):
         }
         return telemetry.get(cmd, self.words.get(cmd))
 
+    def _read_command(self, cmd: int) -> bytes | None:
+        if cmd == 0xAD:
+            return bytes([6]) + bytes.fromhex("54 49 54 6d 24 41")
+        if cmd in (0x99, 0x9A, 0x9B, 0x9E):
+            return b"\x00"
+        if cmd == 0xB1:
+            return bytes([5]) + bytes(5)
+        word = self._word(cmd)
+        if word is not None and cmd not in self.registers:
+            return word.to_bytes(2, "little")
+        return None
+
     def transfer(self, write: bytes, read_len: int) -> tuple[bool, bytes]:
         if write:
             cmd = write[0]
             self._pending = None
             if len(write) == 1:
-                if cmd == 0xAD:
-                    self._pending = bytes([6]) + bytes.fromhex("54 49 54 6d 24 41")
-                elif cmd in (0x99, 0x9A, 0x9B, 0x9E):
-                    self._pending = b"\x00"
-                elif cmd == 0xB1:
-                    self._pending = bytes([5]) + bytes(5)
-                else:
-                    word = self._word(cmd)
-                    if word is not None and cmd not in self.registers:
-                        self._pending = word.to_bytes(2, "little")
+                self._pending = self._read_command(cmd)
             elif len(write) == 3:
                 self.words[cmd] = write[1] | (write[2] << 8)
                 return True, b""
@@ -149,22 +151,25 @@ class ThorBoard:
             self.uart_baud = 1_000_000
             return b""
         if length == 5 and header in (0x42, 0x52):
-            addr, reg = frame[4], frame[5]
-            if reg == 0x00:
-                if self.scenario == "asic-missing":
-                    return b""
-                return b"".join(
-                    _bm1373_reply(bytes((0x13, 0x73, 0x00, 0x00, idx, 0x00)))
-                    for idx in range(self.chip_count)
-                )
-            if reg == 0x8C:
-                count = int((time.monotonic() - self._started) * 235) & 0xFFFFFFFF
-                return _bm1373_reply(count.to_bytes(4, "big") + bytes((addr, reg)))
-            if reg == 0x4C:
-                return _bm1373_reply(b"\x00\x00\x00\x00" + bytes((addr, reg)))
-            if reg == 0xB3:
-                raw_temp = max(0, min(0xFFFF, round(self.temperature_c * 32)))
-                return _bm1373_reply(raw_temp.to_bytes(4, "big") + bytes((addr, reg)))
+            return self._read_register(frame[4], frame[5])
+        return b""
+
+    def _read_register(self, addr: int, reg: int) -> bytes:
+        if reg == 0x00:
+            if self.scenario == "asic-missing":
+                return b""
+            return b"".join(
+                _bm1373_reply(bytes((0x13, 0x73, 0x00, 0x00, idx, 0x00)))
+                for idx in range(self.chip_count)
+            )
+        if reg == 0x8C:
+            count = int((time.monotonic() - self._started) * 235) & 0xFFFFFFFF
+            return _bm1373_reply(count.to_bytes(4, "big") + bytes((addr, reg)))
+        if reg == 0x4C:
+            return _bm1373_reply(b"\x00\x00\x00\x00" + bytes((addr, reg)))
+        if reg == 0xB3:
+            raw_temp = max(0, min(0xFFFF, round(self.temperature_c * 32)))
+            return _bm1373_reply(raw_temp.to_bytes(4, "big") + bytes((addr, reg)))
         return b""
 
 
@@ -186,42 +191,17 @@ def attach_thor_uart1(port: int, model: Miner | ThorBoard, stop: threading.Event
         model.temperature_c, power_w=model.power_w, scenario=model.scenario,
         chip_count=model.profile.count,
     )
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-        sock.settimeout(0.25)
-        pending = bytearray()
-        while not stop.is_set():
-            try:
-                chunk = sock.recv(256)
-            except socket.timeout:
-                continue
-            if not chunk:
-                return
-            pending.extend(chunk)
-            while len(pending) >= 4:
-                if pending[:2] != b"\x55\xaa":
-                    del pending[0]
-                    continue
-                if pending[2] == 0x21 and pending[3] == 0xFF:
-                    if len(pending) < 88:
-                        break
-                    del pending[:88]
-                    continue
-                frame_length = pending[3] + 2
-                if frame_length > 128:
-                    del pending[0]
-                    continue
-                if len(pending) < frame_length:
-                    break
-                frame = bytes(pending[:frame_length])
-                del pending[:frame_length]
-                response = board.uart(frame)
-                if on_event is not None:
-                    on_event({
-                        "type": "bm1373_chip_id_read" if frame[2:3] == b"\x52" and frame[5:6] == b"\x00"
-                        else "uart_frame",
-                        "rx_hex": frame[:16].hex(),
-                        "tx_hex": response[:16].hex(),
-                        "baud": board.uart_baud,
-                    })
-                if response:
-                    sock.sendall(response)
+
+    def exchange(frame: bytes) -> bytes:
+        response = board.uart(frame)
+        if on_event is not None:
+            on_event({
+                "type": "bm1373_chip_id_read" if frame[2:3] == b"\x52" and frame[5:6] == b"\x00"
+                else "uart_frame",
+                "rx_hex": frame[:16].hex(),
+                "tx_hex": response[:16].hex(),
+                "baud": board.uart_baud,
+            })
+        return response
+
+    _serve_uart(port, stop, exchange, discard_thor_jobs=True)

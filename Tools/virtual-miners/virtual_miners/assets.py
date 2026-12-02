@@ -8,7 +8,6 @@ import platform
 import shutil
 import tarfile
 import tempfile
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -100,7 +99,7 @@ def install_asset(cache: Path, asset: Asset) -> Path:
             except FileExistsError:
                 if sha256(path) != asset.sha256:
                     raise LabError(f"digest mismatch: {path}") from None
-    except (OSError, urllib.error.URLError) as error:
+    except OSError as error:
         raise LabError(f"unable to download {asset.file}: {error}") from error
     return path
 

@@ -1,18 +1,19 @@
-"""Native firmware runner. The public port is served by the GET-only gateway."""
+"""Native firmware runner with a loopback gateway."""
 
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import platform
+import secrets
 import socket
 import subprocess
 import threading
 import time
-from typing import Callable
+from typing import BinaryIO, Callable
 
 from .assets import EMULATOR_TAG, prepare_offline
 from .config import FIRMWARE_TAG, LabError, Miner
-from .provision import PASSWORD, SSID, provision
+from .provision import SSID, provision
 
 
 MAC_SANDBOX = """(version 1)
@@ -106,39 +107,90 @@ class Guest:
             raise LabError(f"emulator log limit reached: {path}")
 
 
+def _prepare_flash(miner: Miner, original: Path, boot: Path | None, image: Path) -> tuple[str, tuple[str, ...]]:
+    if miner.profile.api == "thoros":
+        from .thoros_flash import compose
+
+        return compose(boot, original, image), ()
+    wifi_password = secrets.token_hex(12)
+    digest = provision(original, image, miner, wifi_password=wifi_password)
+    return digest, ("--wifi-ssid", SSID, "--wifi-password", wifi_password)
+
+
+def _board_arguments(miner: Miner, directory: Path, cosim_port: int, uart_port: int) -> list[str]:
+    board = directory / "board.json"
+    board.write_text('{"parts": {}}\n', encoding="ascii")
+    arguments = [
+        "--cosim-board", str(board),
+        "--cosim-tcp", f"127.0.0.1:{cosim_port}",
+        "--uart1-tcp", f"127.0.0.1:{uart_port}",
+    ]
+    if miner.profile.api == "thoros":
+        from .thoros_cosim import i2c_dev_args
+
+        arguments += ["--console", "usb-jtag", *i2c_dev_args(miner)]
+    return arguments
+
+
+def _run_peripheral(guest: Guest, miner: Miner, stop: threading.Event, serial: BinaryIO,
+                    kind: str, service: Callable, port: int) -> None:
+    try:
+        deadline = time.monotonic() + 3
+        while not stop.is_set():
+            try:
+                service(port, miner, stop)
+                break
+            except ConnectionRefusedError:
+                if time.monotonic() >= deadline or guest.child.poll() is not None:
+                    raise
+                stop.wait(0.01)
+        if not stop.is_set():
+            guest.failures.put(LabError(f"unexpected end of {kind} sidecar"))
+    except Exception as error:
+        if not stop.is_set():
+            serial.write(f"\n# {kind} sidecar error: {type(error).__name__}\n".encode())
+            serial.flush()
+            guest.failures.put(error)
+
+
+def _board_services(thoros: bool):
+    if thoros:
+        from .thoros_cosim import attach_thor_i2c, attach_thor_uart1
+
+        return attach_thor_i2c, attach_thor_uart1
+    from .cosim import attach, attach_uart1
+
+    return attach, attach_uart1
+
+
+def _terminate_guest(child: subprocess.Popen) -> None:
+    if child.poll() is not None:
+        return
+    child.terminate()
+    try:
+        child.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 @contextmanager
 def run_guest(miner: Miner, assets: Path, directory: Path):
     runner, original, boot = prepare_offline(assets, miner.profile, directory)
     image = directory / "flash.bin"
     thoros = miner.profile.api == "thoros"
-    if thoros:
-        from .thoros_flash import compose
-
-        digest = compose(boot, original, image)
-    else:
-        digest = provision(original, image, miner)
+    digest, wifi_arguments = _prepare_flash(miner, original, boot, image)
     # Simulated boards have distinct hostname/ports and independent Wi-Fi, flash and state.
     guest_port, *board_ports = _ports(3 if miner.hardware == "board" else 1, miner.http_port)
     listener_ports = (guest_port, *board_ports)
     net = f"user,restrict=yes,dns=127.0.0.1,net=10.0.2.0/24,hostfwd=tcp:127.0.0.1:{guest_port}-:80"
     argv = [
         str(runner), "--chip", "esp32s3", "--firmware", str(image),
-        *(() if thoros else ("--wifi-ssid", SSID, "--wifi-password", PASSWORD)),
+        *wifi_arguments,
         "--net", net, "--log-color", "never",
     ]
     if board_ports:
-        cosim_port, uart_port = board_ports
-        board = directory / "board.json"
-        board.write_text('{"parts": {}}\n', encoding="ascii")
-        argv += [
-            "--cosim-board", str(board),
-            "--cosim-tcp", f"127.0.0.1:{cosim_port}",
-            "--uart1-tcp", f"127.0.0.1:{uart_port}",
-        ]
-        if thoros:
-            from .thoros_cosim import i2c_dev_args
-
-            argv += ["--console", "usb-jtag", *i2c_dev_args(miner)]
+        argv += _board_arguments(miner, directory, *board_ports)
     log = directory / "serial.log"
     stop = threading.Event()
     sidecars: list[threading.Thread] = []
@@ -161,34 +213,11 @@ def run_guest(miner: Miner, assets: Path, directory: Path):
         guest = Guest(child, guest_port, directory)
         try:
             if board_ports:
-                if thoros:
-                    from .thoros_cosim import attach_thor_i2c as i2c_service
-                    from .thoros_cosim import attach_thor_uart1 as uart_service
-                else:
-                    from .cosim import attach as i2c_service
-                    from .cosim import attach_uart1 as uart_service
-
-                def peripheral(kind: str, service: Callable, port: int) -> None:
-                    try:
-                        deadline = time.monotonic() + 3
-                        while not stop.is_set():
-                            try:
-                                service(port, miner, stop)
-                                break
-                            except ConnectionRefusedError:
-                                if time.monotonic() >= deadline or child.poll() is not None:
-                                    raise
-                                stop.wait(0.01)
-                        if not stop.is_set():
-                            guest.failures.put(LabError(f"unexpected end of {kind} sidecar"))
-                    except Exception as error:
-                        if not stop.is_set():
-                            serial.write(f"\n# {kind} sidecar error: {type(error).__name__}\n".encode())
-                            serial.flush()
-                            guest.failures.put(error)
-
-                for kind, service, port in (("I2C", i2c_service, cosim_port), ("UART1", uart_service, uart_port)):
-                    sidecar = threading.Thread(target=peripheral, args=(kind, service, port), daemon=True)
+                services = _board_services(thoros)
+                for kind, service, port in zip(("I2C", "UART1"), services, board_ports, strict=True):
+                    sidecar = threading.Thread(
+                        target=_run_peripheral, args=(guest, miner, stop, serial, kind, service, port), daemon=True,
+                    )
                     sidecars.append(sidecar)
                     sidecar.start()
             _wait_for_loopback_forward(child, log, guest_port)
@@ -197,12 +226,6 @@ def run_guest(miner: Miner, assets: Path, directory: Path):
             yield guest
         finally:
             stop.set()
-            if child.poll() is None:
-                child.terminate()
-                try:
-                    child.wait(timeout=4)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait()
+            _terminate_guest(child)
             for sidecar in sidecars:
                 sidecar.join(timeout=2)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 import tempfile
@@ -39,6 +40,21 @@ if __name__ == "__main__":
 
 
 class ThorOSWriteTests(unittest.TestCase):
+    def test_browser_cross_origin_write_leaves_fixture_state_unchanged(self) -> None:
+        with serve(FixtureConfig(name="thor-x1", board="thor-x1", http_port=0)) as fixture:
+            path = "/v2/miner/config"
+            _, before = self._call(fixture.base_url, path)
+            client = HTTPConnection(*fixture.address, timeout=2)
+            try:
+                client.request("PUT", path, body=b'{"core_frequency":475}',
+                               headers={"Origin": "https://example.invalid"})
+                with client.getresponse() as response:
+                    self.assertEqual(response.status, 403)
+            finally:
+                client.close()
+            _, after = self._call(fixture.base_url, path)
+            self.assertEqual(after, before)
+
     def _call(self, base, path, method="GET", body=None):
         from urllib.request import Request
         from urllib.error import HTTPError
