@@ -63,12 +63,13 @@ struct HashFleetCLI {
         let fleet: FleetStatusSnapshot
         let usedDiscovery = devices.isEmpty && configuredState == .unconfigured
         if usedDiscovery {
-            fleet = await discoverFleet()
+            fleet = await discoverFleet(useFlatFirmwarePayload: json)
         } else {
             let selectedDevices = devices.isEmpty ? configuredDevices : devices
             fleet = await FleetStatusService.read(
                 devices: selectedDevices,
-                xmrigBearerToken: ProcessInfo.processInfo.environment["XMRIG_TOKEN"]
+                xmrigBearerToken: ProcessInfo.processInfo.environment["XMRIG_TOKEN"],
+                useFlatFirmwarePayload: json
             )
         }
         let outputFleet = sanitizedOutput(fleet)
@@ -95,14 +96,15 @@ struct HashFleetCLI {
 
     /// Runs local discovery and enriches any multi-endpoint candidates (such as ThorOS, whose
     /// discovery probe reads `/v2/device/info`) with full telemetry via `MinerFirmwareAdapter`.
-    static func discoverFleet() async -> FleetStatusSnapshot {
+    static func discoverFleet(useFlatFirmwarePayload: Bool = false) async -> FleetStatusSnapshot {
         let candidates = await FleetNetworkDiscovery.scanCurrent()
         let snapshots = await withTaskGroup(of: (Int, MinerStatusSnapshot).self) { group in
             for (index, candidate) in candidates.enumerated() {
                 group.addTask {
                     let device = candidate.device
                     let hasHashrate = candidate.info.raw["hashRate"] != nil || candidate.info.raw["hashrate"] != nil
-                    if !hasHashrate, let fullInfo = try? await MinerFirmwareAdapter(device: device).info() {
+                    if !hasHashrate, let fullInfo = try? await MinerFirmwareAdapter(device: device)
+                        .info(useFlatFirmwarePayload: useFlatFirmwarePayload) {
                         return (index, MinerStatusSnapshot(device: device, info: fullInfo))
                     }
                     return (index, MinerStatusSnapshot(device: device, info: candidate.info))

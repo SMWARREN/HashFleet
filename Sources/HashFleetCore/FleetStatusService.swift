@@ -6,10 +6,16 @@ public enum FleetStatusService {
         devices: [MinerDevice],
         xmrigBearerToken: String? = nil
     ) async -> FleetStatusSnapshot {
+        await read(devices: devices, xmrigBearerToken: xmrigBearerToken, useFlatFirmwarePayload: false)
+    }
+
+    package static func read(
+        devices: [MinerDevice], xmrigBearerToken: String?, useFlatFirmwarePayload: Bool
+    ) async -> FleetStatusSnapshot {
         let miners = await withTaskGroup(of: MinerStatusSnapshot.self, returning: [MinerStatusSnapshot].self) { group in
             for device in devices {
                 group.addTask {
-                    await read(device: device, xmrigBearerToken: xmrigBearerToken)
+                    await read(device: device, xmrigBearerToken: xmrigBearerToken, useFlatFirmwarePayload: useFlatFirmwarePayload)
                 }
             }
 
@@ -25,20 +31,24 @@ public enum FleetStatusService {
         return FleetStatusSnapshot(miners: miners)
     }
 
-    private static func read(device: MinerDevice, xmrigBearerToken: String?) async -> MinerStatusSnapshot {
+    private static func read(
+        device: MinerDevice, xmrigBearerToken: String?, useFlatFirmwarePayload: Bool
+    ) async -> MinerStatusSnapshot {
         do {
             let info: MinerInfo
             switch device.kind {
             case .espMiner:
-                info = try await MinerFirmwareAdapter(device: device).info()
+                info = try await MinerFirmwareAdapter(device: device).info(useFlatFirmwarePayload: useFlatFirmwarePayload)
             case .xmrig:
                 info = try await XMRigAPIClient(device: device, bearerToken: xmrigBearerToken).summary()
             }
             var resolved = device
             if (resolved.firmwareFamily ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               device.kind == .espMiner,
-               let detected = MinerFirmwareAdapter.detectedFamily(from: info) ?? info.raw["firmwareFamily"]?.stringValue {
-                resolved.firmwareFamily = detected
+               device.kind == .espMiner {
+                // Flat JSON can omit a vendor identifier. The adapter defaults that shape to AxeOS.
+                resolved.firmwareFamily = MinerFirmwareAdapter.detectedFamily(from: info)
+                    ?? info.raw["firmwareFamily"]?.stringValue
+                    ?? (useFlatFirmwarePayload ? "bitaxe" : nil)
             }
             return MinerStatusSnapshot(device: resolved, info: info)
         } catch {
