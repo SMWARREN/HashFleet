@@ -365,6 +365,15 @@ struct FleetAXChartDescriptorProvider: AXChartDescriptorRepresentable {
     let isDemo: Bool
     var trendSummary: String?
 
+    func updateChartDescriptor(_ descriptor: AXChartDescriptor) {
+        let current = makeChartDescriptor()
+        descriptor.title = current.title
+        descriptor.summary = current.summary
+        descriptor.xAxis = current.xAxis
+        descriptor.yAxis = current.yAxis
+        descriptor.series = current.series
+    }
+
     func makeChartDescriptor() -> AXChartDescriptor {
         let allPoints = series.flatMap(\.points).filter { $0.value.isFinite && $0.value >= 0 }
         let dates = allPoints.map(\.date)

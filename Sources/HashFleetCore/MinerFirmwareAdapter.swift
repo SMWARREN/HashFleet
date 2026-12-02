@@ -65,10 +65,20 @@ public struct MinerFirmwareAdapter: Sendable {
     /// Routes directly to the saved `device.firmwareFamily` driver when known, or auto-detects
     /// across `/api/system/info`, `/api/status` (AxeForge), and port 4028 cgminer when needed.
     public func info() async throws -> MinerInfo {
+        try await info(useFlatFirmwarePayload: false)
+    }
+
+    /// The CLI's JSON contract for flat AxeOS responses predates driver normalization.
+    /// Multi-endpoint and nested drivers still need their canonical combined telemetry.
+    package func info(useFlatFirmwarePayload: Bool) async throws -> MinerInfo {
         let baseURL = try device.validatedURL()
         let host = baseURL.host ?? device.address
         let explicitPort = baseURL.port
         let family = (device.firmwareFamily ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        func httpSystemInfo() async throws -> MinerInfo {
+            try await pollHTTPSystemInfo(host: host, knownFamily: family, useFlatFirmwarePayload: useFlatFirmwarePayload)
+        }
 
         if ["luxos", "braiins", "canaan", "canaannano3", "cgminer"].contains(family) || explicitPort == Self.portCgminer {
             return try await pollCgminerInfo(host: host, port: explicitPort ?? Self.portCgminer, knownFamily: family)
@@ -78,7 +88,7 @@ public struct MinerFirmwareAdapter: Sendable {
             if let statusInfo = try? await pollAxeForgeStatus(baseURL: baseURL, host: host) {
                 return statusInfo
             }
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
         }
 
         if family == "thoros" {
@@ -89,11 +99,11 @@ public struct MinerFirmwareAdapter: Sendable {
             if let harloInfo = try? await pollHarloOS(baseURL: baseURL, host: host) {
                 return harloInfo
             }
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
         }
 
         do {
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
         } catch let error as MinerAPIError {
             if case .http(let statusCode, _, _) = error,
                [404, 405, 501].contains(statusCode) {
@@ -164,7 +174,9 @@ public struct MinerFirmwareAdapter: Sendable {
 
     // MARK: - HTTP Polling Helpers
 
-    private func pollHTTPSystemInfo(baseURL: URL, host: String, knownFamily: String) async throws -> MinerInfo {
+    private func pollHTTPSystemInfo(
+        host: String, knownFamily: String, useFlatFirmwarePayload: Bool
+    ) async throws -> MinerInfo {
         let client = MinerAPIClient(device: device, session: session)
         let data = try await client.execute(.info)
         let decoded = try JSONDecoder().decode(MinerInfo.self, from: data)
@@ -200,6 +212,7 @@ public struct MinerFirmwareAdapter: Sendable {
         guard MinerShapeValidator.isValidInfoShape(.object(raw)) else {
             throw MinerAPIError.unrecognizedInfo
         }
+        if useFlatFirmwarePayload { return decoded }
 
         let effectiveFamily = !knownFamily.isEmpty
             ? knownFamily

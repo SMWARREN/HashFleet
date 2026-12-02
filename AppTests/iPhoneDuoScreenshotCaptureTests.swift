@@ -103,4 +103,35 @@ struct IPhoneDuoScreenshotCaptureTests {
         #expect(FleetLayout.foldSidebarWidth(forWindowWidth: 1024, isPhone: true) == nil)
         #expect(FleetLayout.foldSidebarWidth(forWindowWidth: 669, isPhone: false) == nil)
     }
+
+    #if os(iOS)
+    @Test
+    func foldingPhoneTransfersOnlyTheSidebarMinerRoot() {
+        let deviceID = UUID()
+        func route(
+            fromRegular: Bool = true,
+            toRegular: Bool = false,
+            isPhone: Bool = true,
+            selection: FleetSidebarDestination? = .miner(deviceID),
+            pathIsEmpty: Bool = true
+        ) -> FleetMinerRoute? {
+            FleetPhoneWorkspaceHandoff.compactRoute(
+                wasRegular: fromRegular,
+                isRegular: toRegular,
+                isPhone: isPhone,
+                selection: selection,
+                pathIsEmpty: pathIsEmpty
+            )
+        }
+
+        #expect(route() == FleetMinerRoute(deviceID: deviceID))
+        #expect(route(pathIsEmpty: false) == nil)
+        #expect(route(selection: .overview) == nil)
+        #expect(route(selection: .preferences) == nil)
+        #expect(route(selection: nil) == nil)
+        #expect(route(isPhone: false) == nil)
+        #expect(route(fromRegular: false) == nil)
+        #expect(route(fromRegular: false, toRegular: true) == nil)
+    }
+    #endif
 }

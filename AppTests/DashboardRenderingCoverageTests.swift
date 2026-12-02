@@ -51,12 +51,12 @@ struct DashboardRenderingCoverageTests {
             width: 800, height: 1_200)
         let miners = try await FleetViewRenderHarness.render(
             FleetHistoryCard(devices: fixture.store.devices, snapshots: snapshots, isDemo: true,
-                             initialDisplay: .miners, initialRecentRange: .day),
+                             initialDisplay: .miners, initialRecentRange: .fiveHours),
             width: 800, height: 1_200)
         #expect(fleet.visibleText.contains("1m"))
         #expect(fleet.visibleText.localizedCaseInsensitiveContains("TH/s"))
-        #expect(!fleet.visibleText.contains("1-minute average per-miner reading"))
-        #expect(miners.visibleText.contains("1-minute average per-miner reading"))
+        #expect(!fleet.visibleText.contains("per-miner reading"))
+        #expect(miners.recognizes("5-hour average per-miner reading", allowingLineWraps: true))
         #expect(miners.visibleText.contains("Workshop Gamma"))
         #expect(!fleet.visibleText.contains("Workshop Gamma"))
         #expect(fleet.pngData != miners.pngData)
@@ -191,7 +191,8 @@ struct DashboardRenderingCoverageTests {
             #expect(!rendered.visibleText.localizedCaseInsensitiveContains("TH/s"))
         } else {
             #expect(rendered.visibleText.contains("1.20"))
-            #expect(rendered.visibleText.localizedCaseInsensitiveContains("TH/s"))
+            #expect(rendered.recognizesMetric("1.20", unit: "TH/s")
+                    || rendered.recognizes("1.20 TH/s") || rendered.recognizes("1.20 TH/S"))
             if reporting == 1 {
                 #expect(rendered.visibleText.contains("Subtotal from 1 of 3 online miners."))
                 #expect(rendered.visibleText.contains("2 did not report a hashrate."))

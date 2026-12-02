@@ -183,6 +183,7 @@ struct FleetEnergyView: View {
             FleetSettingsRow(showsSeparator: false) {
                 VStack(alignment: .leading, spacing: 10) {
                     LabeledContent("Fresh power subtotal", value: quantity(estimate.watts, unit: "W"))
+                        .fleetFont(.subheadline, weight: .semibold)
                         .accessibilityIdentifier("energy.measuredPowerValue")
                     Text("\(estimate.reportingCount) of \(estimate.deviceCount) miners have fresh power readings.")
                         .fleetFont(.footnote)

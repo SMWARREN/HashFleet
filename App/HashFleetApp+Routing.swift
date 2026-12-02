@@ -400,7 +400,7 @@ extension HashFleetApp {
             onPreviewCelebration: presentPreviewCelebration
         )
         #else
-        FleetAdaptiveWorkspace {
+        FleetAdaptiveWorkspace(onLayoutChange: transferSidebarMinerToCompactStack) {
             FleetSplitView(
                 store: store,
                 insights: insights,
@@ -415,6 +415,23 @@ extension HashFleetApp {
         }
         #endif
     }
+
+    #if os(iOS)
+    private func transferSidebarMinerToCompactStack(wasRegular: Bool, isRegular: Bool) {
+        guard let route = FleetPhoneWorkspaceHandoff.compactRoute(
+            wasRegular: wasRegular,
+            isRegular: isRegular,
+            isPhone: FleetLayout.isPhoneIdiom,
+            selection: sidebarSelection,
+            pathIsEmpty: fleetPath.isEmpty
+        ) else { return }
+
+        // The compact stack now owns the route. A later Back must not reopen the
+        // old sidebar detail when the regular workspace returns.
+        sidebarSelection = .overview
+        fleetPath.append(route)
+    }
+    #endif
 
     var fleetNavigation: some View {
         NavigationStack(path: fleetNavigationPathBinding) {
@@ -447,23 +464,48 @@ extension HashFleetApp {
 }
 
 #if os(iOS)
+enum FleetPhoneWorkspaceHandoff {
+    static func compactRoute(
+        wasRegular: Bool,
+        isRegular: Bool,
+        isPhone: Bool,
+        selection: FleetSidebarDestination?,
+        pathIsEmpty: Bool
+    ) -> FleetMinerRoute? {
+        guard wasRegular, !isRegular, isPhone, pathIsEmpty,
+              case let .miner(deviceID) = selection else { return nil }
+        return FleetMinerRoute(deviceID: deviceID)
+    }
+}
+
 /// Scene traits are supplied to views inside the window, not to the App value itself.
 private struct FleetAdaptiveWorkspace<Regular: View, Compact: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let onLayoutChange: (Bool, Bool) -> Void
     let regular: Regular
     let compact: Compact
 
-    init(@ViewBuilder regular: () -> Regular, @ViewBuilder compact: () -> Compact) {
+    init(
+        onLayoutChange: @escaping (Bool, Bool) -> Void,
+        @ViewBuilder regular: () -> Regular,
+        @ViewBuilder compact: () -> Compact
+    ) {
+        self.onLayoutChange = onLayoutChange
         self.regular = regular()
         self.compact = compact()
     }
 
+    private var isRegular: Bool { horizontalSizeClass == .regular || FleetLayout.isMac }
+
     var body: some View {
-        if horizontalSizeClass == .regular || FleetLayout.isMac {
-            regular
-        } else {
-            compact
+        ZStack {
+            if isRegular {
+                regular
+            } else {
+                compact
+            }
         }
+        .onChange(of: isRegular, onLayoutChange)
     }
 }
 #endif

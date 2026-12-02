@@ -163,6 +163,9 @@ extension FleetHistoryCard {
             .filter { $0.isFinite && $0 >= 0 }
             .max() ?? 0
         let displayUnit = FleetFormat.hashrateDisplayUnit(forGHs: maxGHs)
+        let chartScale = ChartScaleIdentity(unit: displayUnit, segments: chartSeries.map { series in
+            series.segments.map { $0.points.count == 1 }
+        })
         let plottedPoints = chartHistories.flatMap(\.points)
         let yDomain = FleetHistoryPresentation.focusedYDomain(
             for: plottedPoints.map { displayUnit.value(fromGHs: $0.value) }
@@ -179,7 +182,7 @@ extension FleetHistoryCard {
             lastDate.map { [$0] } ?? []
         }
 
-        let plot = Chart {
+        let nativePlot = Chart {
             historyMarks(chartSeries, unit: displayUnit)
             if let selection {
                 selectionMarks(selection, unit: displayUnit)
@@ -231,20 +234,12 @@ extension FleetHistoryCard {
                 window: window
             )
         }
-        .accessibilityChartDescriptor(
-            FleetAXChartDescriptorProvider(
-                series: chartHistories, windowHeading: rangeTitle, isDemo: isDemo, trendSummary: trend
-            )
-        )
-        // Swift Charts does not consistently expose a node when only a custom overlay owns
-        // selection on iPad. Keep one stable chart surface for VoiceOver and UI automation,
-        // while the overlay continues to receive the actual tap and drag gestures.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isFleetView ?
-            (isDemo ? "Simulated fleet hashrate history" : "Recorded fleet hashrate history") :
-            (isDemo ? "Simulated hashrate history by miner" : "Recorded hashrate history by miner"))
-        .accessibilityValue("\(rangeTitle). \(selection?.accessibleSummary ?? trend)")
-        .accessibilityIdentifier("dashboard.historyChart")
+        // Swift Charts may reuse an internal axis/text dictionary after a mark topology or
+        // unit transition (for example the first dot becoming a GH/s-to-TH/s line).
+        // Rebuild only the plot across those changes; ordinary point updates keep its identity.
+        // Selection and page state live on the parent card, not inside the plot.
+        .id(chartScale)
+        let plot = accessibleChart(nativePlot, series: chartHistories, trend: trend, selection: selection)
 
         if numberFirst {
             VStack(spacing: 4) {
@@ -261,6 +256,23 @@ extension FleetHistoryCard {
         } else {
             plot
         }
+    }
+
+    private func accessibleChart<Plot: View>(
+        _ plot: Plot, series: [MinerHistorySeries], trend: String, selection: FleetChartSelection?
+    ) -> some View {
+        // A custom gesture overlay can suppress automatic Charts accessibility. Keep one
+        // surface and attach the Audio Graph to that element, not to its ignored children.
+        let source = isDemo ? "Simulated" : "Recorded"
+        let label = isFleetView ? "\(source) fleet hashrate history" : "\(source) hashrate history by miner"
+        return plot
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue("\(rangeTitle). \(selection?.accessibleSummary ?? trend)")
+            .accessibilityIdentifier("dashboard.historyChart")
+            .accessibilityChartDescriptor(FleetAXChartDescriptorProvider(
+                series: series, windowHeading: rangeTitle, isDemo: isDemo, trendSummary: trend
+            ))
     }
 
     private func previewTimeLabels(leading: String, trailing: String) -> some View {
@@ -292,9 +304,20 @@ extension FleetHistoryCard {
     ) -> some ChartContent {
         ForEach(Array(series.enumerated()), id: \.element.id) { index, item in
             ForEach(item.segments) { segment in
-                segmentMarks(item.history, segment: segment, unit: unit, showsArea: series.count == 1, index: index)
+                if segment.points.count == 1, let point = segment.points.first {
+                    PointMark(x: .value("Time", point.date), y: .value("Hashrate", unit.value(fromGHs: point.value)))
+                        .foregroundStyle(FleetChartPalette.color(for: index))
+                        .symbolSize(30)
+                } else {
+                    segmentMarks(item.history, segment: segment, unit: unit, showsArea: series.count == 1, index: index)
+                }
             }
         }
+    }
+
+    private struct ChartScaleIdentity: Hashable {
+        let unit: HashrateUnit
+        let segments: [[Bool]]
     }
 
     @ChartContentBuilder
@@ -305,6 +328,7 @@ extension FleetHistoryCard {
         showsArea: Bool,
         index: Int
     ) -> some ChartContent {
+        // The chart descriptor exposes visible samples; individual mark labels would duplicate them.
         ForEach(segment.points) { point in
             let value = unit.value(fromGHs: point.value)
             let segmentID = "\(history.id.uuidString).\(segment.id)"
@@ -321,21 +345,13 @@ extension FleetHistoryCard {
             }
             LineMark(
                 x: .value("Time", point.date),
-                y: .value("Hashrate in \(unit.rawValue)", value),
+                y: .value("Hashrate", value),
                 series: .value("Recorded interval", segmentID)
             )
             .foregroundStyle(FleetChartPalette.color(for: index))
             .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round,
                                    dash: FleetChartPalette.comparisonDash(for: index)))
             .interpolationMethod(.linear)
-            // No per-mark accessibility: the chart is a single `.ignore` element with an
-            // AXChartDescriptor, so formatting a date and value string for every plotted
-            // point on every body pass was pure main-thread cost.
-            if segment.points.count == 1 {
-                PointMark(x: .value("Time", point.date), y: .value("Hashrate", value))
-                    .foregroundStyle(FleetChartPalette.color(for: index))
-                    .symbolSize(30)
-            }
         }
     }
 
@@ -354,7 +370,7 @@ extension FleetHistoryCard {
                 let plotValue = unit.value(fromGHs: value)
                 PointMark(
                     x: .value("Time", selection.selectedDate),
-                    y: .value("Hashrate in \(unit.rawValue)", plotValue)
+                    y: .value("Hashrate", plotValue)
                 )
                 .foregroundStyle(FleetChartPalette.color(for: item.colorIndex))
                 .symbolSize(45)
