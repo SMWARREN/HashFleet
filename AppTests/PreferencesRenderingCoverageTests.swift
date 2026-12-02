@@ -18,7 +18,8 @@ struct PreferencesRenderingCoverageTests {
 
         let rendered = try await FleetViewRenderHarness.render(view)
         #expect(rendered.pixelVariation > 0)
-        #expect(rendered.visibleText.contains("Settings") || rendered.visibleText.contains("Your fleet"))
+        #expect(rendered.recognizes("App settings"))
+        #expect(rendered.recognizes("Dashboard view"))
     }
 
     @Test func renderFleetLiveActivitySettingsPage() async throws {
@@ -174,11 +175,13 @@ struct PreferencesRenderingCoverageTests {
     // MARK: - App/Features/Tour
 
     @Test func renderFleetTourView() async throws {
-        // Note: The tour view test only validates the initial loading/sandbox setup page, not all lessons.
+        // Verify the first lesson explicitly identifies the sample fleet, not every later lesson.
         let view = FleetTourView(dontShowAgain: .constant(false))
-        let rendered = try await FleetViewRenderHarness.render(view)
+        let rendered = try await FleetViewRenderHarness.render(
+            view, readiness: { $0.recognizes("Meet your fleet", allowingLineWraps: true) })
         #expect(rendered.pixelVariation > 0)
-        #expect(rendered.visibleText.contains("Sample miners"))
+        #expect(rendered.recognizes("These are sample miners", allowingLineWraps: true))
+        #expect(rendered.recognizes("No changes are sent to your hardware.", allowingLineWraps: true))
         #expect(rendered.visibleText.contains("Next"))
         #expect(rendered.visibleText.contains("show again"))
         // OCR does not normalize the typographic apostrophe. Exact native labels
@@ -254,7 +257,8 @@ struct PreferencesRenderingCoverageTests {
         }
         let rendered = try await FleetViewRenderHarness.render(view)
         #expect(rendered.pixelVariation > 0)
-        #expect(rendered.visibleText == "Background content")
+        #expect(rendered.recognition.accurate == "Background content"
+            || rendered.recognition.characters == "Background content")
     }
 
     @Test func renderFleetAnimatedArtAndIllustrations() async throws {
