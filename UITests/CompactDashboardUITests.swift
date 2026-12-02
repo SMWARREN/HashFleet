@@ -66,7 +66,8 @@ final class CompactDashboardUITests: XCTestCase {
         let address = try server.start()
         let app = XCUIApplication()
         defer { app.terminate(); server.stop() }
-        app.launchArguments = ["--ui-testing"]
+        // This test starts after local network approval and must never scan the host network.
+        app.launchArguments = ["--ui-testing", "--ui-test-discovery=empty"]
         app.launch()
         app.buttons["dashboard.addMiner"].tap()
         let input = app.textFields["addMiner.address"]
@@ -88,8 +89,9 @@ final class CompactDashboardUITests: XCTestCase {
         let detailUptime = app.descendants(matching: .any)["detail.uptime"]
         XCTAssertTrue(detailUptime.waitForExistence(timeout: 5))
         XCTAssertTrue(detailUptime.label.contains("Uptime"), detailUptime.label)
-        let freshness = app.descendants(matching: .any)["detail.sampleAge"]
-        XCTAssertTrue(freshness.waitForExistence(timeout: 5))
+        // Essentials displays the same freshness information in the Status row, not the hero.
+        let freshness = app.buttons["detail.statusDisclosure"]
+        reveal(freshness, app)
         XCTAssertTrue(freshness.label.contains("Updated"), freshness.label)
         XCTAssertFalse(freshness.label.contains("Sampled"), "A connected reading must not be called a sample")
         XCTAssertTrue(server.writes.isEmpty)

@@ -11,7 +11,8 @@ final class MinerManagementUITests: XCTestCase {
         let address = try server.start()
         let app = XCUIApplication()
         defer { app.terminate(); server.stop() }
-        app.launchArguments = ["--ui-testing"]
+        // These workflows exercise saved miners, not the separate privacy permission prompt.
+        app.launchArguments = ["--ui-testing", "--ui-test-discovery=empty"]
         app.launch()
         addMiner(address, name: nil, app: app)
         let miners = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'"))
@@ -84,7 +85,7 @@ final class MinerManagementUITests: XCTestCase {
         let address = try server.start()
         let app = XCUIApplication()
         defer { app.terminate(); server.stop() }
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-test-discovery=empty"]
         app.launch()
         addMiner(address, name: "Office Supra", app: app)
         let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
