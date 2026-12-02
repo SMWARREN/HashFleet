@@ -16,10 +16,9 @@ final class FleetWidgetWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dashboard.settingsMenu"].waitForExistence(timeout: 10))
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let installed = try installWidget(in: springboard)
+        let installed = try availableWidget(in: springboard)
         XCTAssertTrue(installed.label.contains("Open the app to connect a miner."))
         attach(springboard, named: "Installed Hash Fleet Home Screen widget")
-        try assertTransparentArtwork(on: installed)
         guard app.state == .runningBackground || app.state == .runningBackgroundSuspended else {
             XCTFail("Do not tap a widget that could cold-launch the app without UI-test isolation")
             return
@@ -39,18 +38,22 @@ final class FleetWidgetWorkflowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dashboard.settingsMenu"].waitForExistence(timeout: 10))
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        var installed = widget(in: springboard)
-        if !installed.waitForExistence(timeout: 3) || !installed.isHittable {
-            installed = try installWidget(in: springboard)
-        }
+        let installed = try availableWidget(in: springboard)
         attach(springboard, named: "Installed widget artwork alpha")
-        try assertTransparentArtwork(on: installed)
+        try assertTransparentArtwork(on: installed, in: springboard)
+    }
+
+    private func availableWidget(in springboard: XCUIApplication) throws -> XCUIElement {
+        let installed = widget(in: springboard)
+        if installed.waitForExistence(timeout: 3), installed.isHittable { return installed }
+        return try installWidget(in: springboard)
     }
 
     private func installWidget(in springboard: XCUIApplication) throws -> XCUIElement {
         let priorDone = springboard.buttons["Done"].firstMatch
         if priorDone.exists && priorDone.isHittable { priorDone.tap() }
-        let icon = springboard.icons["Hash Fleet"].firstMatch
+        let icon = springboard.icons.matching(NSPredicate(format: "label == %@ AND value != %@", "Hash Fleet", "Widget"))
+            .firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
         XCTAssertTrue(icon.isHittable)
         icon.press(forDuration: 1.2)
@@ -86,28 +89,63 @@ final class FleetWidgetWorkflowUITests: XCTestCase {
         ).firstMatch
     }
 
-    private func assertTransparentArtwork(on widget: XCUIElement) throws {
-        let artwork = widget.images["Hash Fleet"].firstMatch
-        XCTAssertTrue(artwork.waitForExistence(timeout: 5))
-        let screenshot = artwork.screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = "Actual installed brand pixels"
+    private func assertTransparentArtwork(on widget: XCUIElement, in springboard: XCUIApplication) throws {
+        // The image is decorative and the summary does not cover the entire widget.
+        // Find the square rendering surface in one snapshot: live descendant indexes
+        // can move when WidgetKit refreshes remote accessibility during a second query.
+        let summary = widget.frame
+        let snapshot = try springboard.snapshot()
+        let centerPoint = CGPoint(x: summary.midX, y: summary.midY)
+        let tile = try XCTUnwrap(findSnapshot(in: snapshot) {
+            $0.elementType == .icon && $0.label == "Hash Fleet" && $0.value as? String == "Widget"
+                && $0.frame.contains(centerPoint)
+        })
+        let canvas = try XCTUnwrap(findSnapshot(in: tile) {
+            let frame = $0.frame
+            return abs(frame.width - frame.height) < 1 && frame.width > 0.9 * tile.frame.width
+                && abs(frame.minX - summary.minX) < 1 && abs(frame.minY - summary.minY) < 1
+        }?.frame)
+        let screen = try XCTUnwrap(springboard.screenshot().image.cgImage)
+        let scale = CGFloat(screen.width) / springboard.frame.width
+        // The small empty widget reserves 45pt for the mark at the trailing inset of 15pt.
+        // Sample the center and its local background, not pixels from a different part of the gradient.
+        let region = CGRect(x: canvas.maxX - 66, y: canvas.midY - 21, width: 56, height: 51)
+            .applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        let image = try XCTUnwrap(screen.cropping(to: region))
+        let attachment = XCTAttachment(image: UIImage(cgImage: image))
+        attachment.name = "Installed artwork and adjacent widget canvas"
         attachment.lifetime = .keepAlways
         add(attachment)
-        let image = try XCTUnwrap(screenshot.image.cgImage)
-        XCTAssertGreaterThan(image.width, 4)
-        XCTAssertGreaterThan(image.height, 4)
         let pixels = try rgba(image)
-        let canvas = try XCTUnwrap(widget.screenshot().image.cgImage)
-        let canvasPixels = try rgba(canvas)
-        // Top center is plain canvas, outside the rounded corners, artwork and text.
-        let reference = Array(canvasPixels[((canvas.width + canvas.width / 2) * 4)..<((canvas.width + canvas.width / 2) * 4 + 3)])
-        for (x, y) in [(1, 1), (image.width - 2, 1), (1, image.height - 2), (image.width - 2, image.height - 2)] {
-            let offset = (y * image.width + x) * 4
-            let rgb = Array(pixels[offset..<(offset + 3)])
-            XCTAssertTrue(zip(rgb, reference).allSatisfy { abs(Int($0.0) - Int($0.1)) <= 8 },
-                "The installed mark must not acquire an opaque tile. Corner \(x),\(y): \(rgb), canvas: \(reference)")
+        func rgb(_ x: Int, _ y: Int) -> [Int] {
+            let index = (y * image.width + x) * 4
+            return pixels[index..<(index + 3)].map(Int.init)
         }
+        let center = (image.height / 4..<image.height * 3 / 4).flatMap { y in
+            (image.width / 4..<image.width * 3 / 4).map { rgb($0, y) }
+        }
+        XCTAssertTrue(center.contains { $0[0] > 150 && $0[0] - $0[1] > 35 && $0[1] - $0[2] > 20 },
+                      "The installed fan must contain its painted gold details")
+        XCTAssertTrue(center.contains { $0.max() ?? 255 < 72 }, "The installed fan must retain its dark blades")
+        // Just inside the 45pt asset frame (and outside the painted mark), the local
+        // background must be continuous. The embedded asset also has exact alpha tests.
+        for y in [Int(scale * 4), image.height - Int(scale * 5)] {
+            for (inside, outside) in [(9, 3), (48, 53)] {
+                let corner = rgb(Int(CGFloat(inside) * scale), y)
+                let background = rgb(Int(CGFloat(outside) * scale), y)
+                XCTAssertTrue(zip(corner, background).allSatisfy { abs($0.0 - $0.1) <= 20 },
+                              "The installed mark must blend into its local canvas: \(corner) vs \(background)")
+            }
+        }
+    }
+
+    private func findSnapshot(in node: any XCUIElementSnapshot,
+                              where matches: (any XCUIElementSnapshot) -> Bool) -> (any XCUIElementSnapshot)? {
+        if matches(node) { return node }
+        for child in node.children {
+            if let result = findSnapshot(in: child, where: matches) { return result }
+        }
+        return nil
     }
 
     private func rgba(_ image: CGImage) throws -> [UInt8] {
