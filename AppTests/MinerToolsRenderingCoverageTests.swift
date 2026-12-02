@@ -38,87 +38,51 @@ struct MinerToolsRenderingCoverageTests {
             return
         }
 
-        // Specialized endpoint pages intentionally replace the former generic method/path/action
-        // form. Each catalog case still proves its exact route through the resolved endpoint model,
-        // while these pixel assertions require that its own operation and safety/capability state
-        // remain visible. No read or write is invoked by mounting the page.
-        let operation: String
-        let restriction: String
-        switch endpoint {
-        case .info, .restart:
-            Issue.record("The endpoint-specific contract above must handle info and restart")
-            return
-        case .asic:
-            operation = "Read configuration"
-            restriction = "Configuration reads are unavailable in demo mode"
-        case .statistics:
-            operation = "Read statistics"
-            restriction = "Statistics reads are unavailable in demo mode"
-        case .dashboardStatistics:
-            if MinerFirmwareAdapter(device: device).statisticsReadPath(for: .dashboardStatistics) == nil {
-                operation = "Dashboard statistics unavailable"
-                restriction = "This miner’s driver provides its readings on Miner Detail"
-            } else {
-                operation = "Read dashboard statistics"
-                restriction = "Statistics reads are unavailable in demo mode"
-            }
-        case .scoreboard:
-            operation = "Read scoreboard"
-            restriction = "Scoreboard reads are unavailable in demo mode"
-        case .wifiScan:
-            operation = "Scan networks"
-            restriction = "Scanning is unavailable in demo mode"
-        case .logs:
-            operation = "Read logs"
-            restriction = "Log reads are unavailable in demo mode"
-        case .identify:
-            operation = "Locate this miner"
-            restriction = "Identify requests are locked in demo mode"
-        case .pause:
-            operation = "Hashing will stop"
-            restriction = "Pause requests are locked in demo mode"
-        case .resume:
-            operation = "Start hashing again"
-            restriction = "Resume requests are locked in demo mode"
-        case .dismissBlockFound:
-            operation = "Clear the miner's alert"
-            restriction = "Alert dismissal is locked in demo mode"
-        case .settings:
-            operation = "Settings JSON"
-            restriction = "Settings updates are locked in demo mode"
-        case .boot:
-            operation = "Firmware partitions"
-            restriction = "Boot changes are locked in demo mode"
-        case .updatePool:
-            operation = "Replacement JSON"
-            restriction = "Pool updates are locked in demo mode"
-        case .deletePool:
-            operation = "Delete request"
-            restriction = "Pool deletion is locked in demo mode"
-        case .otaFirmware:
-            operation = "Firmware OTA update"
-            restriction = "upload locked"
-        case .otaWWW:
-            operation = "Upload web interface"
-            restriction = "upload locked"
-        case .theme:
-            operation = "Read theme"
-            restriction = "Theme reads are unavailable in demo mode"
-        case .updateTheme:
-            operation = "Theme JSON"
-            restriction = "Theme updates are unavailable in demo mode"
-        case .recovery:
-            operation = "Read recovery page"
-            restriction = "Recovery reads are unavailable in demo mode"
-        case .options:
-            operation = "Check capabilities"
-            restriction = "Preflight checks are unavailable in demo mode"
-        case .logWebSocket, .liveWebSocket:
-            Issue.record("WebSocket endpoints are covered by livePanelsRemainDisconnectedInDemo")
-            return
-        }
+        // Prove the exact route in the model and the operation and lock in the mounted pixels.
+        let (operation, restriction) = try #require(Self.endpointCopy(for: endpoint, device: device),
+                                                    "Missing render contract for \(endpoint.id)")
         #expect(rendered.visibleText.localizedCaseInsensitiveContains(operation), "Missing operation cue for \(endpoint.id): \(operation)")
         #expect(rendered.visibleText.localizedCaseInsensitiveContains(restriction), "Missing endpoint-specific lock/capability cue for \(endpoint.id): \(restriction)")
+        verifyEditorSafety(in: rendered, view: view, endpoint: endpoint)
+    }
+
+    private static let standardEndpointCopy: [MinerEndpoint: (String, String)] = [
+        .asic: ("Read configuration", "Configuration reads are unavailable in demo mode"),
+        .statistics: ("Read statistics", "Statistics reads are unavailable in demo mode"),
+        .scoreboard: ("Read scoreboard", "Scoreboard reads are unavailable in demo mode"),
+        .wifiScan: ("Scan networks", "Scanning is unavailable in demo mode"),
+        .logs: ("Read logs", "Log reads are unavailable in demo mode"),
+        .identify: ("Locate this miner", "Identify requests are locked in demo mode"),
+        .pause: ("Hashing will stop", "Pause requests are locked in demo mode"),
+        .resume: ("Start hashing again", "Resume requests are locked in demo mode"),
+        .dismissBlockFound: ("Clear the miner's alert", "Alert dismissal is locked in demo mode"),
+        .settings: ("Settings JSON", "Settings updates are locked in demo mode"),
+        .boot: ("Firmware partitions", "Boot changes are locked in demo mode"),
+        .otaFirmware: ("Firmware OTA update", "upload locked"),
+        .otaWWW: ("Upload web interface", "upload locked"),
+        .theme: ("Read theme", "Theme reads are unavailable in demo mode"),
+        .updateTheme: ("Theme JSON", "Theme updates are unavailable in demo mode"),
+        .recovery: ("Read recovery page", "Recovery reads are unavailable in demo mode"),
+        .options: ("Check capabilities", "Preflight checks are unavailable in demo mode")
+    ]
+
+    private static func endpointCopy(for endpoint: MinerEndpoint, device: MinerDevice) -> (String, String)? {
+        switch endpoint {
+        case .dashboardStatistics:
+            if MinerFirmwareAdapter(device: device).statisticsReadPath(for: .dashboardStatistics) == nil {
+                return ("Dashboard statistics unavailable", "This miner’s driver provides its readings on Miner Detail")
+            }
+            return ("Read dashboard statistics", "Statistics reads are unavailable in demo mode")
+        case .updatePool:
+            return ("Replacement JSON", "Pool updates are locked in demo mode")
+        case .deletePool:
+            return ("Delete request", "Pool deletion is locked in demo mode")
+        default:
+            return standardEndpointCopy[endpoint]
+        }
+    }
+
+    private func verifyEditorSafety(in rendered: FleetRenderedView, view: MinerEndpointView, endpoint: MinerEndpoint) {
         if view.needsJSON, endpoint != .boot {
             #expect(rendered.visibleText.localizedCaseInsensitiveContains("JSON request body")
                     || rendered.visibleText.localizedCaseInsensitiveContains("Settings JSON")
