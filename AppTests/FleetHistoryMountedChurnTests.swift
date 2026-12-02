@@ -265,9 +265,12 @@ struct FleetHistoryMountedChurnTests {
         var totalPointsGenerated = 0
         var inputChecksum: UInt64 = 20261107
 
-        // Each sample uses its actual observation time. Advancing synthetic time by
-        // step * 10 would put the long stress run in the future and bypass the chart.
+        // SQLite and the chart merger intentionally collapse observations in the same
+        // whole second. Playback is accelerated, but its fixture must retain five distinct
+        // timestamps, all in the past and inside the selected hour, even in the long run.
+        let firstSample = startedAt.addingTimeInterval(-Double(totalSteps + 1))
         let windowCapacity = 5
+        let rateOffsets: [Double] = [0, 5, 1, 9, 3, 7]
 
         var snapshots: [UUID: MinerSnapshot] = [:]
         for dev in devices {
@@ -275,14 +278,13 @@ struct FleetHistoryMountedChurnTests {
         }
 
         for step in 0..<totalSteps {
-            let pointTimestamp = Date()
+            let pointTimestamp = firstSample.addingTimeInterval(Double(step))
 
             // 5-point sliding window with alternating 6-step low/high burst pattern:
-            // Low phase (steps 0..5, 12..17, etc.): 20.0 GH/s per device -> 20 * 20 = 400 GH/s aggregate (GH/s unit)
-            // High phase (steps 6..11, 18..23, etc.): 60.0 GH/s per device -> 20 * 60 = 1,200 GH/s aggregate (TH/s unit)
-            // As points roll through the 5-point buffer, the aggregate max transitions repeatedly across 1000 GH/s
+            // Every low phase stays below 1 TH/s combined, every high phase exceeds it.
+            // Vary the shape as well as the unit so changing data has a different plot.
             let isHighPhase = ((step / 6) % 2 == 1)
-            let perDeviceRate = isHighPhase ? 60.0 : 20.0
+            let perDeviceRate = (isHighPhase ? 60.0 : 20.0) + rateOffsets[step % rateOffsets.count]
 
             for dev in devices {
                 inputChecksum = (inputChecksum &* 31) &+ UInt64(perDeviceRate.bitPattern)
@@ -342,6 +344,10 @@ struct FleetHistoryMountedChurnTests {
         }
 
         let elapsed = Date().timeIntervalSince(startedAt)
+        let finalWindow = snapshots[devices[0].id]?.history ?? []
+        let retained = FleetHistorySource.mergedPoints(stored: [], current: finalWindow,
+                                                       since: .now.addingTimeInterval(-3600), until: .now)
+        #expect(retained.count == windowCapacity, "Stress inputs must survive the production whole-second merge")
         print(
             "Final mounted churn receipts [\(totalSteps) steps]: " +
             "renderCount=\(renderReceiptCount), digestChanges=\(digestChangeCount), " +
