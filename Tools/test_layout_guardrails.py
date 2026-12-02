@@ -67,7 +67,7 @@ class NativeNavigationGuardTests(unittest.TestCase):
         self.assertTrue(any("inner plain style" in error for error in NAVIGATION.check_dashboard(self.root)))
 
     def test_missing_shared_or_principal_toolbar_brands_are_detected(self):
-        self.replace(NAVIGATION_FILES[1], "FleetHeaderTitle()", "MissingHeaderTitle()")
+        self.replace(NAVIGATION_FILES[1], "FleetHeaderTitle(", "MissingHeaderTitle(")
         self.replace(NAVIGATION_FILES[1], "FleetMacToolbarBrand()", "MissingToolbarBrand()")
         self.assertEqual(len(NAVIGATION.check_dashboard(self.root)), 2)
 
@@ -112,10 +112,15 @@ class SharedPageShellGuardTests(unittest.TestCase):
             " .padding(FleetLayout.pagePadding)\n .fleetFont(.body)\n}\n"
             "private struct FleetMacScreenSizingModifier: ViewModifier {}\n"
         )
+        examples = {
+            SHELLS.PAGE_CONTAINER: "content.fleetPageContainer()",
+            SHELLS.SETTINGS_FORM: "FleetSettingsForm { content }",
+            SHELLS.SETTINGS_LIST: "FleetSettingsList { content }",
+        }
         for relative, boundary in SHELLS.PAGE_ROOTS.items():
             path = self.root / "App/Features" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(boundary + " content }\n")
+            path.write_text(examples[boundary] + "\n")
 
     def feature(self, filename, source):
         path = self.root / "App/Features" / filename
@@ -140,24 +145,24 @@ class SharedPageShellGuardTests(unittest.TestCase):
 
     def test_only_sidebar_list_owns_the_raw_container_exception(self):
         source = (
-            "private struct FleetSidebarList<T> {\n List { content }\n}\n"
-            "private struct FleetSidebarSearchModifier: ViewModifier {}\n"
+            "struct FleetSidebarList<T> {\n List { content }\n}\n"
+            "struct FleetSidebarSearchModifier: ViewModifier {}\n"
             "List { unrelatedPage }\n"
         )
-        path = self.feature("Dashboard/DashboardView+WideLayout.swift", source)
+        path = self.feature("Dashboard/FleetSidebarControls.swift", source)
         self.assertEqual(len(SHELLS.feature_file_violations(path)), 1)
         self.assertEqual(len(SHELLS.feature_file_violations(self.feature("Other.swift", source))), 2)
 
     def test_sidebar_bounds_and_missing_or_reversed_markers(self):
-        source = "private struct FleetSidebarList<T> {} private struct FleetSidebarSearchModifier: M {}"
-        end = source.index("private struct FleetSidebarSearchModifier:")
+        source = "struct FleetSidebarList<T> {} struct FleetSidebarSearchModifier: M {}"
+        end = source.index("struct FleetSidebarSearchModifier:")
         self.assertTrue(SHELLS.sidebar_owns_offset(source, 0))
         self.assertTrue(SHELLS.sidebar_owns_offset(source, end - 1))
         self.assertFalse(SHELLS.sidebar_owns_offset(source, -1))
         self.assertFalse(SHELLS.sidebar_owns_offset(source, end))
         self.assertFalse(SHELLS.sidebar_owns_offset("no markers", 0))
-        self.assertFalse(SHELLS.sidebar_owns_offset("private struct FleetSidebarList<T> {}", 1))
-        reversed_markers = "private struct FleetSidebarSearchModifier: M {} private struct FleetSidebarList<T> {}"
+        self.assertFalse(SHELLS.sidebar_owns_offset("struct FleetSidebarList<T> {}", 1))
+        reversed_markers = "struct FleetSidebarSearchModifier: M {} struct FleetSidebarList<T> {}"
         self.assertFalse(SHELLS.sidebar_owns_offset(reversed_markers, len(reversed_markers) - 1))
 
     def test_private_readable_form_adapter_is_rejected(self):
