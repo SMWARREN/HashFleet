@@ -4,6 +4,12 @@ import Testing
 import HashFleetCore
 @testable import HashFleet
 
+private actor MinerDiscoveryScanInvocationCounter {
+    private var invocations = 0
+    func recordInvocation() { invocations += 1 }
+    func count() -> Int { invocations }
+}
+
 @Suite
 @MainActor
 struct MinerTuningPreviewTests {
@@ -471,16 +477,34 @@ struct MinerDetailRenderingCoverageTests {
         let fixture = try FleetRenderFixture()
         defer { fixture.cleanup() }
         let originalDevices = fixture.store.devices
-        let form = AddMinerView(store: fixture.store)
+        let scanCounter = MinerDiscoveryScanInvocationCounter()
+        let scanPlan = MinerDiscoveryScanPlan(localAddress: "192.0.2.10", hosts: ["192.0.2.41"])
+        let discovery = MinerDiscoveryCoordinator(
+            planProvider: { scanPlan },
+            runner: { _, _ in
+                await scanCounter.recordInvocation()
+                return []
+            }
+        )
+        let localNetwork = LocalNetworkAuthorization()
+        localNetwork.grantForTesting()
+        let form = AddMinerView(store: fixture.store, discovery: discovery, localNetwork: localNetwork)
         let rendered = try await FleetViewRenderHarness.render(form, height: 1_600)
         // Input labels and placeholders are visible. The longer spoken field names are AX-only.
-        #expect(rendered.visibleText.contains("MINER NAME (OPTIONAL)"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains("Miner name (optional)"))
         #expect(rendered.visibleText.contains("Desk miner"))
-        #expect(rendered.visibleText.contains("NETWORK ADDRESS"))
-        #expect(rendered.visibleText.contains("192.168.1.42 or bitaxe.local"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains("Network address"))
+        #expect(rendered.visibleText.contains("192.168.1.42 or miner.local"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains("does not change anything"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains("private Wi-Fi addresses"))
         #expect(rendered.visibleText.contains("Add miner"))
         #expect(fixture.store.devices == originalDevices)
         #expect(form.discovery.state == .idle)
+        #expect(!form.discovery.isScanning)
+        #expect(form.discovery.probedHosts == 0)
+        #expect(form.discovery.candidates.isEmpty)
+        let scanInvocations = await scanCounter.count()
+        #expect(scanInvocations == 0, "Mounting Add Miner must not execute the injected discovery runner")
     }
 
     @Test(arguments: ["No compatible miners found", "Wi-Fi scan unavailable"])

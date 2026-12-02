@@ -74,8 +74,9 @@ struct MinerLiveAndXMRigIsolationCoverageTests {
         let detail = MinerDetailView(device: device, store: fixture.store, isLive: live)
 
         let demo = try await FleetViewRenderHarness.render(detail.statusStrip)
-        #expect(demo.visibleText.contains("DEMO"))
-        #expect(demo.visibleText.contains("READ ONLY"))
+        let demoNotice = demo.visibleText
+        #expect(demoNotice.localizedCaseInsensitiveContains("Demo"))
+        #expect(demoNotice.localizedCaseInsensitiveContains("read only"))
         #expect(!demo.visibleText.contains("CONNECTED"))
         #expect(!demo.visibleText.contains("LIVE"))
         #expect(detail.isDetailOnline)

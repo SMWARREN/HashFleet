@@ -140,7 +140,9 @@ struct MinerSettingsRenderingCoverageTests {
         let rCache = try await FleetViewRenderHarness.render(NavigationStack {
             MinerSettingsView(device: liveDev, store: liveFixture.store, insights: liveFixture.insights)
         }, width: 390, height: 1800)
-        #expect(rCache.visibleText.contains("Cached reading") && rCache.visibleText.contains("Passwords and wallet credentials are not stored in the cache."))
+        #expect(rCache.visibleText.localizedCaseInsensitiveContains("Fresh reading required"))
+        #expect(rCache.visibleText.localizedCaseInsensitiveContains("read only"))
+        #expect(rCache.visibleText.contains("The cache excludes passwords and wallet credentials."))
     }
 
     // MARK: - 3. General Page Rendering
@@ -480,10 +482,10 @@ extension MinerSettingsRenderingCoverageTests {
                 initialCategory: .general
             )
         }, width: 390, height: 1200)
-        #expect(mounted.visibleText.contains("Hostname"))
+        #expect(mounted.visibleText.localizedCaseInsensitiveContains("Network hostname"))
         #expect(mounted.visibleText.contains("rig-alpha-01"))
         #expect(mounted.visibleText.contains("Statistics interval"))
-        #expect(mounted.visibleText.contains("roughly 720 samples"))
+        #expect(mounted.visibleText.localizedCaseInsensitiveContains("Roughly 720 samples"))
 
         let observedView = MinerSettingsView(device: dev, store: fixture.store)
         #expect(observedView.reported("hostname"))

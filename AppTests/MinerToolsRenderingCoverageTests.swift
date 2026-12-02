@@ -17,55 +17,136 @@ struct MinerToolsRenderingCoverageTests {
                                      insights: fixture.insights)
         #expect(!view.canWrite)
         #expect(view.resolvedEndpoint == endpoint)
+        #expect(endpoint.id == "\(endpoint.method) \(endpoint.path)")
         let rendered = try await FleetViewRenderHarness.render(NavigationStack { view }, height: 2_400)
         #expect(view.model.response.isEmpty && !view.model.isRunning)
         #expect(view.pending == nil)
+        #expect(view.model.capability == "Unverified on this firmware")
+        #expect(fixture.store.capabilities.reports.isEmpty, "Rendering an endpoint must not imply or perform a capability check")
         if endpoint == .restart {
-            #expect(rendered.visibleText.contains("Review restart"))
-            #expect(rendered.visibleText.contains("Restart is locked in demo mode."))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Restart device"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Restart is locked in demo mode"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Review restart"))
             if view.simpleCommandEffect == nil {
                 #expect(rendered.recognizes("POST /api/system/restart", allowingLineWraps: true))
             }
             return
         }
-        #expect(rendered.recognizes("\(endpoint.method) \(endpoint.path)", allowingLineWraps: true))
         if endpoint == .info {
-            #expect(rendered.visibleText.contains("Read system info"))
-            #expect(rendered.visibleText.contains("System info reads are disabled in demo mode."))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Read system info"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("System info reads are disabled in demo mode"))
             return
         }
+
+        // Specialized endpoint pages intentionally replace the former generic method/path/action
+        // form. Each catalog case still proves its exact route through the resolved endpoint model,
+        // while these pixel assertions require that its own operation and safety/capability state
+        // remain visible. No read or write is invoked by mounting the page.
+        let operation: String
+        let restriction: String
         switch endpoint {
-        case .updatePool(let slot):
-            #expect(rendered.visibleText.contains("Update pool slot"))
-            #expect(view.poolSlot == slot)
-        case .deletePool(let slot):
-            #expect(rendered.visibleText.contains("Delete pool slot"))
-            #expect(view.poolSlot == slot)
-        default:
-            #expect(rendered.visibleText.contains(endpoint.title))
+        case .info, .restart:
+            Issue.record("The endpoint-specific contract above must handle info and restart")
+            return
+        case .asic:
+            operation = "Read configuration"
+            restriction = "Configuration reads are unavailable in demo mode"
+        case .statistics:
+            operation = "Read statistics"
+            restriction = "Statistics reads are unavailable in demo mode"
+        case .dashboardStatistics:
+            if MinerFirmwareAdapter(device: device).statisticsReadPath(for: .dashboardStatistics) == nil {
+                operation = "Dashboard statistics unavailable"
+                restriction = "This miner’s driver provides its readings on Miner Detail"
+            } else {
+                operation = "Read dashboard statistics"
+                restriction = "Statistics reads are unavailable in demo mode"
+            }
+        case .scoreboard:
+            operation = "Read scoreboard"
+            restriction = "Scoreboard reads are unavailable in demo mode"
+        case .wifiScan:
+            operation = "Scan networks"
+            restriction = "Scanning is unavailable in demo mode"
+        case .logs:
+            operation = "Read logs"
+            restriction = "Log reads are unavailable in demo mode"
+        case .identify:
+            operation = "Locate this miner"
+            restriction = "Identify requests are locked in demo mode"
+        case .pause:
+            operation = "Hashing will stop"
+            restriction = "Pause requests are locked in demo mode"
+        case .resume:
+            operation = "Start hashing again"
+            restriction = "Resume requests are locked in demo mode"
+        case .dismissBlockFound:
+            operation = "Clear the miner's alert"
+            restriction = "Alert dismissal is locked in demo mode"
+        case .settings:
+            operation = "Settings JSON"
+            restriction = "Settings updates are locked in demo mode"
+        case .boot:
+            operation = "Firmware partitions"
+            restriction = "Boot changes are locked in demo mode"
+        case .updatePool:
+            operation = "Replacement JSON"
+            restriction = "Pool updates are locked in demo mode"
+        case .deletePool:
+            operation = "Delete request"
+            restriction = "Pool deletion is locked in demo mode"
+        case .otaFirmware:
+            operation = "Firmware OTA update"
+            restriction = "upload locked"
+        case .otaWWW:
+            operation = "Upload web interface"
+            restriction = "upload locked"
+        case .theme:
+            operation = "Read theme"
+            restriction = "Theme reads are unavailable in demo mode"
+        case .updateTheme:
+            operation = "Theme JSON"
+            restriction = "Theme updates are unavailable in demo mode"
+        case .recovery:
+            operation = "Read recovery page"
+            restriction = "Recovery reads are unavailable in demo mode"
+        case .options:
+            operation = "Check capabilities"
+            restriction = "Preflight checks are unavailable in demo mode"
+        case .logWebSocket, .liveWebSocket:
+            Issue.record("WebSocket endpoints are covered by livePanelsRemainDisconnectedInDemo")
+            return
         }
-        #expect(rendered.visibleText.contains("Demo mode: writes are locked"))
-        #expect(rendered.visibleText.contains("An upstream catalog entry is not a capability guarantee"))
-        // OCR observes the words, not the exact typographic ellipsis. Native AX
-        // punctuation and the numeric title glyph remain separate acceptance gaps.
-        let action = MinerRequestSafety.isWrite(endpoint) ? "Review request" : "Send read request"
-        #expect(rendered.visibleText.contains(action))
-        if view.needsJSON {
-            #expect(rendered.visibleText.contains("JSON request body"))
-            #expect(rendered.visibleText.contains("Only included keys will be sent"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains(operation), "Missing operation cue for \(endpoint.id): \(operation)")
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains(restriction), "Missing endpoint-specific lock/capability cue for \(endpoint.id): \(restriction)")
+        if view.needsJSON, endpoint != .boot {
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("JSON request body")
+                    || rendered.visibleText.localizedCaseInsensitiveContains("Settings JSON")
+                    || rendered.visibleText.localizedCaseInsensitiveContains("Replacement JSON")
+                    || rendered.visibleText.localizedCaseInsensitiveContains("Theme JSON"))
         }
         if view.isPool {
-            #expect(rendered.visibleText.contains("NVS slot"))
-            #expect(rendered.visibleText.contains("Slots are persistent IDs"))
-            #expect(rendered.visibleText.contains("not the array position in info.pools"))
             #expect((0...7).contains(view.poolSlot))
+            #expect(view.resolvedEndpoint.path == "/api/system/pools/\(view.poolSlot)")
+            if case .deletePool = endpoint {
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("Reassign the Primary or Fallback pool before deleting this slot"))
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("Review slot deletion"))
+            } else {
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("This replaces the entire slot. Omitted fields use firmware defaults"))
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("Review slot replacement"))
+            }
         }
         if view.isBinary {
-            #expect(rendered.visibleText.contains("High risk: verify board and image compatibility"))
-            #expect(rendered.visibleText.contains("No upload starts until you review and type APPLY"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Check the board and firmware before updating"))
+            if endpoint == .otaFirmware {
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("Verify image compatibility"))
+            } else {
+                #expect(rendered.visibleText.localizedCaseInsensitiveContains("compatible SPIFFS .bin image"))
+            }
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Review the file and type APPLY to start the upload"))
         }
         if endpoint == .statistics {
-            #expect(rendered.visibleText.contains("Column names are case-sensitive"))
+            #expect(rendered.visibleText.localizedCaseInsensitiveContains("Columns (optional)"))
         }
     }
 
