@@ -77,6 +77,22 @@ final class FirmwareUpdateStore {
     private static let storageKey = "app.hashfleet.firmware-update-notices.v1"
     private static let dismissedStorageKey = "app.hashfleet.firmware-update-dismissed.v1"
 
+    #if DEBUG
+    static func seedLoopbackNotices(for devices: [MinerDevice], defaults: UserDefaults) {
+        let notices = Dictionary(uniqueKeysWithValues: devices.map { device in
+            let releaseURL = (try? device.validatedURL())?.appending(path: "release")
+            let notice = FirmwareUpdateNotice(
+                currentVersion: "v2.13.0",
+                releases: [FirmwareRelease(version: "v2.14.0", url: releaseURL)],
+                checkedAt: Date(),
+                checkFailed: false
+            )
+            return (device.id, notice)
+        })
+        defaults.set(try? JSONEncoder().encode(notices), forKey: storageKey)
+    }
+    #endif
+
     init(defaults: UserDefaults = .standard, session: URLSession = .shared) {
         self.defaults = defaults
         self.session = session

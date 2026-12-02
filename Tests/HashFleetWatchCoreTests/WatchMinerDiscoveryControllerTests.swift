@@ -179,6 +179,37 @@ import Testing
         #expect(store.miners == [new])
     }
 
+    @Test func clearingFleetPersistsEmptyListAndDiscardsPendingDiscovery() async throws {
+        let url = temporaryStorageURL()
+        defer { cleanUp(url) }
+        let store = WatchFleetStore(storageURL: url, client: ScriptedClient())
+        try store.addMiner(name: "Saved", address: "192.168.1.31")
+        await store.refresh()
+        #expect(!store.readings.isEmpty)
+
+        let remote = try WatchMiner(name: "Discovered", address: "192.168.1.32")
+        let scanner = ControllerDiscoveryStub(result: result(), isGated: true)
+        let controller = WatchMinerDiscoveryController(discovery: scanner)
+        controller.start(store: store)
+        try await scanner.waitForCalls(1)
+        await scanner.report(WatchDiscoveryProgress(miners: [remote], completedHosts: 42, totalHosts: 253, isPartialSubnet: false), call: 0)
+
+        try store.removeAllMiners()
+        controller.fleetWasCleared()
+        await scanner.complete(result([remote]), call: 0)
+        controller.startAutomaticallyIfNeeded(store: store)
+
+        #expect(store.miners.isEmpty)
+        #expect(store.readings.isEmpty)
+        #expect(!controller.isScanning)
+        #expect(controller.outcome == nil)
+        #expect(controller.foundCount == 0)
+        #expect(await scanner.callCount == 1)
+        let reloaded = WatchFleetStore(storageURL: url, client: ScriptedClient())
+        #expect(reloaded.miners.isEmpty)
+        #expect(reloaded.readings.isEmpty)
+    }
+
     @Test func manuallyAddedEntryDuringScanKeepsItsOwnName() async throws {
         let remote = try WatchMiner(name: "Remote label", address: "192.168.1.31")
         let store = WatchFleetStore(storageURL: nil, client: ScriptedClient())

@@ -62,6 +62,30 @@ MAX_FAN_RPM = 6000
 GHS_PER_MHZ_PER_CHIP = 4.2  # synthetic BM1373-class scale: 385 MHz -> about 1.6 TH/s per chip
 
 
+def _validation_error(key: str, value: Any) -> str | None:
+    expected = WRITABLE.get(key)
+    if expected is None:
+        return f"Unknown field: {key}"
+    if isinstance(value, bool) or not isinstance(value, expected):
+        return f"Invalid type for {key}"
+    if key in LIMITS:
+        low, high = LIMITS[key]
+        if not low <= value <= high:
+            return f"{key} out of range [{low}, {high}]"
+    if isinstance(value, str) and len(value) > 128:
+        return f"{key} too long"
+    return None
+
+
+def _normalize_setting(key: str, value: Any) -> Any:
+    if key in ("core_frequency", "core_voltage"):
+        return int(round(value))
+    if isinstance(value, str) and key.endswith("pool_url"):
+        for prefix in ("stratum+tcp://", "stratum+ssl://"):
+            value = value.removeprefix(prefix)
+    return value
+
+
 class ThorDevice:
     """Thread-safe in-memory ThorOS state for one fixture instance."""
 
@@ -162,32 +186,16 @@ class ThorDevice:
         """Apply a PUT /v2/miner/config body. Returns (status, envelope)."""
         if not isinstance(body, dict) or not body:
             return 400, {"ok": False, "message": "Expected a non-empty JSON object."}
-        changes: dict[str, Any] = {}
-        for key, value in body.items():
-            expected = WRITABLE.get(key)
-            if expected is None:
-                return 400, {"ok": False, "message": f"Unknown field: {key}"}
-            if isinstance(value, bool) or not isinstance(value, expected):
-                return 400, {"ok": False, "message": f"Invalid type for {key}"}
-            if key in LIMITS:
-                low, high = LIMITS[key]
-                if not low <= value <= high:
-                    return 400, {"ok": False, "message": f"{key} out of range [{low}, {high}]"}
-            if isinstance(value, str) and len(value) > 128:
-                return 400, {"ok": False, "message": f"{key} too long"}
-            changes[key] = value
+        changes = dict(body)
+        for key, value in changes.items():
+            if message := _validation_error(key, value):
+                return 400, {"ok": False, "message": message}
         with self._lock:
             for key, value in changes.items():
                 if key in SECRETS:
                     continue  # accepted, never stored or echoed
-                target = {"worker_name": "pool_worker"}.get(key, key)
-                if target in ("core_frequency", "core_voltage"):
-                    value = int(round(value))
-                if isinstance(value, str) and target.endswith("pool_url"):
-                    for prefix in ("stratum+tcp://", "stratum+ssl://"):
-                        if value.startswith(prefix):
-                            value = value[len(prefix):]
-                self.config[target] = value
+                target = "pool_worker" if key == "worker_name" else key
+                self.config[target] = _normalize_setting(target, value)
             if "core_frequency" in changes or "core_voltage" in changes:
                 self.config["Customizefrequency"] = self.config["core_frequency"]
                 self.config["coreCustomizeVoltage"] = self.config["core_voltage"]

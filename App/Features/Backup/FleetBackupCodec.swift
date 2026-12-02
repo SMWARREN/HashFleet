@@ -5,8 +5,8 @@ public enum FleetBackup {
     /// Backups contain private local miner addresses and names. They intentionally exclude passwords,
     /// wallets, raw snapshots, authentication material, and seeds.
     public static let privacyWarning =
-        "Backups include private local miner addresses and names. They never include passwords, wallets, " +
-        "raw snapshots, authentication, or seeds. Share or import a file only when you choose to."
+        "Backups include private local miner addresses and names. They exclude credentials, wallet values, telemetry, " +
+        "and miner settings. Share the file with people you trust."
 
     public static func encode(devices: [MinerDevice]) throws -> Data {
         let document = try FleetBackupDocument(devices: devices)

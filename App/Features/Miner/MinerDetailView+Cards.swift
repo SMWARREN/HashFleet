@@ -1,8 +1,7 @@
 import SwiftUI
 import HashFleetCore
 
-/// Hero and secondary cards of the miner detail screen. Moved out of MinerDetailView.swift
-/// for file/type length; identifiers, wording and behavior are unchanged.
+/// Hero and secondary cards of the miner detail screen.
 extension MinerDetailView {
     var numberFirstDemoNotice: some View {
         Label("Demo · read only", systemImage: "sparkles")
@@ -83,7 +82,7 @@ extension MinerDetailView {
     }
 
     @ViewBuilder
-    func firmwareReleaseRow(_ release: FirmwareRelease) -> some View {
+    func firmwareReleaseRow(_ release: FirmwareRelease, minimumHeight: CGFloat? = nil) -> some View {
         if let url = release.url {
             Link(destination: url) {
                 HStack(spacing: 8) {
@@ -97,7 +96,7 @@ extension MinerDetailView {
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(FleetTheme.accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("detail.firmwareRelease.\(release.version)")
@@ -111,73 +110,93 @@ extension MinerDetailView {
             : FleetFormat.sensor(info, keys: "hashRate", "hashrate")
         let shares = MinerShareSummary(info: info)
         let metrics = compact ? shares.reportedMetrics : shares.metrics
-        return VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            VStack(alignment: .leading, spacing: compact ? 4 : 5) {
-                hashrateHeroHeading(info, compact: compact)
-                if compact {
-                    compactHashrateModelRow(info)
-                } else {
-                    hashrateHeroModelRow(info)
+        let shape = RoundedRectangle(cornerRadius: 24)
+        return VStack(alignment: .leading, spacing: 10) {
+            hashrateHeroHeading(info, compact: compact)
+            HStack(alignment: .center, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
+                    hashrateHeroValue(hashrate, compact: compact)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(hashrateTitle)
+                        .accessibilityValue(hashrate.map { FleetFormat.hashrateWithUnit($0) } ?? "Not reported")
+                        .accessibilityIdentifier(compact ? "detail.previewHashrate" : "detail.hashrate")
+                    if compact {
+                        compactHashrateModelRow(info)
+                    } else {
+                        hashrateHeroModelRow(info)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isXMRig, !dynamicTypeSize.isAccessibilitySize {
+                    Image(FleetArtLoop.brand.staticImageName)
+                        .renderingMode(.original)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: FleetLayout.isMac ? 132 : 98, height: FleetLayout.isMac ? 96 : 74)
+                        .scaleEffect(1.16)
+                        .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(FleetTheme.hashrateSecondary)
-            if compact {
-                hashrateHeroValue(hashrate, compact: true)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Sample hashrate")
-                    .accessibilityValue(hashrate.map { FleetFormat.hashrateWithUnit($0) } ?? "Not reported")
-                    .accessibilityIdentifier("detail.previewHashrate")
-            } else {
-                hashrateHeroValue(hashrate)
-            }
             if !metrics.isEmpty {
-                Rectangle()
-                    .fill(FleetTheme.hashrateInk.opacity(0.14))
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
+                Divider().accessibilityHidden(true)
                 sharesSummary(metrics, accepted: shares.sharesAccepted, compact: compact)
             }
             if !usesNumberFirstDetail || store.isDemo {
                 sampleAge
                     .fleetFont(.caption2)
-                    .foregroundStyle(FleetTheme.hashrateSecondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .fleetCard(padding: compact ? 12 : 16, fill: FleetTheme.hashrateSurface, border: .clear,
-                   cornerRadius: compact ? 16 : 24)
+        .foregroundStyle(FleetTheme.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(colors: [FleetWelcomeLighting.amber.opacity(0.42), FleetTheme.separator,
+                                        FleetWelcomeLighting.amber.opacity(0.20)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var hashrateTitle: String {
+        if store.isDemo { return "SAMPLE HASHRATE" }
+        if snapshot?.error != nil { return "LAST KNOWN HASHRATE" }
+        return isLive ? "LIVE HASHRATE" : "LATEST HASHRATE"
     }
 
     func hashrateHeroHeading(_ info: MinerInfo, compact: Bool = false) -> some View {
         let poolContext = MinerMiningContext.resolve(info: info)
-        let poolTitle = poolContext.pool == nil ? "POOL NOT REPORTED" : poolContext.providerLabel.uppercased()
-        let readingTitle = store.isDemo
-            ? "SAMPLE HASHRATE"
-            : (snapshot?.error != nil
-                ? "LAST KNOWN HASHRATE"
-                : (isLive ? "LIVE HASHRATE" : "LATEST HASHRATE"))
-        let stacked = compact && dynamicTypeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        let poolTitle = poolContext.pool == nil ? "Pool not reported" : poolContext.providerLabel
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 7))
         return layout {
-            Label(readingTitle, systemImage: "waveform.path")
-                .fleetFont(.caption2, weight: .medium, design: .monospaced)
-                .foregroundStyle(FleetTheme.hashrateAccent)
+            Label(hashrateTitle, systemImage: "waveform.path")
+                .fleetFont(.caption, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.accent)
                 .lineLimit(stacked ? nil : 1)
                 .minimumScaleFactor(0.75)
+                .accessibilityAddTraits(.isHeader)
             if !stacked { Spacer(minLength: 6) }
             if !compact || poolContext.pool != nil {
-                HStack(alignment: .center, spacing: 5) {
-                    Text(poolTitle)
-                        .fleetFont(.caption2, weight: .medium, design: .monospaced)
-                        .lineLimit(stacked ? nil : 1)
-                        .minimumScaleFactor(0.75)
+                HStack(alignment: .center, spacing: 6) {
                     if let coin = poolContext.pool?.coin {
                         CoinGeckoIcon(coin: coin, fallbackTicker: miningMarket?.ticker ?? coin.ticker, size: 18)
                             .frame(width: 18, height: 18)
                             .accessibilityHidden(true)
                     }
+                    Text(poolTitle)
+                        .fleetFont(.caption, weight: .semibold)
+                        .lineLimit(stacked ? nil : 1)
+                        .minimumScaleFactor(0.75)
                 }
+                .foregroundStyle(FleetTheme.ink)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(FleetTheme.ink.opacity(0.055), in: Capsule())
             }
         }
         .accessibilityIdentifier("detail.poolContext")
@@ -195,10 +214,10 @@ extension MinerDetailView {
                 reportedSeconds: info.raw["uptimeSeconds"]?.intValue,
                 observedAt: snapshot?.updatedAt,
                 identifier: "detail.uptime",
-                color: FleetTheme.hashrateSecondary
+                color: FleetTheme.secondary
             )
         }
-        .lineLimit(1)
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         .minimumScaleFactor(0.75)
     }
 
@@ -216,28 +235,45 @@ extension MinerDetailView {
                 if let uptime {
                     if chip != nil, !stacked { Text("·").accessibilityHidden(true) }
                     MinerUptimeLabel(reportedSeconds: uptime, observedAt: nil,
-                                     identifier: "detail.uptime", color: FleetTheme.hashrateSecondary)
+                                     identifier: "detail.uptime", color: FleetTheme.secondary)
                 }
             }
         }
     }
 
+    @ViewBuilder
     func hashrateHeroValue(_ hashrate: Double?, compact: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            let value = hashrate.map { FleetFormat.hashrate($0) } ?? "Not reported"
-            Text(value)
-                .fleetDisplayFont(role: compact ? .large44 : .hero32, weight: compact ? .semibold : .medium)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                // A live read replaces the digits in place; the old sample never fades out.
-                .fleetHeadlineNumericUpdate(value, reduceMotion: reduceMotion || (compact && !store.isDemo))
-            if let hashrate {
+        if let hashrate {
+            let value = FleetFormat.hashrate(hashrate)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(value)
+                    .fleetDisplayFont(role: .extraLarge64, weight: .bold)
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .fleetHeadlineNumericUpdate(value, reduceMotion: reduceMotion || (compact && !store.isDemo))
                 Text(FleetFormat.hashrateUnit(hashrate))
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.hashrateSecondary)
+                    .fleetFont(.subheadline, weight: .medium)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
+            .foregroundStyle(FleetTheme.ink)
+        } else {
+            Label {
+                Text("Not reported")
+                    .fleetFont(.title2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+            } icon: {
+                Image(systemName: "waveform.slash")
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(FleetTheme.hashrateInk)
     }
 
     private func sharesSummary(_ metrics: [MinerShareSummary.Metric], accepted: Int?, compact: Bool) -> some View {
@@ -250,12 +286,12 @@ extension MinerDetailView {
                 VStack(alignment: .leading, spacing: compact ? 1 : 3) {
                     Text(metric.title)
                         .fleetFont(.caption2)
-                        .foregroundStyle(FleetTheme.hashrateSecondary)
+                        .foregroundStyle(FleetTheme.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (compact ? 2 : 1))
                         .minimumScaleFactor(0.7)
                     Text(metric.value)
-                        .fleetFont(.caption, weight: .semibold, design: .monospaced)
-                        .foregroundStyle(FleetTheme.hashrateInk)
+                        .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+                        .foregroundStyle(FleetTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .minimumScaleFactor(0.7)
                         .fleetNumericUpdate(metric.value, reduceMotion: reduceMotion)

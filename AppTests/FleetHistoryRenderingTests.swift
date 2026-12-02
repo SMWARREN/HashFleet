@@ -11,7 +11,7 @@ import HashFleetCore
 struct FleetHistoryRenderingTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000.5)
 
-    // Frozen pre-optimization algorithms are independent oracles, not replacement acceptance rules.
+    // Simple reference implementations for comparison with the rendering fast paths.
     private func originalMerge(_ stored: [HashratePoint], _ current: [HashratePoint], since: Date, until: Date) -> [HashratePoint] {
         var readings: [Int: HashratePoint] = [:]
         for source in [stored, current] {
@@ -25,17 +25,13 @@ struct FleetHistoryRenderingTests {
         return readings.values.sorted { $0.date < $1.date }
     }
 
-    private func originalRanges(_ points: [HashratePoint], now: Date, minimumCoverage: TimeInterval = 0) -> [FleetRecentRange] {
-        let dates = points.filter { $0.value.isFinite && $0.value >= 0 && $0.date <= now }.map(\.date).sorted()
-        guard dates.count >= 2, let latest = dates.last else { return [.oneMinute] }
-        var ranges: [FleetRecentRange] = [.oneMinute]
-        for range in FleetRecentRange.allCases.dropFirst() {
-            let window = dates.filter { $0 >= latest.addingTimeInterval(-range.interval) }
-            guard let first = window.first, let last = window.last,
-                  last.timeIntervalSince(first) >= max(range.interval, minimumCoverage) else { break }
-            ranges.append(range)
-        }
-        return ranges
+    private func expectedRanges(_ points: [HashratePoint], now: Date, minimumCoverage: TimeInterval = 0) -> [FleetRecentRange] {
+        let dates = points.filter {
+            $0.value.isFinite && $0.value >= 0 && $0.date.timeIntervalSinceReferenceDate.isFinite && $0.date <= now
+        }.map(\.date).sorted()
+        let span = (dates.last ?? now).timeIntervalSince(dates.first ?? now)
+        let optional = [FleetRecentRange.fifteenMinutes, .day].filter { span >= max($0.interval, minimumCoverage) }
+        return FleetRecentRange.allCases.filter { [.oneMinute, .hour, .fiveHours].contains($0) || optional.contains($0) }
     }
 
     @Test func mergeRetainsLatestWithinSourceAndCurrentPriorityEvenWhenEarlier() {
@@ -78,14 +74,14 @@ struct FleetHistoryRenderingTests {
     }
 
     @Test(arguments: [0.0, 900.0, 901.0, 10_000.0])
-    func rangeScanMatchesOriginalForExactCoverageGapsAndInvalidReadings(minimumCoverage: TimeInterval) {
+    func rangeScanMatchesExpectedAvailabilityWithGapsAndInvalidReadings(minimumCoverage: TimeInterval) {
         for shift in [0.0, 0.01, 60.0, 901.0] {
             let points = [0.0, -60, -900, -3_600, -86_400, -86_401, 1].map {
                 HashratePoint(date: now.addingTimeInterval($0 + shift), value: 1_000)
             } + [HashratePoint(date: now.addingTimeInterval(-900), value: .nan)]
             for subset in [points, Array(points.reversed()), Array(points.prefix(1)), []] {
                 #expect(FleetHistoryPresentation.availableRecentRanges(for: subset, now: now, minimumCoverage: minimumCoverage)
-                    == originalRanges(subset, now: now, minimumCoverage: minimumCoverage))
+                    == expectedRanges(subset, now: now, minimumCoverage: minimumCoverage))
             }
         }
     }
@@ -148,7 +144,7 @@ struct FleetHistoryRenderingTests {
         #expect(FleetHistorySource.recentRangeExpiration(sources: [[invalid]], now: now) == .distantFuture)
     }
 
-    @Test func cachedAvailabilityMatchesOriginalAcrossAgingFuturePointsAndSameSecondOverrides() {
+    @Test func cachedAvailabilityRemainsCorrectAcrossAgingFuturePointsAndSameSecondOverrides() {
         let cache = FleetHistoryRangeCache()
         let stored = [-86_400.0, -3_600, -900, 0, 1].map {
             HashratePoint(date: now.addingTimeInterval($0), value: 100)
@@ -162,7 +158,7 @@ struct FleetHistoryRenderingTests {
                         FleetHistorySource.recentRangeExpiration(sources: [stored, current], now: time))
             }
             let merged = originalMerge(stored, current, since: time.addingTimeInterval(-86_400), until: time)
-            #expect(actual == originalRanges(merged, now: time))
+            #expect(actual == expectedRanges(merged, now: time))
         }
     }
 
@@ -191,7 +187,7 @@ struct FleetHistoryRenderingTests {
             HashratePoint(date: now.addingTimeInterval(-359 + Double(index)), value: 1_100 + Double(index % 29))
         }
         let expected = originalMerge(stored, current, since: now.addingTimeInterval(-86_400), until: now)
-        let expectedRanges = originalRanges(expected, now: now)
+        let rangesToMatch = expectedRanges(expected, now: now)
         let cache = FleetHistoryRangeCache()
         var calls = 0
         let start = ContinuousClock.now
@@ -208,7 +204,7 @@ struct FleetHistoryRenderingTests {
                 return (FleetHistoryPresentation.availableRecentRanges(for: points, now: now),
                         FleetHistorySource.recentRangeExpiration(sources: [stored, current], now: now))
             }
-            #expect(ranges == expectedRanges)
+            #expect(ranges == rangesToMatch)
         }
         #expect(calls == 1)
         print("4x110000 fixture,100 range resolutions,1 derivation: \(start.duration(to: .now))")

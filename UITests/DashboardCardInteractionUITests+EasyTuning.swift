@@ -149,15 +149,16 @@ extension DashboardCardInteractionUITests {
             XCTAssertTrue(apply.isEnabled)
         }
         apply.tap()
-        let confirmation = app.alerts["Apply tuning change?"]
+        let confirmation = app.staticTexts["tuningSession.confirmation.title"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
         XCTAssertTrue(server.writes.isEmpty, "Opening confirmation never sends settings")
-        confirmation.buttons["Cancel"].tap()
+        app.buttons["tuningSession.confirmation.cancel"].tap()
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
         XCTAssertTrue(server.writes.isEmpty)
         XCTAssertTrue(apply.isHittable)
         apply.tap()
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        confirmation.buttons["Apply"].tap()
+        app.buttons["tuningSession.confirmation.apply"].tap()
         let outcome = app.staticTexts["tuningSession.status"]
         XCTAssertTrue(outcome.waitForExistence(timeout: 10))
         XCTAssertTrue(outcome.label.contains("Verified"), outcome.label)

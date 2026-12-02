@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react'
 
-export type IconName = 'arrow' | 'arrow-up' | 'mac' | 'phone' | 'watch' | 'terminal' | 'grid' | 'bolt' | 'chart' | 'shield' | 'code' | 'wifi' | 'check' | 'chevron' | 'close' | 'menu' | 'settings' | 'globe' | 'cpu' | 'thermometer' | 'copy' | 'plus' | 'search' | 'bell' | 'external' | 'sun' | 'moon' | 'download' | 'info'
+export type IconName = 'arrow' | 'arrow-up' | 'mac' | 'phone' | 'tablet' | 'watch' | 'terminal' | 'grid' | 'bolt' | 'chart' | 'shield' | 'code' | 'wifi' | 'check' | 'chevron' | 'close' | 'menu' | 'settings' | 'globe' | 'cpu' | 'thermometer' | 'copy' | 'plus' | 'search' | 'bell' | 'external' | 'sun' | 'moon' | 'download' | 'info'
 const paths: Record<IconName, string> = {
   arrow: 'M4 12h15m-6-6 6 6-6 6',
   'arrow-up': 'M5 19 19 5M5 5h14v14',
   mac: 'M3 4h18v12H3zM8 21h8M12 16v5',
   phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm3 17h4',
+  tablet: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm5 15h4',
   watch: 'M8 6V2h8v4M8 18v4h8v-4M8 6h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm4 3v3l2 1m5-4h2',
   terminal: 'M4 6l6 6-6 6m9 0h7',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

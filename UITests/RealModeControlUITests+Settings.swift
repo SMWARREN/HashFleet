@@ -1,6 +1,71 @@
 import XCTest
 
 extension RealModeControlUITests {
+    func testCurrentRequestJSONEditorInBothAppearances() throws {
+        let server = try LoopbackMinerServer()
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        defer { app.terminate(); server.stop() }
+        let port = try XCTUnwrap(try server.start().split(separator: ":").last)
+
+        for appearance in ["dark", "light"] {
+            app.launchArguments = ["--ui-testing", "--ui-test-loopback-review-port=\(port)",
+                                   "--ui-test-loopback-manual-refresh", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+            openCurrentRequestJSONEditor(app)
+            let editor = app.textViews["custom_json.editor"]
+            let stage = app.buttons["custom_json.stage_review"]
+            XCTAssertTrue(app.staticTexts["custom_json.title"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["custom_json.paste"].exists)
+            XCTAssertTrue(app.buttons["custom_json.import_file"].exists)
+            reveal(stage, in: app)
+            stage.tap()
+            XCTAssertTrue(app.staticTexts["custom_json.error"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Custom JSON"].exists)
+            reveal(editor, in: app, direction: .down)
+
+            let json = #"{"customFeature":{"enabled":true,"counter":18446744073709551615}}"#
+            replaceText(editor, with: json, in: app)
+            let navigation = app.navigationBars["Custom JSON"]
+            assertFleetEditingFieldAboveKeyboard(editor, in: app, navigation: navigation)
+            let format = navigation.buttons["Format"]
+            XCTAssertTrue(format.isHittable)
+            format.tap()
+            let done = navigation.buttons["custom_json.done"]
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["custom_json.feedback"].exists)
+            XCTAssertFalse(app.staticTexts["custom_json.error"].exists)
+            XCTAssertTrue((editor.value as? String)?.contains("18446744073709551615") == true)
+            reveal(app.staticTexts["custom_json.title"], in: app, direction: .down)
+            recordScreenshot("51-iphone-\(appearance)", app: app)
+            if appearance == "light" {
+                try stageAndCancelCustomJSON(app: app, server: server)
+            }
+            XCTAssertTrue(server.writes.isEmpty)
+            app.terminate()
+        }
+    }
+
+    func openCurrentRequestJSONEditor(_ app: XCUIApplication) {
+        let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
+        reveal(miner, in: app)
+        assertBecomesOnline(miner)
+        miner.tap()
+        let settings = app.buttons["detail.previewControls.settings"]
+        reveal(settings, in: app)
+        settings.tap()
+        let tools = app.buttons["settings.preview.tools"]
+        reveal(tools, in: app)
+        tools.tap()
+        let custom = app.buttons["settings.customJSON"]
+        reveal(custom, in: app)
+        custom.tap()
+        XCTAssertTrue(app.textViews["custom_json.editor"].waitForExistence(timeout: 5))
+    }
+
     func testCustomJSONStagesUnknownFieldsButNeverBypassesTypedConfirmation() throws {
         let server = try LoopbackMinerServer()
         let app = XCUIApplication()

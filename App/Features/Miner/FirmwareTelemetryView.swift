@@ -1,6 +1,90 @@
 import SwiftUI
 import HashFleetCore
 
+struct MinerFirmwareTelemetryPage: View {
+    let device: MinerDevice
+    let store: FleetStore
+
+    private var snapshot: MinerSnapshot? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        // Keep the detail route open while exercising loss of its telemetry data source.
+        if arguments.contains("--ui-testing") && arguments.contains("--ui-test-firmware-snapshot-unavailable") {
+            return nil
+        }
+        #endif
+        return store.snapshot(for: device.id)
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: MinerSnapshotFreshness.refreshInterval)) { context in
+            if let snapshot, let info = snapshot.info {
+                let observedAt = snapshot.completeSnapshotAt ?? snapshot.updatedAt
+                ScrollView {
+                    pageContent {
+                        FirmwareTelemetryView(
+                            info: info, observedAt: observedAt, minerIdentity: device.id.uuidString,
+                            isCached: snapshot.isCached, error: snapshot.error,
+                            isReconnecting: snapshot.isReconnecting,
+                            freshness: MinerSnapshotFreshness(updatedAt: observedAt, now: context.date),
+                            initiallyExpanded: true
+                        )
+                    }
+                }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    pageContent { unavailableNotice }.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { pageContent { unavailableNotice } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .navigationTitle("Firmware telemetry")
+        .navigationBarTitleDisplayMode(.inline)
+        .background(FleetTheme.canvas)
+    }
+
+    private func pageContent<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(device.name)
+                .fleetFont(.title2, weight: .bold)
+                .accessibilityAddTraits(.isHeader)
+            if store.isDemo {
+                Label("Simulated readings", systemImage: "sparkles")
+                    .fleetFont(.caption, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+            }
+            content()
+        }
+        .fleetPageContainer()
+    }
+
+    private var unavailableNotice: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "cpu")
+                .fleetFont(.title2, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 48, height: 48)
+                .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Firmware readings unavailable")
+                    .fleetFont(.title3, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("detail.firmwareTelemetry.unavailable.title")
+                Text("Waiting for a snapshot from this miner.")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityIdentifier("detail.firmwareTelemetry.unavailable.message")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fleetCard(padding: 16, fill: FleetTheme.surface, border: FleetTheme.separator, cornerRadius: 16)
+    }
+}
+
 /// Read-only ASIC domain readings and pool selection diagnostics for the current real snapshot.
 struct FirmwareTelemetryView: View {
     let info: MinerInfo
@@ -53,68 +137,21 @@ struct FirmwareTelemetryView: View {
     }
 
     var body: some View {
+        let domains = domains
         VStack(alignment: .leading, spacing: 12) {
             if isRetained {
-                Text(isReconnecting ? "Refreshing. The readings below are retained." : "The readings below are retained from the last available snapshot.")
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                retainedNotice
             }
-            DisclosureGroup(isExpanded: $isDomainsExpanded) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if domains.isEmpty {
-                        Label("Per-ASIC domain telemetry is not reported by this firmware.", systemImage: "info.circle")
-                            .fleetFont(.footnote)
-                            .foregroundStyle(FleetTheme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("detail.asicTelemetry.unsupported")
-                    } else {
-                        VStack(alignment: .leading, spacing: 0) {
-                            FirmwareTelemetryGridLayout(
-                                accessibilitySize: dynamicTypeSize.isAccessibilitySize
-                            ) {
-                                ForEach(domains) { domain in
-                                    domainRow(domain)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityLabel("ASIC chip and domain readings")
-                        .accessibilityIdentifier("detail.asicTelemetry.grid")
-                        Text(
-                            "Ordered observed samples: left is older, right is newer. " +
-                            "History stays on this screen and resets when miner identity, " +
-                            "firmware, uptime session, or domain layout changes."
-                        )
-                            .fleetFont(.caption2)
-                            .foregroundStyle(FleetTheme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.top, 8)
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(isRetained ? "Last known ASIC hashrate" : "ASIC hashrate", systemImage: "cpu")
-                        .fleetFont(.headline)
-                        .foregroundStyle(FleetTheme.ink)
-                    Text(domains.isEmpty
-                         ? "Per-domain readings are not reported"
-                         : "\(domains.count) chip-domain readings · observed GH/s")
-                        .fleetFont(.caption)
-                        .foregroundStyle(FleetTheme.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(isDomainsExpanded ? "Expanded" : "Collapsed")
-                .accessibilityHint("Shows read-only ASIC chip and domain hashrate readings")
-                .accessibilityIdentifier("detail.asicTelemetry.disclosure")
-            }
-            Divider()
-            poolStatus.accessibilityElement(children: .contain)
+            poolStatus
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("detail.poolDiagnostics")
+            if domains.isEmpty {
+                missingDomainReadings
+            } else {
+                domainDisclosure(domains)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: FleetSurfaceSpacing.cardInset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.firmwareTelemetry")
         .onAppear { recordCurrentSnapshot() }
@@ -124,32 +161,141 @@ struct FirmwareTelemetryView: View {
         .onChange(of: isReconnecting) { _, _ in recordCurrentSnapshot() }
     }
 
+    private var retainedNotice: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: isReconnecting ? "clock.arrow.circlepath" : "clock")
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.warning)
+                .frame(width: 42, height: 42)
+                .background(FleetTheme.warning.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+
+            Text(isReconnecting
+                 ? "Refreshing. The readings below are retained."
+                 : "The readings below are retained from the last available snapshot.")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("detail.firmwareTelemetry.retained")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, fill: FleetTheme.surface,
+                   border: FleetTheme.warning.opacity(0.34), cornerRadius: 16)
+    }
+
+    private var missingDomainReadings: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "cpu")
+                    .fleetFont(.title3, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(FleetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Per-domain hashrate unavailable")
+                        .fleetFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.asicTelemetry.unsupported")
+                    Text(isRetained
+                         ? "The last available snapshot had no hashrate readings for individual chips or domains."
+                         : "The latest firmware response had no hashrate readings for individual chips or domains.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("detail.asicTelemetry.unsupportedDetail")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let hashrate = FleetMetricTotal.reading(info, keys: FleetTotals.hashrateKeys) {
+                Divider().accessibilityHidden(true)
+                LabeledContent {
+                    Text(FleetFormat.hashrateWithUnit(hashrate))
+                        .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+                        .foregroundStyle(FleetTheme.ink)
+                        .fixedSize(horizontal: true, vertical: false)
+                } label: {
+                    Text(isRetained ? "Last known miner total" : "Miner total hashrate")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("detail.asicTelemetry.minerTotal")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 16, border: FleetTheme.accent.opacity(0.23), cornerRadius: 16)
+    }
+
+    private func domainDisclosure(_ domains: [FirmwareTelemetryDomainSample]) -> some View {
+        DisclosureGroup(isExpanded: $isDomainsExpanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                if domains.contains(where: { $0.nominalHashrateGHs != nil }) {
+                    Label("Dashed line shows nominal hashrate", systemImage: "line.horizontal.3")
+                        .fleetFont(.caption2)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+                FirmwareTelemetryGridLayout(accessibilitySize: dynamicTypeSize.isAccessibilitySize) {
+                    ForEach(domains) { domain in
+                        domainRow(domain)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("ASIC chip and domain readings")
+                .accessibilityIdentifier("detail.asicTelemetry.grid")
+                Text(
+                    "Samples run oldest to newest. History resets when the miner, firmware, " +
+                    "uptime session, or domain layout changes."
+                )
+                    .fleetFont(.caption2)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 8)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(isRetained ? "Last known ASIC hashrate" : "ASIC hashrate", systemImage: "cpu")
+                    .fleetFont(.headline)
+                    .foregroundStyle(FleetTheme.ink)
+                Text("\(domains.count) chip-domain readings · observed GH/s")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isDomainsExpanded ? "Expanded" : "Collapsed")
+            .accessibilityHint("Shows read-only ASIC chip and domain hashrate readings")
+            .accessibilityIdentifier("detail.asicTelemetry.disclosure")
+        }
+        .tint(FleetTheme.accent)
+        .fleetCard(padding: 12, border: isRetained ? FleetTheme.warning.opacity(0.24) : FleetTheme.separator,
+                   cornerRadius: 16)
+    }
+
     private func domainRow(_ domain: FirmwareTelemetryDomainSample) -> some View {
-        let label = "Chip \(domain.chipIndex + 1), domain \(domain.domainIndex + 1)"
+        let label = "Chip \(domain.chipIndex + 1) · Domain \(domain.domainIndex + 1)"
         let nominal = domain.nominalHashrateGHs
         let values = history.samples.compactMap { $0.values[domain.id] }
         return VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    domainLabel(label)
-                    domainReading(domain.hashrateGHs)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: 6) {
-                    domainLabel(label)
-                    domainReading(domain.hashrateGHs)
-                }
-            }
+            Text(label)
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(FleetFormat.measurement(domain.hashrateGHs, unit: "GH/s", decimals: 1))
+                .fleetFont(.title3, weight: .bold, design: .rounded)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
             if let nominal, nominal.isFinite, nominal > 0 {
-                let percentage = (domain.hashrateGHs / nominal * 100)
-                    .formatted(.number.precision(.fractionLength(0)))
+                let percentage = domain.hashrateGHs / nominal * 100
                 let reference = "Nominal \(FleetFormat.measurement(nominal, unit: "GH/s", decimals: 1))"
-                ViewThatFits(in: .horizontal) {
-                    Text("\(reference) · \(percentage)% of nominal")
-                        .fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reference)
-                        Text("\(percentage)% of nominal")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reference)
+                    if percentage.isFinite {
+                        Text("\(percentage.formatted(.number.precision(.fractionLength(0))))% of nominal")
+                            .foregroundStyle(FleetTheme.accent)
                     }
                 }
                 .fleetFont(.caption2)
@@ -175,53 +321,67 @@ struct FirmwareTelemetryView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail.asicDomain.\(domain.chipIndex).\(domain.domainIndex)")
         .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FleetTheme.raised, in: Rectangle())
-        .overlay(Rectangle().strokeBorder(FleetTheme.separator.opacity(0.4), lineWidth: 0.75))
-    }
-
-    private func domainLabel(_ label: String) -> some View {
-        Text(label)
-            .fleetFont(.subheadline, weight: .semibold)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func domainReading(_ value: Double) -> some View {
-        Text(FleetFormat.measurement(value, unit: "GH/s", decimals: 1))
-            .fleetFont(.caption, weight: .semibold, design: .monospaced)
-            .monospacedDigit()
-            .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 11))
+        .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(FleetTheme.separator) }
     }
 
     private var poolStatus: some View {
         let diagnostics = MinerPoolDiagnostics(info: info)
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 8) {
             Label("Pool connection", systemImage: "server.rack")
-                .fleetFont(.subheadline, weight: .semibold)
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.accent)
+                .accessibilityAddTraits(.isHeader)
+            if let error = diagnostics.primaryError, !error.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        poolSelection(diagnostics)
+                            .frame(minWidth: 230, maxWidth: .infinity, alignment: .leading)
+                        primaryPoolIssue(error)
+                            .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        poolSelection(diagnostics)
+                        primaryPoolIssue(error)
+                    }
+                }
+            } else {
+                poolSelection(diagnostics)
+            }
             if let banner = diagnostics.banner, !banner.isEmpty {
                 Text(banner).fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("detail.poolDiagnostics.banner")
             }
-            if let error = diagnostics.primaryError, !error.isEmpty {
-                LabeledContent("Primary pool issue", value: error)
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("detail.poolDiagnostics.primaryError")
-            }
-            HStack(spacing: 8) {
-                Text(fallbackLabel(diagnostics.usingFallback))
-                    .fleetFont(.caption, weight: .medium)
-                    .foregroundStyle(diagnostics.usingFallback == true ? FleetTheme.warning : FleetTheme.secondary)
-                Spacer(minLength: 4)
-                Text(diagnostics.transportLabel)
-                    .fleetFont(.caption2, design: .monospaced)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("detail.poolDiagnostics.transport")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 16)
+    }
+
+    private func poolSelection(_ diagnostics: MinerPoolDiagnostics) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(fallbackLabel(diagnostics.usingFallback))
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(diagnostics.usingFallback == true ? FleetTheme.warning : FleetTheme.ink)
+            Text(diagnostics.transportLabel)
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.poolDiagnostics.transport")
+    }
+
+    private func primaryPoolIssue(_ error: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Primary pool issue").fleetFont(.caption, weight: .semibold)
+            Text(error).fleetFont(.caption)
+        }
+        .foregroundStyle(FleetTheme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.poolDiagnostics.primaryError")
     }
 
     private func fallbackLabel(_ usingFallback: Bool?) -> String {
@@ -255,7 +415,7 @@ struct FirmwareTelemetryView: View {
 }
 
 enum FirmwareTelemetryGridMetrics {
-    static let minimumTileWidth: CGFloat = 156
+    static let minimumTileWidth: CGFloat = 144
     static let spacing: CGFloat = 12
     static let maximumColumns = 4
 

@@ -7,6 +7,50 @@ import HashFleetCore
 /// Wide-window arrangement for the dashboard (iPad and the iPad app on a Mac). Phones keep the
 /// existing single column because their width never reaches the two-column threshold.
 extension DashboardView {
+    func fleetMenu(onRefresh: @escaping () -> Void) -> some View {
+        FleetPageNavigationStack {
+            FleetSidebarView(
+                selection: Binding(
+                    get: { nil },
+                    set: { if let destination = $0 { selectFleetMenuDestination(destination) } }
+                ),
+                store: store,
+                insights: insights,
+                showingAddMiner: Binding(
+                    get: { false },
+                    set: { if $0 { routeToDashboardPage(.addMiner) } }
+                ),
+                onRefresh: onRefresh,
+                showsAsMenu: true
+            )
+            .navigationTitle("Fleet Menu")
+            .navigationBarTitleDisplayMode(.inline)
+            .fleetPerformanceScreen("Fleet Menu")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { showingSideMenu = false }
+                        .accessibilityIdentifier("fleetMenu.done")
+                }
+            }
+        }
+        .fleetPageSheet()
+    }
+
+    private func selectFleetMenuDestination(_ destination: FleetSidebarDestination) {
+        switch destination {
+        case .overview: routeToDashboardPage(.overview)
+        case .miner(let id): routeToDashboardPage(.miner(id))
+        case .network: routeToDashboardPage(.network)
+        case .energy: routeToDashboardPage(.energy)
+        case .achievements: routeToDashboardPage(.achievements)
+        case .reports: routeToDashboardPage(.reports)
+        case .backup: routeToDashboardPage(.backup)
+        case .monitoring, .preferences: routeToDashboardPage(.settings)
+        case .about: routeToDashboardPage(.about)
+        case .support: routeToDashboardPage(.support)
+        }
+    }
+
     func isWideDashboard(_ viewport: GeometryProxy) -> Bool {
         FleetLayout.usesTwoColumns(
             width: FleetLayout.dashboardAvailableWidth(for: viewport.size.width),
@@ -38,37 +82,6 @@ extension DashboardView {
     }
 }
 
-/// Navigation targets accessible directly from the Mac / wide sidebar.
-enum FleetSidebarDestination: Hashable, Identifiable, Sendable {
-    case overview
-    case miner(UUID)
-    case network
-    case energy
-    case achievements
-    case reports
-    case backup
-    case monitoring
-    case preferences
-    case about
-    case support
-
-    var id: String {
-        switch self {
-        case .overview: return "overview"
-        case .miner(let id): return "miner-\(id.uuidString)"
-        case .network: return "network"
-        case .energy: return "energy"
-        case .achievements: return "achievements"
-        case .reports: return "reports"
-        case .backup: return "backup"
-        case .monitoring: return "monitoring"
-        case .preferences: return "preferences"
-        case .about: return "about"
-        case .support: return "support"
-        }
-    }
-}
-
 /// The dedicated macOS and wide iPad sidebar view giving direct access to all fleet features.
 struct FleetSidebarView: View {
     @Binding var selection: FleetSidebarDestination?
@@ -77,18 +90,21 @@ struct FleetSidebarView: View {
     @Binding var showingAddMiner: Bool
     var onRefresh: () -> Void
     var onSelect: ((FleetSidebarDestination) -> Void)?
+    var showsAsMenu = false
 
     @State private var searchText = ""
     @State private var confirmingDeleteAll = false
     @State private var showsMoreTools = false
+    @FocusState private var minerSearchFocused: Bool
     #if os(macOS)
     @State private var showsSidebarSearch = false
-    @FocusState private var sidebarSearchFocused: Bool
     @FocusState private var focusedDestination: FleetSidebarDestination?
     #endif
 
+    private var searchQuery: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var filteredDevices: [MinerDevice] {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        let query = searchQuery.lowercased()
         guard !query.isEmpty else { return store.visibleDevices }
         return store.visibleDevices.filter { device in
             device.name.lowercased().contains(query) ||
@@ -102,38 +118,31 @@ struct FleetSidebarView: View {
     private var additionalDestinations: [FleetSidebarDestination] { [.backup, .about, .support] }
 
     var body: some View {
+        let results = filteredDevices
         VStack(spacing: 0) {
             #if os(macOS)
             if showsSidebarSearch {
-                HStack {
-                    TextField("Filter miners…", text: $searchText)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($sidebarSearchFocused)
-                        .accessibilityIdentifier("sidebar.search")
-                    Button("Close filter", systemImage: "xmark") { closeSidebarSearch() }
-                        .labelStyle(.iconOnly)
-                        .help("Close miner filter")
+                HStack(alignment: .top, spacing: 4) {
+                    minerSearch(identifier: "sidebar.search", count: results.count)
+                    Button("Done") { closeSidebarSearch() }
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(minWidth: 44, minHeight: 46)
+                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .help("Close miner search (Esc)")
+                        .accessibilityIdentifier("sidebar.search.done")
                 }
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .onExitCommand { closeSidebarSearch() }
             }
             #endif
-            FleetSidebarList(selection: $selection) {
+            FleetSidebarList(selection: $selection, showsAsMenu: showsAsMenu) {
                 Section {
-                    sidebarDestinationRow(.overview) {
-                        HStack {
-                            FleetSidebarTileLabel(title: "Overview", destination: .overview)
-                            Spacer()
-                            if store.totalHashrate > 0 {
-                                Text(FleetFormat.hashrateWithUnit(store.totalHashrate))
-                                    .font(FleetTheme.mono(10))
-                                    .fleetPillPadding()
-                                    .background(FleetTheme.surface, in: Capsule())
-                            }
-                        }
-                    }
+                    overviewRow
                 } header: {
-                    sidebarSectionHeader("Fleet")
+                    if !showsAsMenu { sidebarSectionHeader("Fleet") }
                 }
 
                 Section {
@@ -144,34 +153,38 @@ struct FleetSidebarView: View {
                     minerSectionHeading
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                    #else
+                    if showsAsMenu {
+                        minerSectionHeading
+                            .modifier(FleetMenuRowInsets(enabled: true))
+                    }
                     #endif
-                    ForEach(filteredDevices) { device in
+                    if showsAsMenu && store.visibleDevices.count > 1 {
+                        minerSearch(identifier: "fleetMenu.search", count: results.count)
+                            .modifier(FleetMenuRowInsets(enabled: true))
+                    }
+                    ForEach(results) { device in
                         sidebarDestinationRow(.miner(device.id)) {
                             MinerSidebarRow(
                                 device: device,
                                 snapshot: store.snapshots[device.id],
                                 isDemo: store.isDemo,
-                                isLive: store.liveConnectedDeviceIDs.contains(device.id)
+                                isLive: store.liveConnectedDeviceIDs.contains(device.id),
+                                wrapsName: showsAsMenu
                             )
                         }
                     }
-                    if filteredDevices.isEmpty {
+                    if results.isEmpty {
                         if store.visibleDevices.isEmpty {
-                            Button {
-                                showingAddMiner = true
-                            } label: {
-                                Label("Add your first miner", systemImage: "plus.circle")
-                                    .fleetFont(.subheadline)
-                            }
+                            emptyMinerRow
                         } else {
-                            Text("No matching miners")
-                                .fleetFont(.caption)
-                                .foregroundStyle(FleetTheme.secondary)
+                            noMinerMatches
+                                .modifier(FleetMenuRowInsets(enabled: showsAsMenu))
                         }
                     }
                 } header: {
                     #if os(iOS)
-                    minerSectionHeading
+                    if !showsAsMenu { minerSectionHeading }
                     #endif
                 }
 
@@ -179,6 +192,8 @@ struct FleetSidebarView: View {
                     Section {
                         appSettingsRow
                         moreToolsDisclosure
+                    } header: {
+                        if showsAsMenu { sidebarSectionHeader("Tools") }
                     }
                 }
                 if !isEssentials || showsMoreTools {
@@ -186,23 +201,22 @@ struct FleetSidebarView: View {
                     managementSection
                 }
             }
-            .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .background(FleetTheme.sidebarSurface)
+            .background(showsAsMenu ? FleetTheme.canvas : FleetTheme.sidebarSurface)
             .labelStyle(FleetSidebarLabelStyle())
             .fleetFont(.body)
             #if os(macOS)
             .environment(\.defaultMinListRowHeight, 44)
             #else
-            .environment(\.defaultMinListRowHeight, 32)
+            .environment(\.defaultMinListRowHeight, showsAsMenu ? 44 : 32)
             #endif
-            .modifier(FleetSidebarSearchModifier(text: $searchText))
+            .modifier(FleetSidebarSearchModifier(text: $searchText, showsAsMenu: showsAsMenu))
             #if os(macOS)
             .toolbar {
                 ToolbarItem(placement: .automatic) {
                     Button("Find a miner", systemImage: "magnifyingglass") {
                         showsSidebarSearch = true
-                        sidebarSearchFocused = true
+                        minerSearchFocused = true
                     }
                     .labelStyle(.iconOnly)
                     .fleetToolbarButton()
@@ -214,12 +228,12 @@ struct FleetSidebarView: View {
             }
             #endif
 
-            FleetSidebarFooter(store: store, onRefresh: onRefresh)
+            FleetSidebarFooter(store: store, onRefresh: onRefresh, showsAsMenu: showsAsMenu)
         }
         #if os(macOS)
         .fleetMacSidebarSurface(fill: FleetTheme.sidebarSurface)
         #else
-        .background(FleetTheme.sidebarSurface)
+        .background(showsAsMenu ? FleetTheme.canvas : FleetTheme.sidebarSurface)
         #endif
         .fleetWindowToolbarChrome()
         .onChange(of: selection, initial: true) { _, current in
@@ -228,20 +242,87 @@ struct FleetSidebarView: View {
         .onChange(of: isEssentials) { _, essentials in
             if essentials { revealSidebarDestination(selection) }
         }
-        .confirmationDialog(
-            "Delete all \(store.devices.count) miners?",
-            isPresented: $confirmingDeleteAll,
-            titleVisibility: .visible
-        ) {
-            Button("Delete all miners", role: .destructive) {
-                selection = .overview
-                store.removeAllMiners()
-            }
-            .accessibilityIdentifier("sidebar.confirmDeleteAllMiners")
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes every miner and its saved history from Hash Fleet. The miners themselves are not changed.")
+        .sheet(isPresented: $confirmingDeleteAll) {
+            FleetDeleteAllConfirmation(store: store) { selection = .overview }
         }
+        .fleetDismissPresentationsOnNavigation { confirmingDeleteAll = false }
+    }
+
+    private var overviewRow: some View {
+        sidebarDestinationRow(.overview) {
+            if showsAsMenu {
+                HStack(spacing: 12) {
+                    Image(systemName: "gauge.with.needle")
+                        .fleetFont(.title3, weight: .semibold)
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(width: 42, height: 42)
+                        .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Overview").fleetFont(.headline)
+                        Text("Fleet hashrate and miner status")
+                            .fleetFont(.footnote)
+                            .foregroundStyle(FleetTheme.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack {
+                    FleetSidebarTileLabel(title: "Overview", destination: .overview)
+                    Spacer()
+                    if store.totalHashrate > 0 {
+                        Text(FleetFormat.hashrateWithUnit(store.totalHashrate))
+                            .font(FleetTheme.mono(10))
+                            .fleetPillPadding()
+                            .background(FleetTheme.surface, in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private func minerSearch(identifier: String, count: Int) -> some View {
+        FleetSidebarMinerSearch(text: $searchText, isFocused: $minerSearchFocused,
+                               resultCount: searchQuery.isEmpty ? nil : count, identifier: identifier)
+    }
+
+    private var noMinerMatches: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 30, height: 30)
+                .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("No matching miners")
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityIdentifier("sidebar.minerSearchEmpty")
+                Text("Try a different name or address.")
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 12)
+        .listRowBackground(Color.clear)
+    }
+
+    private var emptyMinerRow: some View {
+        Button {
+            showingAddMiner = true
+        } label: {
+            let label = Label("Add your first miner", systemImage: "plus.circle")
+                .fleetFont(.subheadline)
+            if showsAsMenu {
+                label.modifier(FleetMenuRowSurface(featured: false))
+            } else {
+                label
+            }
+        }
+        .modifier(FleetMenuRowInsets(enabled: showsAsMenu))
     }
 
     private func revealSidebarDestination(_ destination: FleetSidebarDestination?) {
@@ -254,7 +335,7 @@ struct FleetSidebarView: View {
         Button {
             showsMoreTools.toggle()
         } label: {
-            HStack(spacing: 8) {
+            let row = HStack(spacing: 8) {
                 Label("More tools", systemImage: "ellipsis.circle")
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -265,8 +346,14 @@ struct FleetSidebarView: View {
             .foregroundStyle(FleetTheme.ink)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
+            if showsAsMenu {
+                row.modifier(FleetMenuRowSurface(featured: false))
+            } else {
+                row
+            }
         }
         .buttonStyle(.plain)
+        .modifier(FleetMenuRowInsets(enabled: showsAsMenu))
         .accessibilityValue(showsMoreTools ? "Expanded" : "Collapsed")
         .accessibilityIdentifier("sidebar.moreTools")
     }
@@ -299,21 +386,27 @@ struct FleetSidebarView: View {
 
     private var minerSectionHeading: some View {
         HStack {
-            Text("Miners (\(store.visibleDevices.count))")
-                #if os(macOS)
-                .fleetFont(.body)
-                #endif
+            sidebarSectionHeader("Miners (\(store.visibleDevices.count))")
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button {
                 showingAddMiner = true
             } label: {
-                Label("Add a new miner", systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .fleetFont(.caption, weight: .bold)
-                    .foregroundStyle(FleetTheme.accent)
-                    .frame(width: FleetLayout.sidebarAddTargetSize, height: FleetLayout.sidebarAddTargetSize)
-                    .contentShape(Rectangle())
+                if showsAsMenu {
+                    Label("Add miner", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .fleetFont(.footnote, weight: .semibold)
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                } else {
+                    Label("Add a new miner", systemImage: "plus")
+                        .labelStyle(.iconOnly)
+                        .fleetFont(.caption, weight: .bold)
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(width: FleetLayout.sidebarAddTargetSize, height: FleetLayout.sidebarAddTargetSize)
+                        .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("sidebar.addMiner")
@@ -383,11 +476,25 @@ struct FleetSidebarView: View {
             #endif
             activate(destination)
         } label: {
-            label()
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .contentShape(Rectangle())
+            if showsAsMenu {
+                HStack(spacing: 10) {
+                    label()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .fleetFont(.caption2, weight: .semibold)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(FleetTheme.ink)
+                .modifier(FleetMenuRowSurface(featured: destination == .overview))
+            } else {
+                label()
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.plain)
+        .modifier(FleetMenuRowInsets(enabled: showsAsMenu))
         .tag(destination)
         .accessibilityAddTraits(selection == destination ? .isSelected : [])
         .accessibilityIdentifier("sidebar.destination.\(destination.id)")
@@ -395,10 +502,19 @@ struct FleetSidebarView: View {
     }
 
     private func sidebarSectionHeader(_ title: String) -> some View {
-        Text(title)
+        Group {
+            if showsAsMenu {
+                Text(title)
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .textCase(nil)
+            } else {
+                Text(title)
             #if os(macOS)
-            .fleetFont(.body)
+                    .fleetFont(.body)
             #endif
+            }
+        }
     }
 
     private func activate(_ destination: FleetSidebarDestination) {
@@ -429,6 +545,16 @@ struct FleetSidebarView: View {
     }
 
     /// The ordered keyboard focus list for the macOS sidebar. Pure, so it can be tested offline.
+    private func closeSidebarSearch() {
+        searchText = ""
+        showsSidebarSearch = false
+        minerSearchFocused = false
+    }
+    #endif
+}
+
+#if os(macOS)
+extension FleetSidebarView {
     static func sidebarFocusOrder(
         filteredDevices: [UUID],
         analytics: [FleetSidebarDestination],
@@ -445,49 +571,5 @@ struct FleetSidebarView: View {
         }
         return destinations
     }
-
-    private func closeSidebarSearch() {
-        searchText = ""
-        showsSidebarSearch = false
-        sidebarSearchFocused = false
-    }
-    #endif
 }
-
-/// The same content and explicit selection state drive both targets. Native rows
-/// are real Buttons with a themed selection surface, not AppKit accent-filled rows.
-private struct FleetSidebarList<Content: View>: View {
-    @Binding var selection: FleetSidebarDestination?
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        #if os(macOS)
-        List { content }
-        #else
-        List(selection: $selection) { content }
-        #endif
-    }
-}
-
-private struct FleetSidebarSearchModifier: ViewModifier {
-    @Binding var text: String
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content
-        #else
-        content.searchable(text: $text, placement: .sidebar, prompt: "Filter miners...")
-        #endif
-    }
-}
-
-private struct FleetSidebarLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-                .font(.system(size: FleetLayout.sidebarIconSize, weight: .semibold))
-                .frame(width: FleetLayout.sidebarIconWidth, alignment: .center)
-            configuration.title
-        }
-    }
-}
+#endif

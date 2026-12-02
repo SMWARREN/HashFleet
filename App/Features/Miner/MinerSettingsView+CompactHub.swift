@@ -7,44 +7,40 @@ extension MinerSettingsView {
         let mode = store.preferences.dashboardMode
         let categories = availability.settingsCategories(usesEssentialsPools: usesEssentialsPools)
         let canRestart = availability.quickActions.contains(.restart) && !liveRestart.unsupported.contains(.restart)
+        let showsControls = !categories.isEmpty || canRestart || liveRestart.receipt != nil
+            || availability.offersAvalonSettings || availability.offersFirmwareSettings
+        let showsTools = mode == .full && availability.rawAPI
+        let isReadOnly = offlineReadOnly
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if store.isDemo {
-                    Label("Demo only · No miner connected", systemImage: "sparkles")
-                        .fleetFont(.footnote, weight: .semibold)
-                        .foregroundStyle(FleetTheme.accent)
-                } else if offlineReadOnly {
-                    MinerOfflineSettingsNotice(snapshot: store.snapshot(for: device.id))
+            VStack(alignment: .leading, spacing: 18) {
+                settingsMasthead(showsEditingNote: showsControls)
+                if isReadOnly {
+                    settingsConnectionCard(snapshot: store.snapshot(for: device.id))
                 }
-                if !categories.isEmpty || canRestart || liveRestart.receipt != nil || showsAvalonControls(availability)
-                    || showsFirmwareExtras(availability) {
-                    compactHubGroup("Controls") {
-                        if showsAvalonControls(availability) {
+                if showsControls {
+                    settingsHubGroup("Controls") {
+                        ForEach(categories) { category in
+                            compactCategory(category)
+                        }
+                        if availability.offersAvalonSettings {
                             compactHubLink("Avalon controls", subtitle: avalonControlsSubtitle, icon: "slider.horizontal.3",
                                            id: "settings.preview.avalon") {
                                 MinerAvalonControlsPage(device: device, store: store)
                             }
-                            if !categories.isEmpty || canRestart || showsFirmwareExtras(availability) { compactHubDivider }
                         }
-                        if showsFirmwareExtras(availability) {
+                        if availability.offersFirmwareSettings {
                             compactHubLink("Firmware settings", subtitle: firmwareExtrasSubtitle, icon: "cpu",
                                            id: "settings.preview.firmwareExtras") {
                                 MinerFirmwareExtrasPage(device: device, store: store)
                             }
                             if availability.driverCapabilities.family == "harloOS" {
-                                compactHubDivider
                                 compactHubLink("Harlo OS tools",
                                                subtitle: "Updates, time, schedules, lighting, alerts, smart plug",
                                                icon: "square.grid.2x2", id: "settings.preview.harloTools") {
                                     MinerHarloToolsPage(device: device, store: store)
                                 }
                             }
-                            if !categories.isEmpty || canRestart { compactHubDivider }
-                        }
-                        ForEach(categories) { category in
-                            compactCategory(category)
-                            if category != categories.last || canRestart { compactHubDivider }
                         }
                         if canRestart {
                             if mode == .essentials {
@@ -56,43 +52,38 @@ extension MinerSettingsView {
                                 }
                             }
                         }
-                        if !store.isDemo && mode == .essentials {
+                    }
+                    if mode == .essentials {
+                        if store.isDemo, previewRestartApplied {
+                            MinerQuickActionPreviewResult(action: .restart)
+                                .accessibilityIdentifier("settings.preview.restartResult")
+                        } else if !store.isDemo {
                             MinerInlineActionFeedback(state: liveRestart)
-                                .padding(.leading, 36)
                                 .accessibilityIdentifier("settings.preview.restartResult")
                         }
                     }
-                } else {
-                    Label("No editable settings available", systemImage: "lock")
-                        .fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
+                } else if !isReadOnly {
+                    noEditableControls(showsDiagnostics: showsTools)
                 }
 
-                if mode == .full, availability.rawAPI {
-                    compactHubGroup("Tools") {
-                        compactHubLink("Diagnostics", subtitle: "Readings reported by this miner", icon: "stethoscope",
-                                       id: "settings.preview.diagnostics") {
-                            compactToolPage("Diagnostics") { reportedStateCard }
+                if showsTools {
+                    settingsHubGroup("Tools") {
+                        if !showsControls { compactDiagnosticsLink }
+                        compactHubLink("Tools & firmware", subtitle: "Request JSON, run checks, or update firmware",
+                                       icon: "wrench.and.screwdriver", id: "settings.preview.tools") {
+                            categoryDestination(.advanced)
                         }
-                        compactHubDivider
+                        if showsControls { compactDiagnosticsLink }
                         compactHubLink("Check compatibility", subtitle: "See what the firmware reports", icon: "checkmark.seal",
                                        id: "settings.preview.compatibility") {
                             MinerCompatibilityView(device: device, store: store, insights: insights)
                         }
                         if let notice = compactFirmwareNotice(availability),
-                           let latest = notice.latestVersion {
-                            compactHubDivider
+                           let latest = notice.latestRelease {
                             compactHubLink("Firmware updates", subtitle: "Installed and available versions",
                                            icon: "arrow.down.circle", id: "settings.preview.firmware") {
-                                compactToolPage("Firmware updates") {
-                                    settingsHubCard {
-                                        LabeledContent("Installed", value: notice.currentVersion)
-                                        LabeledContent("Available", value: latest)
-                                        if store.isDemo {
-                                            Text("Demo release example · no install")
-                                                .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                                        }
-                                    }
-                                }
+                                MinerFirmwareUpdatesPage(deviceName: device.name, notice: notice,
+                                                         release: latest, isDemo: store.isDemo)
                             }
                         }
                     }
@@ -101,6 +92,106 @@ extension MinerSettingsView {
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
         .accessibilityIdentifier("settings.preview.hub")
+    }
+
+    private func settingsConnectionCard(snapshot: MinerSnapshot?) -> some View {
+        let title: LocalizedStringKey
+        let symbol: String
+        if snapshot?.isReconnecting == true {
+            title = "Reconnecting to miner"
+            symbol = "arrow.triangle.2.circlepath"
+        } else if snapshot?.error != nil {
+            title = "Miner is unreachable"
+            symbol = "wifi.slash"
+        } else {
+            title = "Fresh reading required"
+            symbol = "clock.badge.exclamationmark"
+        }
+        let refreshing = store.isRefreshing
+
+        return MinerToolCommand {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: symbol)
+                    .fleetFont(.title3, weight: .semibold)
+                    .foregroundStyle(FleetTheme.warning)
+                    .frame(width: 44, height: 44)
+                    .background(FleetTheme.warning.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                        .fleetFont(.title3, weight: .bold)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("settings.connection.title")
+                    Text("Settings stay read only until Hash Fleet gets a fresh reading.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("settings.connection.guidance")
+                    if let lastReading = snapshot?.completeSnapshotAt ?? snapshot?.updatedAt {
+                        Text("Last reading \(lastReading.formatted(date: .abbreviated, time: .shortened))")
+                            .fleetFont(.caption)
+                            .foregroundStyle(FleetTheme.secondary)
+                            .accessibilityIdentifier("settings.connection.lastReading")
+                    }
+                    if snapshot?.isCached == true {
+                        Text("The cache excludes passwords and wallet credentials.")
+                            .fleetFont(.caption)
+                            .foregroundStyle(FleetTheme.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                Task { await store.refresh() }
+            } label: {
+                FleetPendingButtonLabel(title: "Refresh connection", pendingTitle: "Refreshing…", isPending: refreshing)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: !FleetLayout.isMac))
+            .disabled(refreshing)
+            .accessibilityIdentifier("settings.connection.refresh")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 18, border: FleetTheme.warning.opacity(0.32), cornerRadius: 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("miner.offlineReadOnly")
+    }
+
+    func noEditableControls(showsDiagnostics: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "lock")
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 44, height: 44)
+                .background(FleetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("No editable controls")
+                    .fleetFont(.title3, weight: .bold)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings.controlsUnavailable.title")
+                Text(showsDiagnostics
+                     ? "Editable controls depend on what the miner’s firmware reports. Open Diagnostics to see its readings."
+                     : "Editable controls depend on what the miner’s firmware reports.")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityIdentifier("settings.controlsUnavailable.guidance")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 18, border: FleetTheme.accent.opacity(0.26), cornerRadius: 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.controlsUnavailable")
+    }
+
+    private var compactDiagnosticsLink: some View {
+        compactHubLink("Diagnostics", subtitle: "Readings reported by this miner", icon: "stethoscope",
+                       id: "settings.preview.diagnostics") {
+            compactToolPage("Diagnostics") { settingsDiagnosticsOverview }
+        }
     }
 
     private func compactFirmwareNotice(_ availability: MinerNumberFirstAvailability) -> FirmwareUpdateNotice? {
@@ -114,15 +205,14 @@ extension MinerSettingsView {
         switch category {
         case .general:
             compactHubLink("General", subtitle: "Hostname and on-device history", icon: "gearshape",
-                           id: "settings.preview.general") { categoryDestination(.general) }
+                           id: "settings.preview.general") { generalSettingsDestination }
         case .pools:
             compactHubLink("Pools", subtitle: "Primary and fallback connections", icon: "network",
                            id: "settings.preview.pools") { categoryDestination(.pools) }
         case .display:
             compactHubLink("Display", subtitle: "Rotation, colors and screen timeout", icon: "display",
                            id: "settings.preview.display") {
-                // The active navigation destination must own the save alert and its draft.
-                MinerSettingsView(device: device, store: store, insights: insights, initialCategory: .display)
+                displaySettingsDestination
             }
         case .cooling:
             compactHubLink("Cooling", subtitle: "Fan mode, speed and temperature", icon: "fan",
@@ -135,90 +225,52 @@ extension MinerSettingsView {
         }
     }
 
-    private func compactHubGroup<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .fleetFont(.headline, weight: .semibold)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 5)
-            rows()
-        }
-        .foregroundStyle(FleetTheme.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: 12, border: .clear, cornerRadius: 16)
-    }
-
-    private var compactHubDivider: some View {
-        Divider().overlay(FleetTheme.separator).padding(.leading, 36).accessibilityHidden(true)
-    }
-
     private var compactPreviewRestart: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                guard usesCompactSettingsHubPreview, store.preferences.dashboardMode == .essentials,
-                      let info, NumberFirstPreview.minerAvailability(info, device: device, store: store)
-                        .quickActions.contains(.restart) else { return }
-                FleetHaptics.heavy()
-                if store.isDemo {
-                    previewRestartApplied = true
-                    MinerQuickActionPreviewResult.announce(.restart)
-                    FleetHaptics.success()
-                } else {
-                    Task { await liveRestart.send(.restart, device: device, store: store) }
-                }
-            } label: {
-                compactHubRow("Restart device", subtitle: store.isDemo ? "Simulate a restart" : "Restarts now and briefly stops mining",
-                              icon: "arrow.clockwise", showsChevron: false)
+        Button {
+            guard usesCompactSettingsHubPreview, store.preferences.dashboardMode == .essentials,
+                  let info, NumberFirstPreview.minerAvailability(info, device: device, store: store)
+                    .quickActions.contains(.restart) else { return }
+            FleetHaptics.heavy()
+            if store.isDemo {
+                previewRestartApplied = true
+                MinerQuickActionPreviewResult.announce(.restart)
+                FleetHaptics.success()
+            } else {
+                Task { await liveRestart.send(.restart, device: device, store: store) }
             }
-            .buttonStyle(.plain)
-            .disabled(!store.isDemo && liveRestart.isSending)
-            .accessibilityLabel("Restart device")
-            .accessibilityHint(store.isDemo ? "Simulates a restart without contacting a miner." : "Sends restart now.")
-            .accessibilityIdentifier("settings.preview.restart")
-            if previewRestartApplied {
-                MinerQuickActionPreviewResult(action: .restart)
-                    .padding(.leading, 36)
-                    .accessibilityIdentifier("settings.preview.restartResult")
-            }
+        } label: {
+            settingsHubTile(
+                "Restart device",
+                subtitle: store.isDemo ? "Simulate a restart" : "Restarts now and briefly stops mining",
+                symbol: "arrow.clockwise",
+                showsChevron: false
+            )
         }
+        .buttonStyle(.plain)
+        .fleetPointerHover()
+        .disabled(!store.isDemo && liveRestart.isSending)
+        .accessibilityLabel("Restart device")
+        .accessibilityHint(store.isDemo ? "Simulates a restart without contacting a miner." : "Sends restart now.")
+        .accessibilityIdentifier("settings.preview.restart")
     }
 
     private func compactHubLink<Destination: View>(
         _ title: String, subtitle: String, icon: String, id: String,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
-        NavigationLink(destination: destination) {
-            compactHubRow(title, subtitle: subtitle, icon: icon, showsChevron: true)
+        let link = NavigationLink(destination: destination) {
+            settingsHubTile(title, subtitle: subtitle, symbol: icon)
         }
         .buttonStyle(.plain)
+        .fleetPointerHover()
         .accessibilityLabel(title)
         .accessibilityHint(subtitle)
         .accessibilityIdentifier(id)
-    }
-
-    private func compactHubRow(_ title: String, subtitle: String, icon: String, showsChevron: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(FleetTheme.accent)
-                .frame(width: 26, height: 30)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fleetFont(.subheadline, weight: .semibold).foregroundStyle(FleetTheme.ink)
-                Text(subtitle).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .fleetFont(.caption2, weight: .semibold)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-        .contentShape(Rectangle())
+        #if os(macOS)
+        return AnyView(link)
+        #else
+        return link
+        #endif
     }
 
     private func compactToolPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -231,20 +283,105 @@ extension MinerSettingsView {
     }
 }
 
+private struct MinerFirmwareUpdatesPage: View {
+    let deviceName: String
+    let notice: FirmwareUpdateNotice
+    let release: FirmwareRelease
+    let isDemo: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                masthead
+                FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 2,
+                                     minimumColumnWidth: 132, spacing: 12) {
+                    versionCard("Installed version", version: notice.currentVersion, symbol: "cpu",
+                                tint: FleetTheme.secondary, id: "installed")
+                    versionCard("Available release", version: release.version, symbol: "arrow.down.circle",
+                                tint: FleetTheme.accent, id: "available")
+                }
+                if !isDemo {
+                    releaseInformation
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .navigationTitle("Firmware updates")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(FleetTheme.accent)
+        .fleetPerformanceScreen("Firmware updates")
+    }
+
+    private var masthead: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Firmware updates")
+                    .fleetFont(.title2, weight: .bold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings.firmwareUpdate.title")
+                Text(deviceName)
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                HStack(spacing: 5) {
+                    Image(systemName: isDemo ? "sparkles" : "arrow.down.circle.fill")
+                        .accessibilityHidden(true)
+                    Text(isDemo ? "Demo release example · no install" : "Update available")
+                }
+                .fleetFont(.footnote, weight: .medium)
+                .foregroundStyle(isDemo ? FleetTheme.secondary : FleetTheme.accent)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "arrow.down.to.line")
+                    .fleetFont(.title2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 52, height: 52)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private func versionCard(_ title: String, version: String, symbol: String, tint: Color, id: String) -> some View {
+        MinerControlsCard(fillsHeight: true) {
+            Label(title, systemImage: symbol)
+                .fleetFont(.footnote, weight: .semibold)
+                .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(version)
+                .fleetFont(.title3, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("settings.firmwareUpdate.\(id)")
+        }
+    }
+
+    private var releaseInformation: some View {
+        MinerControlsCard {
+            MinerControlsHeader(title: "Release information",
+                                subtitle: "Last checked \(notice.checkedAt.formatted(date: .abbreviated, time: .shortened))",
+                                symbol: "doc.text")
+            if let url = release.url, url.scheme == "https", url.host != nil, url.user == nil, url.password == nil {
+                Link(destination: url) {
+                    Label("Open release link", systemImage: "arrow.up.right")
+                }
+                .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
+                .accessibilityIdentifier("settings.firmwareUpdate.releaseLink")
+            }
+        }
+    }
+}
+
 extension MinerSettingsView {
-    /// Canaan Avalon miners (port 4028) get their own page only for what has no shared screen:
-    /// work mode, and on A10 the LED locator and hash power. Fan and frequency use Cooling and
-    /// Frequency & voltage like every other miner.
-    func showsAvalonControls(_ availability: MinerNumberFirstAvailability) -> Bool {
-        ["canaan", "canaannano3"].contains(availability.driverCapabilities.family)
-            && availability.rawAPI && !availability.driverCapabilities.isReadOnly
-    }
-
-    func showsFirmwareExtras(_ availability: MinerNumberFirstAvailability) -> Bool {
-        availability.rawAPI && !availability.driverCapabilities.isReadOnly
-            && !MinerFirmwareExtras.controls(for: availability.driverCapabilities.family).isEmpty
-    }
-
     var firmwareExtrasSubtitle: String {
         MinerFirmwareExtras.controls(for: device.firmwareFamily ?? "bitaxe").prefix(3).map(\.title).joined(separator: ", ")
     }

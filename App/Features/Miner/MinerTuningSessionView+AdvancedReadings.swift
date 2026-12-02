@@ -28,11 +28,7 @@ extension MinerTuningSessionView {
 
     var configuredFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["frequency"]?.doubleValue) }
     private var actualFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["actualFrequency"]?.doubleValue) }
-    var configuredVoltage: Double? {
-        // Canaan reports the measured chip average, not a setpoint: no voltage dial for Avalon.
-        guard info?.raw["firmwareFamily"]?.stringValue?.lowercased() != "canaan" else { return nil }
-        return MinerTuningSessionMath.validVoltage(info?.raw["coreVoltage"]?.doubleValue)
-    }
+    var configuredVoltage: Double? { info.flatMap(MinerTuningPreviewDraft.configuredVoltage(from:)) }
     private var measuredVoltage: Double? { MinerTuningSessionMath.validMeasuredVoltage(diagnostics.electrical.actualCoreVoltageMV) }
 
     var chipCount: Int {
@@ -86,44 +82,38 @@ extension MinerTuningSessionView {
     /// that compares what is staged against what the miner runs now.
     var advancedControlsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            MinerTuningDialPair(
-                frequency: MinerTuningDial(
-                    title: "Frequency",
-                    unit: "MHz",
-                    setpoint: frequencyBinding,
-                    range: controlRange,
-                    liveValue: actualFrequency,
-                    configuredValue: configuredFrequency,
-                    referenceMaximum: referenceMaximum,
-                    isBeyondReference: isBeyondReference,
-                    isEnabled: setpoints.frequency != nil,
-                    referenceOptions: reference?.frequencyOptions ?? [],
-                    step: 1,
-                    coarseStep: 10,
-                    accessibilityPrefix: "tuningSession.master",
-                    valueIdentifier: "tuningSession.frequencyValue",
-                    compact: compactAdvanced
-                ),
-                voltage: MinerTuningDial(
-                    title: "Core voltage",
-                    unit: "mV",
-                    setpoint: voltageBinding,
-                    range: voltageRange,
-                    liveValue: measuredVoltage,
-                    configuredValue: configuredVoltage,
-                    referenceMaximum: voltageReferenceMaximum,
-                    isBeyondReference: isVoltageBeyondReference,
-                    isRestricted: voltageRestriction != nil,
-                    isEnabled: setpoints.coreVoltage != nil,
-                    referenceOptions: reference?.voltageOptions ?? [],
-                    step: 5,
-                    coarseStep: 25,
-                    accessibilityPrefix: "tuningSession.voltage",
-                    valueIdentifier: "tuningSession.voltageValue",
-                    compact: compactAdvanced
+            if MinerTuningPreviewDraft.voltageIsMeasuredOnly(
+                family: device.firmwareFamily ?? info?.raw["firmwareFamily"]?.stringValue
+            ) {
+                FleetMinerDetailGrid(maximumColumns: FleetLayout.isMac ? 2 : 1, minimumColumnWidth: 250, spacing: 14) {
+                    if FleetLayout.isMac { frequencyDial.disabled(editsLocked) }
+                    measuredVoltageCard
+                    if !FleetLayout.isMac { frequencyDial.disabled(editsLocked) }
+                }
+            } else {
+                MinerTuningDialPair(
+                    frequency: frequencyDial,
+                    voltage: MinerTuningDial(
+                        title: "Core voltage",
+                        unit: "mV",
+                        setpoint: voltageBinding,
+                        range: voltageRange,
+                        liveValue: measuredVoltage,
+                        configuredValue: configuredVoltage,
+                        referenceMaximum: voltageReferenceMaximum,
+                        isBeyondReference: isVoltageBeyondReference,
+                        isRestricted: voltageRestriction != nil,
+                        isEnabled: setpoints.coreVoltage != nil,
+                        referenceOptions: reference?.voltageOptions ?? [],
+                        step: 5,
+                        coarseStep: 25,
+                        accessibilityPrefix: "tuningSession.voltage",
+                        valueIdentifier: "tuningSession.voltageValue",
+                        compact: compactAdvanced
+                    )
                 )
-            )
-            .disabled(editsLocked)
+                .disabled(editsLocked)
+            }
             if !compactAdvanced, setpoints.frequency != nil, setpoints.coreVoltage != nil {
                 MinerTuningDeltaStrip(
                     stagedFrequency: frequency,
@@ -140,6 +130,42 @@ extension MinerTuningSessionView {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tuningSession.advancedControlsSection")
+    }
+
+    private var frequencyDial: MinerTuningDial {
+        MinerTuningDial(
+            title: "Frequency",
+            unit: "MHz",
+            setpoint: frequencyBinding,
+            range: controlRange,
+            liveValue: actualFrequency,
+            configuredValue: configuredFrequency,
+            referenceMaximum: referenceMaximum,
+            isBeyondReference: isBeyondReference,
+            isEnabled: setpoints.frequency != nil,
+            referenceOptions: reference?.frequencyOptions ?? [],
+            step: 1,
+            coarseStep: 10,
+            accessibilityPrefix: "tuningSession.master",
+            valueIdentifier: "tuningSession.frequencyValue",
+            compact: compactAdvanced
+        )
+    }
+
+    private var measuredVoltageCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Core voltage")
+                .fleetFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("tuningSession.voltage.title")
+            Text(measuredVoltage.map { "Live \(formattedVoltage($0))" } ?? "Not reported")
+                .fleetFont(.title3, weight: .semibold)
+                .monospacedDigit()
+                .foregroundStyle(measuredVoltage == nil ? FleetTheme.secondary : FleetTheme.positive)
+                .accessibilityIdentifier("tuningSession.voltage.live")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
     }
 
     func asicSection(proxy: ScrollViewProxy) -> some View {

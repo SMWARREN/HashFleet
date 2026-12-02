@@ -124,6 +124,10 @@ extension FleetChartSelectionTests {
         #expect(HistoryWindow.daily.interval == 86400)
         #expect(HistoryWindow.daily.selectionTolerance == 1800)
 
+        #expect(HistoryWindow.savedRanges == [.savedDay, .weekly, .monthly, .yearly])
+        #expect(HistoryWindow.savedDay.rangeTitle == "Last day")
+        #expect(HistoryWindow.savedDay.interval == 86400)
+
         #expect(HistoryWindow.weekly.heading == "7d")
         #expect(HistoryWindow.weekly.summaryLabel == "Weekly average")
         #expect(HistoryWindow.weekly.interval == 604800)

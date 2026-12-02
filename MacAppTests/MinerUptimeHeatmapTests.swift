@@ -29,7 +29,7 @@ struct MinerUptimeHeatmapTests {
     @Test func emptyReadingsGiveTwentyFourGrayHours() {
         let buckets = MinerUptimeHeatmapModel.buckets(readings: [], now: now, calendar: calendar)
         #expect(buckets.count == 24)
-        #expect(buckets.allSatisfy { $0.level == 0 && $0.average == nil && $0.readingCount == 0 })
+        #expect(buckets.allSatisfy { $0.level == 0 && $0.hasNoReadings && !$0.isZeroHashrate && $0.readingCount == 0 })
         #expect(MinerUptimeHeatmapModel.summary(buckets) == "Hashing 0 of last 24 hours")
     }
 
@@ -87,6 +87,7 @@ struct MinerUptimeHeatmapTests {
         let buckets = MinerUptimeHeatmapModel.buckets(readings: readings, now: now, calendar: calendar)
         #expect(buckets[22].readingCount == 1)
         #expect(buckets[22].level == 0)
+        #expect(buckets[22].isZeroHashrate && !buckets[22].hasNoReadings)
         #expect(buckets[23].level == 4)
     }
 
@@ -113,16 +114,15 @@ struct MinerUptimeHeatmapTests {
         #expect(buckets[23].average == 1500)
     }
 
-    @Test func ringFractionMatchesHashingHours() {
-        #expect(MinerUptimeHeatmapModel.onlineFraction([]) == 0)
-        let empty = MinerUptimeHeatmapModel.buckets(readings: [], now: now, calendar: calendar)
-        #expect(MinerUptimeHeatmapModel.onlineFraction(empty) == 0)
+    @Test func activityDistinguishesHashingFromZeroAndMissingReadings() {
         let readings = [
             point(hoursAgo: 0, value: 1000),
-            point(hoursAgo: 2, value: 1000),
-            point(hoursAgo: 5, value: 1000)
+            point(hoursAgo: 2, value: 0),
+            point(hoursAgo: 5, value: 100)
         ]
         let buckets = MinerUptimeHeatmapModel.buckets(readings: readings, now: now, calendar: calendar)
-        #expect(MinerUptimeHeatmapModel.onlineFraction(buckets) == 3.0 / 24.0)
+        #expect(buckets.count(where: \.isOnline) == 2)
+        #expect(buckets.count(where: \.isZeroHashrate) == 1)
+        #expect(buckets.count(where: \.hasNoReadings) == 21)
     }
 }

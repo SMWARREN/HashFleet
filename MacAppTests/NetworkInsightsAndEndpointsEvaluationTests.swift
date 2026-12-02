@@ -264,7 +264,7 @@ struct NetworkInsightsAndEndpointsTests {
         evaluate(card.statsDisclosure(provider: .soloFury, coin: .bch, address: nil, host: "solofury.com"))
     }
 
-    // MARK: - MinerEndpointView and MinerCompletionAlert
+    // MARK: - MinerEndpointView and MinerCommandResult
 
     @Test func evaluateMinerEndpointViewAcrossCatalog() throws {
         let (store, defaults, suite) = makeStore(demo: true)
@@ -370,13 +370,13 @@ struct NetworkInsightsAndEndpointsTests {
         otaView.importFile(.success([binFile]))
     }
 
-    @Test func evaluateMinerCompletionAlert() {
-        let read = MinerCompletionAlert(title: "Request accepted", message: "Done")
+    @Test func evaluateMinerCommandResult() {
+        let read = MinerCommandResult(command: "Restart device", title: "Request accepted", message: "Done")
         #expect(read.title == "Request accepted")
         #expect(read.message == "Done")
         #expect(!read.didWrite)
 
-        let write = MinerCompletionAlert(title: "Change", message: "Applied", didWrite: true)
+        let write = MinerCommandResult(command: "Update settings", title: "Change", message: "Applied", didWrite: true)
         #expect(write.didWrite)
         #expect(read.id != write.id)
     }

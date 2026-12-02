@@ -100,12 +100,23 @@ struct MinerTuningAdvancedSwitch: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle("Advanced", isOn: $isOn)
+        Toggle(isOn: $isOn) {
+            Label {
+                Text("Advanced")
+            } icon: {
+                Image(systemName: "dial.medium")
+                    .foregroundStyle(FleetTheme.accent)
+                    .accessibilityHidden(true)
+            }
+        }
             .toggleStyle(.switch)
             .fleetFont(.subheadline, weight: .semibold)
             .frame(minHeight: 44)
             .padding(.horizontal, 14)
             .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14).strokeBorder(FleetTheme.separator).allowsHitTesting(false)
+            }
             .accessibilityHint("Shows frequency and core voltage dials on this screen.")
             .accessibilityIdentifier("tuningSession.advancedToggle")
     }
@@ -120,19 +131,37 @@ struct MinerTuningSafetyCard: View {
     var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Safety gate", systemImage: "exclamationmark.triangle.fill")
-                .fleetFont(.headline)
-                .foregroundStyle(FleetTheme.warning)
-            Text(compact
-                 ? "Changing frequency or voltage can raise heat and power draw and damage hardware. Nothing is sent until you review and apply."
-                 : "Frequency and core voltage changes affect heat, power, stability and hardware life. "
-                    + "Raising voltage raises power draw and temperature on a shared supply. Nothing is sent while you drag or tap.")
-                .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .fleetFont(.headline)
+                    .foregroundStyle(FleetTheme.warning)
+                    .frame(width: 36, height: 36)
+                    .background(FleetTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Safety gate")
+                        .fleetFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("tuningSession.safetyTitle")
+                    Text(compact
+                         ? "Changing frequency or voltage can raise heat and power draw and damage hardware. Nothing is sent until you review and apply."
+                         : "Frequency and core voltage changes affect heat, power, stability and hardware life. "
+                            + "Raising voltage raises power draw and temperature on a shared supply. Nothing is sent while you drag or tap.")
+                        .fleetFont(.footnote)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             Toggle("I understand the hardware and overheating risks", isOn: $riskAcknowledged)
-                .fleetFont(.subheadline)
+                .fleetFont(.subheadline, weight: .medium)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 10)
+                .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityIdentifier("tuningSession.riskAcknowledgement")
+
             if let voltageRestriction {
                 Label(voltageRestriction, systemImage: "lock.shield.fill")
                     .fleetFont(.footnote, weight: .semibold)
@@ -151,8 +180,9 @@ struct MinerTuningSafetyCard: View {
                     .foregroundStyle(FleetTheme.positive)
             }
         }
-        .fleetCard(padding: compact ? 12 : 16, fill: isBeyondReference ? Color.red.opacity(0.08) : FleetTheme.surface,
-                   border: isBeyondReference ? Color.red.opacity(0.55) : FleetTheme.ink.opacity(0.045))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: compact ? 14 : 16, fill: isBeyondReference ? Color.red.opacity(0.08) : FleetTheme.surface,
+                   border: isBeyondReference ? Color.red.opacity(0.55) : FleetTheme.warning.opacity(0.28), cornerRadius: 18)
     }
 }
 

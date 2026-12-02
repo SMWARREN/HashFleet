@@ -75,8 +75,9 @@ private struct FleetTourTargetModifier: ViewModifier {
                 .background {
                     if requestedTarget == id { FleetGuidedScrollMarker().accessibilityHidden(true) }
                 }
-                .anchorPreference(key: FleetTourAnchorKey.self, value: .bounds) { anchor in
-                    [id: anchor]
+                .transformAnchorPreference(key: FleetTourAnchorKey.self, value: .bounds) { anchors, anchor in
+                    // Section targets and the controls inside them must both reach the tour.
+                    anchors[id] = anchor
                 }
         } else {
             content
@@ -153,6 +154,7 @@ struct FleetGuidedSpotlight: View {
     let action: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     private let cornerRadius: CGFloat = 16
     private let outset = FleetTourGeometry.highlightOutset
@@ -195,7 +197,7 @@ struct FleetGuidedSpotlight: View {
                 path.addRoundedRect(in: rect, cornerSize: CGSize(width: cornerRadius, height: cornerRadius))
             }
         }
-        .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
+        .fill(FleetTheme.canvas.opacity(colorScheme == .dark ? 0.64 : 0.72), style: FillStyle(eoFill: true))
         .contentShape(Rectangle())
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -203,7 +205,7 @@ struct FleetGuidedSpotlight: View {
 
     private func spotlightBorder(_ rect: CGRect) -> some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .strokeBorder(FleetTheme.accent, lineWidth: 3)
+            .strokeBorder(FleetTheme.accent, lineWidth: 2)
             .frame(width: rect.width, height: rect.height)
             .position(x: rect.midX, y: rect.midY)
             .allowsHitTesting(false)
@@ -215,12 +217,12 @@ struct FleetGuidedSpotlight: View {
     private func tapCue(_ rect: CGRect) -> some View {
         Image(systemName: "hand.tap.fill")
             .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(FleetTheme.charcoal)
+            .foregroundStyle(FleetTheme.buttonInk)
             .padding(6)
             .background(FleetTheme.accent, in: Circle())
             .overlay(Circle().strokeBorder(FleetTheme.canvas, lineWidth: 1.5))
-            .position(x: rect.maxX, y: rect.minY)
             .modifier(FleetTourCuePulse(reduceMotion: reduceMotion))
+            .position(x: rect.maxX - 16, y: max(16, rect.minY - 2))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -258,12 +260,11 @@ struct FleetGuidedSpotlight: View {
     }
 
     private func preparingBadge(in bounds: CGRect) -> some View {
-        Text("Preparing this view…")
+        ProgressView("Preparing this view…")
+            .controlSize(.small)
             .fleetFont(.subheadline, weight: .semibold)
-            .foregroundStyle(FleetTheme.panelInk)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(FleetTheme.soloSurface.opacity(0.95), in: Capsule())
+            .padding(14)
+            .fleetCard(padding: 0, cornerRadius: 16)
             .position(x: bounds.midX, y: bounds.midY)
             .accessibilityIdentifier("tour.preparing")
             .accessibilityLabel("Preparing this view…")

@@ -11,20 +11,43 @@ extension FleetStore {
 
     #if DEBUG
     /// UI acceptance of an already configured miner must not depend on re-running the
-    /// separate first-run Bonjour consent flow. This fixture is loopback-only, in a test suite.
+    /// separate first-run Bonjour consent flow. The fixture fleet uses loopback in a test suite.
     static func seedLoopbackReviewFixture(defaults: UserDefaults, arguments: [String]) {
         let prefix = "--ui-test-loopback-review-port="
-        guard arguments.contains("--ui-testing"),
-              !arguments.contains("--ui-test-preserve-storage"),
-              let argument = arguments.first(where: { $0.hasPrefix(prefix) }),
-              let port = UInt16(argument.dropFirst(prefix.count)), port != 0
-        else { return }
-        let fixture = MinerDevice(name: "Loopback review fixture", address: "127.0.0.1:\(port)")
-        defaults.set(try? JSONEncoder().encode([fixture]), forKey: storageKey)
+        guard arguments.contains("--ui-testing"), !arguments.contains("--ui-test-preserve-storage") else { return }
+        var seen = Set<UInt16>()
+        let ports = arguments.compactMap { argument -> UInt16? in
+            guard argument.hasPrefix(prefix), let port = UInt16(argument.dropFirst(prefix.count)),
+                  port != 0, seen.insert(port).inserted else { return nil }
+            return port
+        }
+        guard !ports.isEmpty else { return }
+        let familyPrefix = "--ui-test-loopback-firmware-family="
+        let family = arguments.first(where: { $0.hasPrefix(familyPrefix) })
+            .map { String($0.dropFirst(familyPrefix.count)) }
+        let fixtures = ports.enumerated().map { index, port in
+            let name = ports.count == 1 ? "Loopback review fixture" : "Bench Miner \(index + 1)"
+            return MinerDevice(name: name, address: "127.0.0.1:\(port)", firmwareFamily: family)
+        }
+        defaults.set(try? JSONEncoder().encode(fixtures), forKey: storageKey)
+        if arguments.contains("--ui-test-loopback-firmware-notice") {
+            FirmwareUpdateStore.seedLoopbackNotices(for: fixtures, defaults: defaults)
+        }
+        if arguments.contains("--ui-test-unreadable-alert-records"), let device = fixtures.first {
+            let unreadableRecord = Data("{ unreadable alert fixture".utf8)
+            defaults.set(unreadableRecord, forKey: FleetTemperatureAlertPreferences.keyPrefix + device.id.uuidString)
+            defaults.set(unreadableRecord, forKey: FleetPowerAlertPreferences.keyPrefix + device.id.uuidString)
+        }
         if arguments.contains("--ui-test-loopback-manual-refresh") {
-            // Only the test-owned loopback miner disables the background WebSocket retry loop.
+            // Disable the background WebSocket retry loop for test-owned loopback miners.
             defaults.set(false, forKey: FleetPreferences.Keys.realtimeMonitoring)
         }
+    }
+
+    static func seedUnreadableStorageTestFixture(defaults: UserDefaults, arguments: [String]) {
+        guard arguments.contains("--ui-testing"), arguments.contains("--ui-test-unreadable-storage"),
+              !arguments.contains("--ui-test-preserve-storage") else { return }
+        defaults.set(Data("{ unreadable fixture".utf8), forKey: storageKey)
     }
     #endif
 
@@ -45,6 +68,8 @@ extension FleetStore {
             historyMode = .empty
         } else if arguments.contains("--ui-testing-history-stale-daily") {
             historyMode = .staleDaily
+        } else if arguments.contains("--ui-testing"), arguments.contains("--ui-test-uptime-history") {
+            historyMode = .mixedHourly
         } else {
             historyMode = .populated
         }

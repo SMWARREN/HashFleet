@@ -9,12 +9,39 @@ export type WatchScreen = {
   target?: { id: WatchScreenId, label: string, x: number, y: number, width: number, height: number }
 }
 
+const backTarget = (id: WatchScreenId, label: string) => ({ id, label, x: 7, y: 7, width: 16.9, height: 14.2 })
+
 export const watchScreens: WatchScreen[] = [
-  { id: 'watch-fleet', label: 'Fleet at a glance', description: 'The real Watch app in demo mode. A compact fleet snapshot, with the sample-data notice kept visible.', transcript: 'Hash Fleet. Demo data. No miners are contacted. 3.94 TH/s. 3 of 3 current. 62.9 W. These are captured fictional readings, not live measurements. The time shown is the original capture time.' },
-  { id: 'watch-miner', label: 'A closer look', description: 'Inspect a captured miner detail screen. The app keeps the observation time beside the freshness label.', transcript: 'Demo Gamma. Current. Observed just now. November 3, 2026 at 8:08 PM, the original captured device-local time. Readings. Hashrate 1.02 TH/s. The capture is not being refreshed by this website.', target: { id: 'watch-fleet', label: 'Back to the captured fleet', x: 4, y: 4, width: 22, height: 18 } },
-  { id: 'watch-status', label: 'More miner details', description: 'A second native capture, taken farther down the same miner detail screen. Mining state and its example local address stay readable.', transcript: 'Demo Gamma, lower detail screen. Mining: Running. Address: http://192.168.0.101. This address belongs to the native demo fixture. The website never requests it.', target: { id: 'watch-fleet', label: 'Back to the captured fleet', x: 4, y: 4, width: 22, height: 18 } },
-  { id: 'watch-discovery', label: 'Local setup', description: 'The native empty-state capture explains what happens when no compatible miners are found. The browser does not run a network scan.', transcript: 'Hash Fleet. No compatible miners found. Check the Watch’s Wi-Fi and that your miners are reachable, then scan again. Add miner. Only the outlined Add miner area opens the next captured screen. No scan is run here.', target: { id: 'watch-add', label: 'Open the captured Add miner screen', x: 4, y: 84, width: 92, height: 15 } },
-  { id: 'watch-add', label: 'Add by local address', description: 'The real Watch setup screen, without an iPhone. The pictured form is a capture, not an input connected to your network.', transcript: 'Add miner. Use the miner’s Wi-Fi address only on your home network. Only local addresses work. Add miner is disabled while the captured form is empty. No address is stored or contacted by this walkthrough.', target: { id: 'watch-discovery', label: 'Back to the captured local setup', x: 4, y: 4, width: 22, height: 18 } },
+  {
+    id: 'watch-fleet', label: 'Fleet at a glance',
+    description: 'The Watch fleet summary puts hashrate, power, and current miners above the individual cards.',
+    transcript: 'Hash Fleet. Fleet hashrate: 3.94 TH/s. Demo. Power: 62.9 W. Three of three current. Demo Gamma: 1.02 TH/s, read just now. The Demo Duo card begins below.',
+    target: { id: 'watch-miner', label: 'Open the captured Demo Gamma details', x: 4, y: 70, width: 92, height: 19 },
+  },
+  {
+    id: 'watch-miner', label: 'A closer look',
+    description: 'Open Demo Gamma for a quick read on hashrate, reported power, and chip temperature.',
+    transcript: 'Demo Gamma. Current. Read just now. Sample hashrate: 1.02 TH/s. Reported power: 14.2 W. Chip temperature: 58°C. Miner health begins below the readings.',
+    target: backTarget('watch-fleet', 'Back to the captured fleet'),
+  },
+  {
+    id: 'watch-status', label: 'Miner health',
+    description: 'Scroll farther down Demo Gamma to check mining status, temperature, and uptime.',
+    transcript: 'Demo Gamma. Miner health. Mining: Running. VR temperature: 49°C. Uptime: one day, two hours. The Shares card starts with Accepted.',
+    target: backTarget('watch-fleet', 'Back to the captured fleet'),
+  },
+  {
+    id: 'watch-discovery', label: 'Local setup',
+    description: 'The Watch scan result offers a return to the fleet and an option to add a miner manually.',
+    transcript: 'Scan. Scan complete. Added two sample miners to this Watch. The captured actions are View fleet and Add miner. The outlined Add miner action opens the next screenshot in this tour.',
+    target: { id: 'watch-add', label: 'Open the captured Add miner screen', x: 3, y: 82, width: 94, height: 18 },
+  },
+  {
+    id: 'watch-add', label: 'Add by local address',
+    description: 'The manual setup screen accepts a local miner address and an optional name in the Watch app.',
+    transcript: 'Add miner. Local address has an example address placeholder. Name is optional. Add miner is disabled while the pictured form is empty. The Watch tour advances through screenshots.',
+    target: backTarget('watch-discovery', 'Back to the captured local setup'),
+  },
 ]
 
 export function watchCaptureFor(id: WatchScreenId) {

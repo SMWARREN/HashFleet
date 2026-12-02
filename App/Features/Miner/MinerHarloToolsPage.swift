@@ -38,9 +38,13 @@ struct MinerHarloToolsPage: View {
     @State private var schedFan = 60
 
     @State private var busy = false
+    @State private var activeLoads = 0
+    @State private var expandedTool: Tool?
     @State private var message: String?
     @State private var failure: String?
     @State private var confirm: ConfirmAction?
+    @State private var confirmedAction: ConfirmAction?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     #if DEBUG
     init(device: MinerDevice, store: FleetStore) {
@@ -76,79 +80,105 @@ struct MinerHarloToolsPage: View {
     struct ConfirmAction: Identifiable {
         let id = UUID()
         let title: String
+        let buttonTitle: String
+        let symbol: String
         let detail: String
+        var showsVersions = false
+        var installedVersion: String?
+        var updateVersion: String?
         let run: () async throws -> Void
     }
 
     private var client: HarloOSClient {
         HarloOSClient(adapter: MinerFirmwareAdapter(device: device, session: store.session))
     }
-    private var essentials: Bool { store.preferences.dashboardMode == .essentials }
+    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
+    private var controlsDisabled: Bool { busy || confirmedAction != nil || store.isDemo }
     private static let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     private static let scheduleKinds = ["Stop mining", "Start mining", "Reboot", "Tuning", "Fan speed", "Display on", "Display off"]
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Harlo OS").fleetFont(.title2, weight: .bold).foregroundStyle(FleetTheme.ink)
-                if let message {
-                    Label(message, systemImage: "checkmark.circle.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.positive)
-                        .accessibilityIdentifier("harlo.result")
-                }
-                if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                        .accessibilityIdentifier("harlo.error")
-                }
-                updatesCard
-                nameCard
-                timeCard
-                schedulesCard
-                if lighting["zones"] != nil { lightingCard }
-                alertsCard
-                matterCard
-                networkCard
-                wifiCard
-                fleetCard
-                maintenanceCard
-            }
-            .disabled(busy || store.isDemo)
-            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-        }
-        .background(FleetTheme.canvas)
-        .navigationTitle("Harlo OS")
-        .task { await load() }
-        .refreshable { await load() }
-        .confirmationDialog(confirm?.title ?? "", isPresented: Binding(
-            get: { confirm != nil }, set: { if !$0 { confirm = nil } }
-        ), titleVisibility: .visible, presenting: confirm) { action in
-            Button("Continue", role: .destructive) { perform(action.title, action.run) }
-            Button("Cancel", role: .cancel) { confirm = nil }
-        } message: { Text($0.detail) }
+    private enum Tool: String {
+        case name, time, schedules, lighting, network, wifi, fleet, alerts, matter, maintenance
     }
 
-    // MARK: Cards
+    private var deviceTools: [Tool] {
+        lighting["zones"] == nil ? [.name, .time, .schedules] : [.name, .time, .schedules, .lighting]
+    }
 
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HarloToolsMasthead(deviceName: device.name, isDemo: store.isDemo)
+                HarloToolsFeedback(busy: busy, isLoading: activeLoads > 0, message: message, failure: failure)
+                updatesCard.disabled(controlsDisabled)
+                HarloToolGroup("Device & automation", tools: deviceTools, isWide: usesColumns, expanded: expandedTool) { toolPanel($0) }
+                HarloToolGroup("Connections", tools: [.network, .wifi, .fleet], isWide: usesColumns, expanded: expandedTool) { toolPanel($0) }
+                HarloToolGroup("Integrations", tools: [.alerts, .matter], isWide: usesColumns, expanded: expandedTool) { toolPanel($0) }
+                toolPanel(.maintenance)
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(FleetTheme.canvas)
+        .navigationTitle("Harlo OS")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(FleetTheme.accent)
+        .fleetPerformanceScreen("Harlo OS tools")
+        .task { await load() }
+        .refreshable { await load() }
+        .sheet(item: $confirm, onDismiss: performConfirmedAction) { action in
+            MinerHarloCommandReview(device: device, action: action) {
+                confirmedAction = action
+            }
+        }
+    }
+}
+
+extension MinerHarloToolsPage {
     private var updatesCard: some View {
-        card("Firmware updates", "Harlo's update server", "arrow.down.circle") {
-            row("Installed", updates["installed_version"]?.stringValue)
-            row("Available", updates["available"]?.boolValue == true ? updates["version"]?.stringValue : "Up to date")
-            if let phase = updates["phase"]?.stringValue { row("Status", phase) }
-            HStack {
-                button("Check now", id: "harlo.updateCheck") { try await client.checkForUpdate() }
-                if updates["available"]?.boolValue == true {
-                    Button("Install \(updates["version"]?.stringValue ?? "")") {
+        let available = updates["available"]?.boolValue
+        let version = reportedVersion(updates["version"])
+        let installed = reportedVersion(updates["installed_version"])
+        let phase = updates["phase"]?.stringValue
+        let updateInProgress = ["downloading", "verifying", "installing", "rebooting"].contains(phase?.lowercased() ?? "")
+        return MinerControlsCard {
+            MinerControlsHeader(title: "Firmware updates",
+                                subtitle: available == true ? "An update is available."
+                                    : available == false ? "Firmware is up to date." : "Check Harlo’s update server.",
+                                symbol: "arrow.down.circle")
+            Divider().accessibilityHidden(true)
+            FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 3,
+                                 minimumColumnWidth: 135, spacing: 8) {
+                updateValue("Installed", installed, id: "installed")
+                if available == true {
+                    updateValue("Available", version, id: "available")
+                }
+                if let phase, phase != "ready", phase != "idle" {
+                    updateValue("Status", phase, id: "phase")
+                }
+            }
+            HarloToolActions {
+                button("Check for updates", id: "harlo.updateCheck", tone: available == true ? .secondary : .accent) {
+                    try await client.checkForUpdate()
+                }
+                if available == true {
+                    Button(version.map { "Install \($0)" } ?? "Install update") {
                         confirm = ConfirmAction(
                             title: "Install firmware update?",
-                            detail: "The miner downloads, verifies and installs the update, then reboots. Mining stops during the update."
+                            buttonTitle: "Install update",
+                            symbol: "arrow.down.circle",
+                            detail: "Mining stops while the miner downloads, verifies and installs the update. The miner then reboots.",
+                            showsVersions: true,
+                            installedVersion: installed,
+                            updateVersion: version
                         ) { try await client.installUpdate() }
                     }
                     .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
+                    .disabled(updateInProgress)
                     .accessibilityIdentifier("harlo.updateInstall")
                 }
             }
-            if updates["available"]?.boolValue == true, let version = updates["version"]?.stringValue {
+            if available == true, let version {
                 Toggle("Hide notice for \(version)", isOn: Binding(
                     get: { updates["ignored"]?.boolValue == true },
                     set: { hide in
@@ -162,9 +192,35 @@ struct MinerHarloToolsPage: View {
         }
     }
 
+    private func reportedVersion(_ value: JSONValue?) -> String? {
+        guard let version = value?.stringValue, !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return version
+    }
+
+    private func updateValue(_ label: String, _ value: String?, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+            Text(value ?? "Not reported")
+                .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityIdentifier("harlo.update.\(id)")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(FleetTheme.raised.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
+    }
+
     private var nameCard: some View {
-        card("Miner name", "Shown on the miner's screen and web page. Blank uses the model name.", "tag") {
-            HStack {
+        toolCard(.name, "Miner name", "Name shown on the miner’s screen and web page.", "tag") {
+            Text("Leave blank to use the model name.")
+                .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
                 TextField("Miner name", text: $minerName).textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                 button("Save", id: "harlo.nameSave") { try await client.setMinerName(minerName) }
@@ -173,8 +229,8 @@ struct MinerHarloToolsPage: View {
     }
 
     private var wifiCard: some View {
-        card("Wi-Fi", "Joining a new network moves the miner off this one", "wifi") {
-            HStack {
+        toolCard(.wifi, "Wi-Fi", "Find or join a wireless network.", "wifi") {
+            HarloToolActions {
                 button("Scan", id: "harlo.wifiScan", tone: .secondary) {
                     wifiNetworks = try await client.wifiNetworks()
                 }
@@ -182,15 +238,19 @@ struct MinerHarloToolsPage: View {
                     Menu(wifiSSID.isEmpty ? "Choose network" : wifiSSID) {
                         ForEach(wifiNetworks, id: \.self) { ssid in Button(ssid) { wifiSSID = ssid } }
                     }
+                    .accessibilityIdentifier("harlo.wifiNetworks")
                 }
             }
             TextField("Network name", text: $wifiSSID).textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .accessibilityIdentifier("harlo.wifiNetworkName")
             SecureField("Password", text: $wifiPassword).textFieldStyle(.roundedBorder)
             Button("Connect") {
                 let ssid = wifiSSID, pass = wifiPassword
                 confirm = ConfirmAction(
                     title: "Connect the miner to \(ssid)?",
+                    buttonTitle: "Connect",
+                    symbol: "wifi",
                     detail: "The miner leaves its current network. If the password is wrong you may need its HARLO-SETUP access point to recover."
                 ) {
                     try await client.connectWiFi(ssid: ssid, password: pass)
@@ -204,16 +264,16 @@ struct MinerHarloToolsPage: View {
     }
 
     private var timeCard: some View {
-        card("Time", "Clock used by schedules and the display", "clock") {
-            row("Miner time", time["local_time"]?.stringValue)
-            row("Synced", time["synced"]?.boolValue.map { $0 ? "Yes" : "No" })
+        toolCard(.time, "Time", "Clock, time zone, and synchronization.", "clock") {
+            HarloToolReading("Miner time", time["local_time"]?.stringValue)
+            HarloToolReading("Synced", time["synced"]?.boolValue.map { $0 ? "Yes" : "No" })
             TextField("NTP server", text: $ntpServer).textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             TextField("Timezone (e.g. America/New_York)", text: $timezone).textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-            HStack {
+            HarloToolActions {
                 button("Save", id: "harlo.timeSave") { try await client.setTime(server: ntpServer, timezone: timezone) }
-                button("Use this phone's timezone", id: "harlo.timeZoneLocal", tone: .secondary) {
+                button("Use local time zone", id: "harlo.timeZoneLocal", tone: .secondary) {
                     try await client.setTime(server: ntpServer, timezone: TimeZone.current.identifier)
                 }
                 button("Sync now", id: "harlo.timeSync", tone: .secondary) { try await client.syncTime() }
@@ -222,43 +282,62 @@ struct MinerHarloToolsPage: View {
     }
 
     private var schedulesCard: some View {
-        card("Schedules", "Up to eight timed actions on the miner", "calendar") {
+        toolCard(.schedules, "Schedules", "Run up to eight timed actions on the miner.", "calendar") {
             if schedules.isEmpty {
                 Text("No schedules saved.").fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
             }
             ForEach(Array(schedules.enumerated()), id: \.offset) { _, s in
-                HStack {
-                    Text(harloScheduleSummary(s)).fleetFont(.caption, design: .monospaced)
-                    Spacer()
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(harloScheduleAction(s))
+                            .fleetFont(.subheadline, weight: .semibold)
+                            .foregroundStyle(FleetTheme.ink)
+                        Text(harloScheduleTiming(s))
+                            .fleetFont(.caption)
+                            .foregroundStyle(FleetTheme.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if let id = s["id"]?.intValue {
                         Button(role: .destructive) {
                             perform("Schedule \(id) deleted") { try await client.deleteSchedule(slot: id) }
-                        } label: { Image(systemName: "trash") }
+                        } label: {
+                            Image(systemName: "trash").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Delete schedule \(id)")
                         .accessibilityIdentifier("harlo.scheduleDelete.\(id)")
                     }
                 }
             }
             Divider()
-            Stepper("Slot \(schedSlot)", value: $schedSlot, in: 1...8)
-            TextField("HH:MM", text: $schedTime).textFieldStyle(.roundedBorder).frame(maxWidth: 100)
-            HStack(spacing: 4) {
+            HarloToolActions {
+                Stepper("Slot \(schedSlot)", value: $schedSlot, in: 1...8)
+                TextField("Time (HH:MM)", text: $schedTime)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: textSize.isAccessibilitySize ? nil : 112)
+                    .accessibilityIdentifier("harlo.scheduleTime")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 74 : 43), spacing: 5)], spacing: 5) {
                 ForEach(0..<7, id: \.self) { day in
-                    Toggle(Self.dayNames[day], isOn: Binding(
-                        get: { schedDays.contains(day) },
-                        set: { if $0 { schedDays.insert(day) } else { schedDays.remove(day) } }
-                    ))
-                    .toggleStyle(.button).fleetFont(.caption2)
+                    scheduleDayButton(day)
                 }
             }
             Picker("Action", selection: $schedKind) {
                 ForEach(Self.scheduleKinds.indices, id: \.self) { Text(Self.scheduleKinds[$0]).tag($0) }
             }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("harlo.scheduleAction")
             .onChange(of: schedKind) { FleetHaptics.selection() }
             if schedKind == 3 {
-                Stepper("\(schedFreq) MHz", value: $schedFreq, in: 100...1200, step: 5)
-                Stepper("\(schedMV) mV", value: $schedMV, in: 900...1400, step: 5)
+                HarloToolActions {
+                    Stepper("\(schedFreq) MHz", value: $schedFreq, in: 100...1200, step: 5)
+                        .accessibilityIdentifier("harlo.scheduleFrequency")
+                    Stepper("\(schedMV) mV", value: $schedMV, in: 900...1400, step: 5)
+                        .accessibilityIdentifier("harlo.scheduleVoltage")
+                }
             } else if schedKind == 4 {
                 Stepper("Fan \(schedFan)%", value: $schedFan, in: 20...100, step: 5)
+                    .accessibilityIdentifier("harlo.scheduleFan")
             }
             button("Save schedule", id: "harlo.scheduleSave") {
                 let body = try HarloOSClient.scheduleBody(
@@ -269,8 +348,28 @@ struct MinerHarloToolsPage: View {
         }
     }
 
+    private func scheduleDayButton(_ day: Int) -> some View {
+        let selected = schedDays.contains(day)
+        let shape = RoundedRectangle(cornerRadius: 10)
+        return Button {
+            if selected { schedDays.remove(day) } else { schedDays.insert(day) }
+        } label: {
+            Text(Self.dayNames[day])
+                .fleetFont(.caption2, weight: .semibold)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(FleetTheme.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? FleetTheme.accent.opacity(0.18) : FleetTheme.surface, in: shape)
+                .overlay { shape.strokeBorder(selected ? FleetTheme.accent : FleetTheme.controlBorder) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Calendar(identifier: .gregorian).weekdaySymbols[day])
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var lightingCard: some View {
-        card("Lighting", "Fan light zones", "lightbulb") {
+        toolCard(.lighting, "Lighting", "Fan light zones and effects.", "lightbulb") {
             let rules = lighting["rules"]?.objectValue ?? [:]
             Toggle("Automatic lighting", isOn: Binding(
                 get: { rules["enabled"]?.boolValue == true },
@@ -305,11 +404,12 @@ struct MinerHarloToolsPage: View {
     }
 
     private var alertsCard: some View {
-        card("Discord alerts", discord["webhook_configured"]?.boolValue == true ? "Webhook saved" : "No webhook saved", "bell") {
+        toolCard(.alerts, "Discord alerts",
+                 discord["webhook_configured"]?.boolValue == true ? "Webhook saved." : "Set up webhook delivery.", "bell") {
             Toggle("Enable alerts", isOn: $alertsEnabled).accessibilityIdentifier("harlo.alertsEnabled")
             SecureField("Webhook URL (blank keeps the saved one)", text: $webhook).textFieldStyle(.roundedBorder)
             Stepper("At most one message every \(cooldown)s", value: $cooldown, in: 0...86_400, step: 60)
-            HStack {
+            HarloToolActions {
                 button("Save", id: "harlo.alertsSave") {
                     try await client.saveDiscord(current: discord, enabled: alertsEnabled,
                                                  webhookURL: webhook.isEmpty ? nil : webhook, cooldownSeconds: cooldown)
@@ -325,21 +425,31 @@ struct MinerHarloToolsPage: View {
 
     private var matterCard: some View {
         let configured = matter["configured"]?.boolValue ?? matter["paired"]?.boolValue ?? false
-        return card("Smart plug (Matter)", "Measure wall power with a paired plug. The outlet is never switched off.", "powerplug") {
+        return toolCard(.matter, "Matter smart plug", "Measure wall power with a paired plug.", "powerplug") {
             if configured {
-                row("Plug power", matter["power_w"]?.doubleValue.map { String(format: "%.1f W", $0) })
-                row("State", matter["state"]?.stringValue)
-                HStack {
+                HarloToolReading("Plug power", matter["power_w"]?.doubleValue.map { String(format: "%.1f W", $0) })
+                HarloToolReading("State", matter["state"]?.stringValue)
+                HarloToolActions {
                     Button("Unpair") {
-                        confirm = ConfirmAction(title: "Unpair the plug?", detail: "Deletes the saved pairing and tries to remove it from the plug. The outlet stays on.") {
+                        confirm = ConfirmAction(
+                            title: "Unpair the plug?", buttonTitle: "Unpair plug", symbol: "powerplug",
+                            detail: "Deletes the saved pairing and tries to remove it from the plug. The outlet stays on."
+                        ) {
                             try await client.unpairPlug()
                         }
-                    }.buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    .accessibilityIdentifier("harlo.matterUnpair")
                     Button("Forget locally") {
-                        confirm = ConfirmAction(title: "Forget the plug?", detail: "Deletes the saved pairing on the miner only.") {
+                        confirm = ConfirmAction(
+                            title: "Forget the plug?", buttonTitle: "Forget plug", symbol: "powerplug",
+                            detail: "Deletes the saved pairing on the miner only."
+                        ) {
                             try await client.forgetPlug()
                         }
-                    }.buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+                    .accessibilityIdentifier("harlo.matterForget")
                 }
             } else {
                 TextField("Matter setup code", text: $plugCode).textFieldStyle(.roundedBorder)
@@ -354,11 +464,16 @@ struct MinerHarloToolsPage: View {
     }
 
     private var networkCard: some View {
-        card("Network", "Interfaces reported by the miner", "network") {
-            ForEach(Array((network["interfaces"]?.arrayValue ?? []).compactMap(\.objectValue).enumerated()), id: \.offset) { _, n in
+        let interfaces = (network["interfaces"]?.arrayValue ?? []).compactMap(\.objectValue)
+        return toolCard(.network, "Network", "Connection status and addresses.", "network") {
+            if interfaces.isEmpty {
+                Text("No network interfaces reported.")
+                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+            }
+            ForEach(Array(interfaces.enumerated()), id: \.offset) { _, n in
                 let state = n["available"]?.boolValue == false ? "Not available"
                     : n["active"]?.boolValue == true ? "Active" : n["connected"]?.boolValue == true ? "Connected" : "Inactive"
-                row(n["id"]?.stringValue?.capitalized ?? "Interface",
+                HarloToolReading(n["id"]?.stringValue?.capitalized ?? "Interface",
                     [state, n["ip"]?.stringValue, n["ssid"]?.stringValue].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             }
         }
@@ -366,9 +481,11 @@ struct MinerHarloToolsPage: View {
 
     private var fleetCard: some View {
         let devices = (fleet["devices"]?.arrayValue ?? []).compactMap(\.objectValue)
-        return card("Miners seen by this Harlo", "\(devices.count) on the LAN", "dot.radiowaves.left.and.right") {
+        return toolCard(.fleet, "Nearby miners",
+                        fleet["devices"] == nil ? "Discover miners on the local network." : "\(devices.count) found on the local network.",
+                        "dot.radiowaves.left.and.right") {
             ForEach(Array(devices.prefix(12).enumerated()), id: \.offset) { _, d in
-                row(d["name"]?.stringValue ?? d["model"]?.stringValue ?? "Miner",
+                HarloToolReading(d["name"]?.stringValue ?? d["model"]?.stringValue ?? "Miner",
                     "\(d["ip"]?.stringValue ?? "") · \(d["online"]?.boolValue == true ? "online" : "offline")")
             }
             button(fleet["scanning"]?.boolValue == true ? "Scanning…" : "Scan LAN", id: "harlo.fleetScan", tone: .secondary) {
@@ -378,50 +495,40 @@ struct MinerHarloToolsPage: View {
     }
 
     private var maintenanceCard: some View {
-        card("Maintenance", "Logging and reset", "wrench.and.screwdriver") {
-            HStack {
+        toolCard(.maintenance, "Maintenance", "Web logging and factory reset.", "wrench.and.screwdriver") {
+            HarloToolActions {
                 button("Pause web logs", id: "harlo.logsPause", tone: .secondary) { try await client.setWebLogging(false) }
                 button("Resume web logs", id: "harlo.logsResume", tone: .secondary) { try await client.setWebLogging(true) }
             }
-            Button("Factory reset") {
-                confirm = ConfirmAction(
-                    title: "Factory reset this miner?",
-                    detail: "Erases ALL saved settings including Wi-Fi, pools, tuning and fans. The miner restarts with ASIC power off and must be set up again on its HARLO-SETUP Wi-Fi."
-                ) { try await client.factoryReset() }
-            }
-            .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
-            .accessibilityIdentifier("harlo.factoryReset")
+            HarloFactoryReset(reset: { try await client.factoryReset() }, onConfirm: { confirm = $0 })
         }
     }
-
-    // MARK: Helpers
 
     private var scheduleAction: HarloOSClient.ScheduleAction {
-        switch schedKind {
-        case 0: .stop
-        case 1: .start
-        case 2: .reboot
-        case 3: .tuning(frequencyMHz: schedFreq, coreMV: schedMV)
-        case 4: .fanPercent(channel: 1, percent: schedFan)
-        case 5: .display(on: true)
-        default: .display(on: false)
+        HarloScheduleSelection.action(kind: schedKind, frequency: schedFreq, voltage: schedMV, fan: schedFan)
+    }
+
+    @ViewBuilder private func toolPanel(_ tool: Tool) -> some View {
+        switch tool {
+        case .name: nameCard
+        case .time: timeCard
+        case .schedules: schedulesCard
+        case .lighting: lightingCard
+        case .network: networkCard
+        case .wifi: wifiCard
+        case .fleet: fleetCard
+        case .alerts: alertsCard
+        case .matter: matterCard
+        case .maintenance: maintenanceCard
         }
     }
 
-    private func card<Content: View>(_ title: String, _ subtitle: String, _ symbol: String,
-                                     @ViewBuilder content: @escaping () -> Content) -> some View {
-        MinerControlsCard {
-            MinerControlsHeader(title: title, subtitle: subtitle, symbol: symbol)
-            content()
-        }
-    }
-
-    private func row(_ label: String, _ value: String?) -> some View {
-        HStack {
-            Text(label).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-            Spacer()
-            Text(value ?? "Not reported").fleetFont(.caption, design: .monospaced).foregroundStyle(FleetTheme.ink)
-        }
+    private func toolCard<Content: View>(_ id: Tool, _ title: String, _ subtitle: String, _ symbol: String,
+                                         @ViewBuilder content: @escaping () -> Content) -> some View {
+        HarloToolCard(title: title, subtitle: subtitle, symbol: symbol, identifier: id.rawValue,
+                      expanded: expandedTool == id, fillsHeight: usesColumns && expandedTool == nil,
+                      disabled: controlsDisabled, toggle: { expandedTool = expandedTool == id ? nil : id },
+                      content: content)
     }
 
     private func button(_ title: String, id: String, tone: FleetPrimaryButtonStyle.Tone = .accent,
@@ -431,8 +538,14 @@ struct MinerHarloToolsPage: View {
             .accessibilityIdentifier(id)
     }
 
-    private func perform(_ label: String, _ run: @escaping () async throws -> Void) {
-        confirm = nil
+    private func performConfirmedAction() {
+        guard let action = confirmedAction else { return }
+        perform(action.buttonTitle, confirmed: true, action.run)
+        confirmedAction = nil
+    }
+
+    private func perform(_ label: String, confirmed: Bool = false, _ run: @escaping () async throws -> Void) {
+        guard !busy else { return }
         message = nil
         failure = nil
         guard !store.isDemo, MinerWriteAvailability.allows(
@@ -447,7 +560,7 @@ struct MinerHarloToolsPage: View {
             do {
                 try await run()
                 FleetHaptics.success()
-                message = "\(label) · done"
+                message = confirmed ? "Request accepted · \(label)" : "\(label) · done"
                 await load()
                 _ = await store.refreshAfterWrite(for: device)
             } catch {
@@ -459,6 +572,8 @@ struct MinerHarloToolsPage: View {
 
     private func load() async {
         guard !store.isDemo else { return }
+        activeLoads += 1
+        defer { activeLoads -= 1 }
         let c = client
         async let u = try? c.updates()
         async let t = try? c.time()
@@ -482,41 +597,4 @@ struct MinerHarloToolsPage: View {
         cooldown = discord["cooldown_seconds"]?.intValue ?? cooldown
         if minerName.isEmpty { minerName = (try? await c.minerName()) ?? "" }
     }
-}
-
-#if DEBUG
-/// Already-loaded Harlo data so tests render the populated cards without contacting a miner.
-struct HarloPreview {
-    var updates: [String: JSONValue] = [:]
-    var time: [String: JSONValue] = [:]
-    var schedules: [[String: JSONValue]] = []
-    var lighting: [String: JSONValue] = [:]
-    var discord: [String: JSONValue] = [:]
-    var matter: [String: JSONValue] = [:]
-    var network: [String: JSONValue] = [:]
-    var fleet: [String: JSONValue] = [:]
-    var wifiNetworks: [String] = []
-    var message: String?
-    var failure: String?
-    var minerName = ""
-    var ntpServer = ""
-    var timezone = ""
-    var webhook = ""
-    var plugCode = ""
-    var plugAddress = ""
-    var wifiSSID = ""
-}
-#endif
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
-}
-
-private func harloScheduleSummary(_ schedule: [String: JSONValue]) -> String {
-    let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-    let days = (schedule["days"]?.arrayValue ?? []).compactMap(\.intValue)
-        .compactMap { names[safe: $0] }.joined(separator: ",")
-    let path = schedule["path"]?.stringValue ?? ""
-    let state = schedule["enabled"]?.boolValue == true ? "On" : "Off"
-    return "#\(schedule["id"]?.intValue ?? 0) \(state) \(days) \(schedule["time"]?.stringValue ?? "") \(path)"
 }

@@ -313,14 +313,16 @@ struct MinerActivePool: Equatable, Sendable {
 /// - `isUsingFallbackStratum` is 0/1.
 /// Share statistics note: uses "may reset" rather than a categorical reset claim unless proven by current observation.
 struct MinerReportedAlerts: Equatable, Sendable {
+    static let pausedMiningMessage = "Mining is paused by the miner. Hashes and shares are currently suspended."
+
     let messages: [String]
     var isEmpty: Bool { messages.isEmpty }
 
     init?(info: MinerInfo, includesPause: Bool = true) {
         var found: [String] = []
 
-        if includesPause, info.raw["miningPaused"]?.boolValue == true {
-            found.append("Mining is paused by the miner. Hashes and shares are currently suspended.")
+        if includesPause, info.miningPaused {
+            found.append(Self.pausedMiningMessage)
         }
         if info.raw["overheat_mode"]?.boolValue == true {
             found.append("Overheat protection is active. The miner reports it throttled or stopped itself. "
@@ -358,27 +360,205 @@ struct MinerDetailCardSpec {
 struct MinerHeroReading {
     let title: String
     let symbol: String
+    let tint: Color
     let value: Double?
     let unit: String
     let caption: String
     let id: String
 
-    func accessibilityLabel(display: String) -> String {
-        "\(title), \(display) \(value == nil ? "" : unit), \(caption)"
+    func accessibilityLabel(display: String, isSample: Bool) -> String {
+        "\(title)\(isSample ? " (sample)" : ""), \(display)\(value == nil ? "" : " \(unit)"), \(caption)"
     }
 }
 
-/// Owns the only dismiss dependency for the miner page. Keeping `\.dismiss` in this leaf view means
-/// navigation changes re-render one button, not the entire MinerDetailView body.
-struct MinerRemoveFromFleetButton: View {
+struct MinerRenameSheet: View {
     let store: FleetStore
     let device: MinerDevice
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+    @FocusState private var editing: Bool
+    @State private var draft: String
+    @State private var error: String?
+    private let fieldID = "minerRename.name"
+
+    init(store: FleetStore, device: MinerDevice) {
+        self.store = store
+        self.device = device
+        _draft = State(initialValue: device.name)
+    }
 
     var body: some View {
-        Button("Remove from fleet", role: .destructive) {
-            store.remove(device)
-            dismiss()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Rename miner", deviceName: device.address,
+                                  symbol: "pencil", identifier: "minerRename.title")
+                nameCard
+                actions
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .fleetRevealEditingField(editing ? fieldID : nil)
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 500, height: 365, startsCompactOnPhone: true)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("minerRename.sheet")
+    }
+
+    private var nameCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 11)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Display name")
+                .fleetFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+            TextField("Display name", text: $draft, prompt: Text("Automatic model name"))
+                .textFieldStyle(.plain)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit(save)
+                .focused($editing)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(FleetTheme.canvas, in: shape)
+                .overlay { shape.strokeBorder(editing ? FleetTheme.accent : FleetTheme.controlBorder).allowsHitTesting(false) }
+                .accessibilityIdentifier(fieldID)
+                .id(fieldID)
+                .onChange(of: draft) { _, _ in error = nil }
+            Text("Shown in Hash Fleet. Leave blank to use the automatic model name.")
+                .fleetFont(.subheadline)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityIdentifier("minerRename.help")
+            if let error {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.destructive)
+                    .accessibilityIdentifier("minerRename.error")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("minerRename.cancel")
+            Button("Save name", action: save)
+                .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                .accessibilityIdentifier("minerRename.save")
+        }
+    }
+
+    private func save() {
+        do {
+            try store.rename(device, name: draft)
+            dismiss()
+        } catch {
+            editing = false
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+struct MinerRemoveConfirmation: View {
+    let store: FleetStore
+    let device: MinerDevice
+    var onRemoved: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Remove miner?", deviceName: "From Hash Fleet",
+                                  symbol: "trash", identifier: "minerRemoval.title")
+                target
+                impact
+                actions
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 480, height: 390, startsCompactOnPhone: true)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("minerRemoval.sheet")
+    }
+
+    private var target: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "cpu")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 34, height: 34)
+                .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(device.name)
+                    .fleetFont(.headline)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityIdentifier("minerRemoval.name")
+                Text(device.address)
+                    .fleetFont(.caption, design: .monospaced)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("minerRemoval.address")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var impact: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(store.isDemo ? "Demo fleet" : "Local removal")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(store.isDemo ? "The sample miner will be removed from this demo fleet." :
+                    "Hash Fleet removes this miner’s saved alerts, credentials, and achievement records. Its firmware settings stay as they are.")
+                .fleetFont(.subheadline)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Keep miner", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("minerRemoval.keep")
+            Button(role: .destructive, action: remove) {
+                Text("Remove from fleet").foregroundStyle(FleetTheme.destructive)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+            .accessibilityIdentifier("minerRemoval.remove")
+        }
+    }
+
+    private func remove() {
+        if let saved = store.devices.first(where: { $0.id == device.id }) {
+            store.remove(saved)
+            if !store.devices.contains(where: { $0.id == device.id }) { onRemoved() }
+        }
+        dismiss()
     }
 }

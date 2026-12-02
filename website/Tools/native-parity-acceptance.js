@@ -8,7 +8,7 @@ async function verifyNativeLanding(page, origin, publicHost, csp, manifest, chec
   check(response.status() === 200, 'Production homepage returns 200')
   if (publicHost) check(response.headers()['content-security-policy'] === csp, 'Public server provides the exact restrictive CSP')
   await page.getByRole('heading', { level: 1 }).waitFor()
-  check(await page.title() === 'HashFleet | Free Bitaxe Mining Management Software', 'Mining management page title')
+  check(await page.title() === 'HashFleet | ASIC Miner Monitoring for Bitaxe, Avalon & ThorOS', 'Mining management page title')
   check(await page.locator('head title').count() === 1 && await page.locator('meta[name="description"]').count() === 1, 'Exactly one title and meta description')
   check(await page.locator('link[rel="canonical"]').count() === 1 && await page.locator('link[rel="canonical"]').getAttribute('href') === 'https://hashfleet.app/', 'One canonical homepage URL')
   check(await page.locator('meta[property="og:title"]').getAttribute('content') === await page.title() && await page.locator('meta[name="twitter:title"]').getAttribute('content') === await page.title(), 'Search and sharing titles agree')
@@ -16,6 +16,8 @@ async function verifyNativeLanding(page, origin, publicHost, csp, manifest, chec
   const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
   const software = schema['@graph'].find(item => item['@type'] === 'SoftwareApplication')
   check(schema['@context'] === 'https://schema.org' && software.isAccessibleForFree === true && software.offers.price === '0' && !software.aggregateRating && !software.review, 'Software schema describes the free app without invented ratings')
+  const shareImage = 'https://hashfleet.app/images/social-card-hero.png'
+  check(await page.locator('meta[property="og:image"]').getAttribute('content') === shareImage && await page.locator('meta[name="twitter:image"]').getAttribute('content') === shareImage && software.image === shareImage, 'Search and share previews use the homepage showcase')
   check(await page.locator('link[rel="describedby"]').count() === 1 && await page.locator('link[rel="describedby"]').getAttribute('href') === 'https://hashfleet.app/llms.txt', 'Product guide is discoverable from the homepage')
   check(await page.evaluate(async () => {
     const response = await fetch('/llms.txt')
@@ -28,14 +30,16 @@ async function verifyNativeLanding(page, origin, publicHost, csp, manifest, chec
   check(JSON.stringify(await page.getByRole('tab').allTextContents()) === JSON.stringify(['Mac app', 'iPhone app', 'Apple Watch', 'Terminal']), 'Four ordered product platform tabs')
   check(await page.locator('[role="tabpanel"]:visible').count() === 1, 'Only one platform visible')
   check(await page.evaluate(() => [...document.querySelectorAll('[aria-controls]')].every(element => document.getElementById(element.getAttribute('aria-controls')))), 'All tab controls resolve')
-  check(await page.locator('.hero-phone img').getAttribute('src') === manifest.captures.find(item => item.id === 'ios-fleet').src, 'Hero phone uses the actual native fleet capture')
-  check(await page.locator('.hero-mac img').getAttribute('src') === manifest.captures.find(item => item.id === 'mac-overview').src, 'Hero Mac uses the actual primary Mac capture')
-  check(await page.locator('.mini-phone-tabs, .phone-tab-bar, .app-summary, .phone-settings-page').count() === 0, 'No old invented app UI survives in hero or tours')
-  check((await page.locator('.hero-terminal').innerText()).includes('HASH FLEET'), 'Hero terminal uses the real colored CLI status header')
+  await page.locator('#site-launch').waitFor({ state: 'detached' })
+  check(await page.locator('.hero-phone img').getAttribute('src') === manifest.captures.find(item => item.id === 'ios-fleet-full').src, 'Hero shows the native iPhone Full View dashboard')
+  check(await page.locator('.hero-mac img').getAttribute('src') === manifest.captures.find(item => item.id === 'mac-overview').src, 'Hero shows the real Mac fleet dashboard')
+  check(await page.locator('.hero-phone-screen').evaluate(element => getComputedStyle(element, '::before').backgroundColor === 'rgb(0, 0, 0)'), 'The iPhone frame has a centered Dynamic Island')
+  check(await page.locator('.mini-phone-tabs, .phone-tab-bar, .app-summary, .phone-settings-page').count() === 0, 'The homepage and tours use actual native screens')
+  check((await page.locator('.hero-terminal .mini-command').innerText()).includes('hashfleet status'), 'Hero terminal shows the native CLI status command')
   check(await page.locator('.hero-mac img, .hero-phone img').evaluateAll(async images => {
     await Promise.all(images.map(image => image.decode()))
     return images.every(image => image.complete && image.naturalWidth > 0)
-  }), 'Both native hero captures decode before visual review')
+  }), 'Both dashboard images decode before visual review')
   await page.screenshot({ path: 'output/playwright/product-parity-landing.png' })
 }
 
@@ -44,8 +48,10 @@ async function verifyNativeDownloadDialog(page, focused, check) {
   await download.click()
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()
-  check(await dialog.getByRole('link', { name: 'Get Mac build' }).getAttribute('href') === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/HashFleet-macos-arm64.zip', 'Existing latest Mac download is preserved')
-  check(await dialog.getByRole('link', { name: 'Get terminal CLI' }).getAttribute('href') === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/hashfleet-cli-macos-arm64.tar.gz', 'Existing latest CLI download is preserved')
+  const macDownload = dialog.locator('[data-download="mac-direct"]').getByRole('link', { name: 'Download .zip', exact: true })
+  const cliDownload = dialog.locator('[data-download="cli"]').getByRole('link', { name: 'Download .tar.gz', exact: true })
+  check(await macDownload.getAttribute('href') === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/HashFleet-macos-arm64.zip', 'Existing latest Mac download is preserved')
+  check(await cliDownload.getAttribute('href') === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/hashfleet-cli-macos-arm64.tar.gz', 'Existing latest CLI download is preserved')
   const iosDownload = dialog.getByRole('link', { name: 'Download on the App Store' })
   check(await iosDownload.getAttribute('href') === 'https://apps.apple.com/us/app/hash-fleet/id6812623943', 'Launched iOS app links to its verified App Store listing')
   check(await iosDownload.getAttribute('target') === '_blank' && await iosDownload.getAttribute('rel') === 'noopener noreferrer', 'App Store download keeps safe external-link behavior')
@@ -73,6 +79,7 @@ async function verifyNativeDownloadDialog(page, focused, check) {
 async function verifyNativePlatformTabs(page, check, focused, macTab, phoneTab, watchTab, terminalTab) {
   await page.getByRole('button', { name: 'Explore the captured iPhone screens', exact: true }).click()
   check(await phoneTab.getAttribute('aria-selected') === 'true' && await focused(phoneTab), 'Real-capture hero phone opens and focuses the iPhone tour')
+  check(await page.locator('#panel-iphone [data-native-capture]').getAttribute('data-native-capture') === 'ios-fleet-full', 'The iPhone tour starts with the capture shown in the hero')
   await page.getByRole('button', { name: 'Open the browser CLI demo', exact: true }).click()
   check(await terminalTab.getAttribute('aria-selected') === 'true' && await focused(terminalTab), 'Actual-output hero terminal opens and focuses the CLI demo')
   await page.getByRole('button', { name: 'Take it for a spin' }).click()
@@ -116,12 +123,13 @@ async function verifyNativeTourPickers({ macTab, mac, phoneTab, phone }) {
     check((await panel.innerText()).includes('No device connections. No settings changes.'), `${platform}: safety boundary remains visible`)
     const picker = panel.getByRole('combobox', { name: `${platform} screen` })
     const ids = await picker.locator('option').evaluateAll(options => options.map(option => option.value))
-    check(ids.length === (platform === 'Mac' ? 11 : 7), `${platform}: every captured native screen is reachable`)
+    check(ids.length === (platform === 'Mac' ? 11 : 8), `${platform}: every captured native screen is reachable`)
     for (const id of ids) {
       await picker.selectOption(id)
       check(await captureId(panel) === id, `${id}: selection displays the correct native capture`)
       const expected = manifest.captures.find(item => item.id === id)
       check(JSON.stringify(await decode(panel)) === JSON.stringify([expected.width, expected.height]), `${id}: native full-resolution dimensions load`)
+      check(await nativeHotspotsAlign(panel), `${id}: outlined controls are positioned relative to the native capture`)
     }
     await panel.getByRole('button', { name: 'Reset tour' }).click()
     await settleCapture(panel)
@@ -134,19 +142,33 @@ async function verifyNativeTourPickers({ macTab, mac, phoneTab, phone }) {
   }
 }
 
+function nativeHotspotsAlign(panel) {
+  return panel.locator('.native-canvas').evaluate(canvas => {
+    const image = canvas.querySelector('[data-native-capture]').getBoundingClientRect()
+    const targets = [...canvas.querySelectorAll('[data-capture-target]')]
+    return targets.length > 0 && targets.every(button => {
+      const rect = button.getBoundingClientRect()
+      return [rect.left - image.left, rect.top - image.top, rect.width, rect.height].every((value, index) => {
+        const percent = parseFloat(button.style[['left', 'top', 'width', 'height'][index]])
+        return Math.abs(value - percent / 100 * (index % 2 === 0 ? image.width : image.height)) < 1
+      })
+    })
+  })
+}
+
 async function verifyMacWalkthrough(mac, settleCapture, captureId, focused, check) {
   await mac.getByRole('button', { name: 'Enlarge screen', exact: true }).click()
   const macViewport = mac.locator('.native-viewport')
   await macViewport.evaluate(element => { element.scrollTop = 80 })
-  const workshop = mac.getByRole('button', { name: 'Mac walkthrough: Workshop Gamma', exact: true })
-  await workshop.click()
+  const detail = mac.getByRole('button', { name: 'Mac walkthrough: Little Supra', exact: true })
+  await detail.click()
   await settleCapture(mac)
-  check(await captureId(mac) === 'mac-workshop', 'Native Mac sidebar opens the corresponding miner detail')
+  check(await captureId(mac) === 'mac-miner', 'Native Mac sidebar opens the corresponding miner detail')
   check(await focused(mac.locator('.native-screen-status h3')), 'Hotspot navigation focuses its new screen heading')
   check(await macViewport.evaluate(element => element.scrollTop === 0), 'New native screen starts at the top')
   await mac.getByRole('button', { name: 'Previous Mac capture' }).click()
   await settleCapture(mac)
-  check(await captureId(mac) === 'mac-overview' && await focused(workshop), 'Back restores the native sidebar trigger focus')
+  check(await captureId(mac) === 'mac-overview' && await focused(detail), 'Back restores the native sidebar trigger focus')
   check(await macViewport.evaluate(element => element.scrollTop === 80), 'Back restores the captured-screen vertical scroll')
   await macViewport.evaluate(element => { element.scrollTop = 100; element.scrollLeft = 150 })
   await mac.getByRole('combobox', { name: 'Mac screen' }).selectOption('mac-energy')
@@ -163,14 +185,14 @@ async function verifyMacWalkthrough(mac, settleCapture, captureId, focused, chec
 
 async function verifyPhoneWalkthrough(phone, macTab, phoneTab, settleCapture, captureId, focused, check) {
   const phoneHeading = phone.locator('.native-screen-status h3')
-  const gear = phone.getByRole('button', { name: 'iPhone walkthrough: Open the captured gear menu', exact: true })
-  await gear.focus()
-  await gear.press('Enter')
+  const fleetMenu = phone.getByRole('button', { name: 'iPhone walkthrough: Open the Fleet Menu', exact: true })
+  await fleetMenu.focus()
+  await fleetMenu.press('Enter')
   await settleCapture(phone)
-  check(await captureId(phone) === 'ios-current' && await focused(phoneHeading), 'Keyboard activates the real phone gear-menu journey')
+  check(await captureId(phone) === 'ios-menu' && await focused(phoneHeading), 'Keyboard activates the phone Fleet Menu')
   await phone.getByRole('button', { name: 'iPhone walkthrough: App settings', exact: true }).click()
   await settleCapture(phone)
-  check(await captureId(phone) === 'ios-settings', 'Gear menu opens the captured App settings sheet')
+  check(await captureId(phone) === 'ios-settings', 'Fleet Menu opens the captured App settings sheet')
   await phone.getByRole('button', { name: 'iPhone walkthrough: Fleet preferences', exact: true }).click()
   await settleCapture(phone)
   check(await captureId(phone) === 'ios-fleet-settings', 'App settings opens the actual native Fleet preferences')
@@ -181,21 +203,61 @@ async function verifyPhoneWalkthrough(phone, macTab, phoneTab, settleCapture, ca
   await phone.getByRole('button', { name: 'iPhone walkthrough: Done, return to the captured fleet', exact: true }).click()
   await settleCapture(phone)
   check(await captureId(phone) === 'ios-fleet', 'Native Done returns to the fleet capture')
+  const homeMiner = phone.getByRole('button', { name: 'iPhone walkthrough: Inspect Little Supra', exact: true })
+  await homeMiner.click()
+  await settleCapture(phone)
+  check(await captureId(phone) === 'ios-miner', 'The visible Little Supra card opens miner detail directly from the overview')
+  await phone.getByRole('button', { name: 'Previous iPhone capture' }).click()
+  await settleCapture(phone)
+  check(await captureId(phone) === 'ios-fleet' && await focused(homeMiner), 'Phone Back refocuses the Little Supra card on the fleet overview')
   await phone.getByRole('button', { name: 'See the miner cards', exact: false }).click()
   await settleCapture(phone)
   check(await captureId(phone) === 'ios-miners', 'Tour exposes real expanded native miner cards')
-  await phone.getByRole('button', { name: 'iPhone walkthrough: Inspect Office Gamma', exact: true }).click()
+  await phone.getByRole('button', { name: 'iPhone walkthrough: Inspect Little Supra', exact: true }).click()
   await settleCapture(phone)
-  check(await captureId(phone) === 'ios-office', 'Scrolled Office Gamma card opens the correct captured miner identity')
+  check(await captureId(phone) === 'ios-miner', 'Scrolled Little Supra card opens the corresponding miner detail')
   await macTab.click()
   await phoneTab.click()
-  check(await captureId(phone) === 'ios-office', 'Changing platform tabs preserves tour state')
+  check(await captureId(phone) === 'ios-miner', 'Changing platform tabs preserves tour state')
   await phone.getByRole('button', { name: 'Reset tour' }).click()
   await settleCapture(phone)
   await phone.locator('.native-transcript summary').click()
-  check((await phone.locator('.native-transcript').innerText()).includes('SAMPLE FLEET HASHRATE'), 'Native screen has an accessible readable transcript')
+  check((await phone.locator('.native-transcript').innerText()).includes('Fleet hashrate: 3.02 TH/s'), 'Native screen has an accessible readable transcript')
   await phone.locator('.native-transcript summary').click()
   await phone.locator('.native-walkthrough').screenshot({ path: 'output/playwright/product-parity-iphone.png' })
+}
+
+async function verifySharedOutlineControls(page, platforms, check) {
+  const hotspots = panel => panel.locator('[data-capture-target], [data-watch-target]')
+  const toggle = panel => panel.getByRole('button', { name: 'Clickable areas', exact: true })
+  const hasOutlines = (panel, visible) => hotspots(panel).evaluateAll((buttons, visible) =>
+    buttons.length > 0 && buttons.every(button => (getComputedStyle(button).borderTopColor !== 'rgba(0, 0, 0, 0)') === visible), visible)
+
+  await platforms[0].tab.click()
+  await toggle(platforms[0].panel).click()
+  for (const { tab, panel, choose, destination } of platforms) {
+    await tab.click()
+    await page.mouse.move(0, 0)
+    check(await toggle(panel).getAttribute('aria-pressed') === 'false' && await hasOutlines(panel, false), `${destination}: one shared toggle hides every persistent outline`)
+    await choose()
+    const image = panel.locator('[data-native-capture], [data-watch-capture]')
+    check(await image.evaluate(img => img.dataset.nativeCapture || img.dataset.watchCapture) === destination && await hasOutlines(panel, false), `${destination}: choosing another screenshot preserves the shared outline setting`)
+    await panel.getByRole('button', { name: 'Reset tour', exact: true }).click()
+  }
+  const watch = platforms.at(-1).panel
+  const gamma = hotspots(watch).first()
+  await page.keyboard.press('Tab')
+  await gamma.focus()
+  check(await gamma.evaluate(button => button.matches(':focus-visible') && getComputedStyle(button).outlineWidth === '3px'), 'Keyboard focus is visible on a Watch target when persistent outlines are disabled')
+  await gamma.press('Enter')
+  check(await watch.locator('[data-watch-capture]').getAttribute('data-watch-capture') === 'watch-miner', 'A keyboard-activated hotspot still opens its destination when outlines are disabled')
+  await watch.getByRole('button', { name: 'Reset tour', exact: true }).click()
+  await toggle(watch).click()
+  for (const { tab, panel, destination } of platforms) {
+    await tab.click()
+    await page.mouse.move(0, 0)
+    check(await toggle(panel).getAttribute('aria-pressed') === 'true' && await hasOutlines(panel, true), `${destination}: the Watch toggle restores every persistent outline across device tabs`)
+  }
 }
 
 async function verifyNativeTerminal(page, cli, nativeStatus, check) {
@@ -293,7 +355,9 @@ async function verifyNativeTourResponsive(panel, name, width) {
   check(controls.every(control => control.left >= 0 && control.right <= width && control.width > 0 && control.height >= 40), `${name} at ${width}px: tour controls remain within the page with usable height`)
   await panel.getByRole('button', { name: 'Enlarge screen', exact: true }).click()
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} at ${width}px: enlargement pans inside the viewport, not the page`)
+  check(await nativeHotspotsAlign(panel), `${name} at ${width}px: outlined controls remain aligned when enlarged`)
   await panel.getByRole('button', { name: 'Fit screen', exact: true }).click()
+  check(await nativeHotspotsAlign(panel), `${name} at ${width}px: outlined controls remain aligned when fitted`)
 }
 
 async function verifyNativeResponsiveLayouts(context) {
@@ -336,8 +400,12 @@ async function verifyNativePrivacyAndTheme(page, phoneTab, phone, captureId, foc
 }
 
 async function verifyNativeCompletion({ macTab, assets }) {
-  await page.getByRole('button', { name: 'Open navigation' }).click()
+  const openNavigation = page.getByRole('button', { name: 'Open navigation' })
+  await openNavigation.press('Enter')
   check(await page.getByRole('button', { name: 'Close navigation' }).getAttribute('aria-expanded') === 'true', 'Original mobile navigation opens')
+  await page.keyboard.press('Escape')
+  check(await focused(openNavigation), 'Escape closes mobile navigation and restores the menu button focus')
+  await openNavigation.click()
   await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Features' }).click()
   check(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded') === 'false', 'Original mobile menu closes after selection')
   check(await page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(element => element.id); return new Set(ids).size === ids.length }), 'All page IDs remain unique')
@@ -433,6 +501,12 @@ async function verifyNativeCompletion({ macTab, assets }) {
 
   await phoneTab.click()
   await verifyPhoneWalkthrough(phone, macTab, phoneTab, settleCapture, captureId, focused, check)
+  const watch = page.locator('#panel-watch')
+  await verifySharedOutlineControls(page, [
+    { tab: macTab, panel: mac, choose: () => mac.getByRole('combobox', { name: 'Mac screen' }).selectOption('mac-overview-full'), destination: 'mac-overview-full' },
+    { tab: phoneTab, panel: phone, choose: () => phone.getByRole('combobox', { name: 'iPhone screen' }).selectOption('ios-menu'), destination: 'ios-menu' },
+    { tab: watchTab, panel: watch, choose: () => watch.locator('[data-watch-step="watch-status"]').click(), destination: 'watch-status' },
+  ], check)
 
   await terminalTab.click()
   const { terminal, input } = await verifyNativeTerminal(page, cli, nativeStatus, check)

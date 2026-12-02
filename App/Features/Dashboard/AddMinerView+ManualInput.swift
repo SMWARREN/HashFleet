@@ -1,64 +1,98 @@
 import SwiftUI
 
 extension AddMinerView {
-    var manualInputSection: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            manualInputsCard
-            Label {
-                Text(
-                    minerKind == .espMiner
-                        ? FleetDeviceCopy.current.addMinerNetworkExplanation
-                        : FleetDeviceCopy.current.xmrigConnectionExplanation
-                )
-            } icon: {
-                Image(systemName: "network")
-            }
-            .fleetFont(.subheadline)
-            .foregroundStyle(FleetTheme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            Button(action: addMiner) {
-                if isValidating {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    Label("Add miner", systemImage: "plus")
+    func manualInputSection(stretchesVertically: Bool, compactSpacing: Bool = false,
+                            collapsesForAccess: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: compactSpacing ? 10 : 14) {
+            if collapsesForAccess || (!stretchesVertically && minerKind == .espMiner
+                                     && (discovery.isScanning || !discovery.candidates.isEmpty)) {
+                DisclosureGroup(isExpanded: $isManualExpanded) {
+                    manualForm(centersDescription: stretchesVertically, compactSpacing: compactSpacing)
+                        .padding(.top, 12)
+                } label: {
+                    sectionHeading("Add by address", symbol: "link")
+                        .accessibilityIdentifier("addMiner.manualDisclosure")
                 }
+            } else {
+                sectionHeading("Add by address", symbol: "link")
+                manualForm(centersDescription: stretchesVertically, compactSpacing: compactSpacing)
             }
-            .buttonStyle(FleetPrimaryButtonStyle())
-            .accessibilityIdentifier("addMiner.save")
-            .disabled(!localNetwork.isGranted || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isValidating)
-            Text("Adding a miner saves its address. A live response confirms that it is connected.")
+        }
+        .frame(maxWidth: .infinity, maxHeight: stretchesVertically ? .infinity : nil, alignment: .topLeading)
+        .fleetCard(padding: compactSpacing ? 12 : 16, border: FleetTheme.ink.opacity(0.10), cornerRadius: 20)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("addMiner.manualCard")
+    }
+
+    private func manualForm(centersDescription: Bool, compactSpacing: Bool) -> some View {
+        let hasAddress = !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: compactSpacing ? 8 : 14) {
+            minerNameField
+            minerAddressField
+            if minerKind == .xmrig { xmrigFields }
+            VStack(alignment: .leading, spacing: 10) {
+                if let validationError {
+                    AddMinerValidationNotice(reason: validationError)
+                }
+                Button(action: addMiner) {
+                    if isValidating {
+                        Label {
+                            Text("Checking miner…")
+                        } icon: {
+                            ProgressView().controlSize(.small)
+                        }
+                    } else {
+                        Label("Add miner", systemImage: "plus")
+                    }
+                }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .darkPanel, size: .compact, fullWidth: true))
+                .accessibilityIdentifier("addMiner.save")
+                .disabled(!localNetwork.isGranted || !hasAddress || isValidating)
+            }
+            .id("addMiner.submitArea")
+
+            if hasAddress && !localNetwork.isGranted {
+                Button(action: requestLocalNetworkAccess) { localNetworkAccessLabel }
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                    .disabled(localNetwork.status == .requesting)
+                    .accessibilityHint("Local network access is required to add this miner.")
+                    .accessibilityIdentifier("addMiner.manualAllowLocalNetwork")
+            }
+
+            Text(minerKind == .espMiner
+                 ? "Keep your \(FleetDeviceCopy.current.name) and miner on the same local network. A live response confirms the connection."
+                 : FleetDeviceCopy.current.xmrigConnectionExplanation)
                 .fleetFont(.footnote)
                 .foregroundStyle(FleetTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(centersDescription ? .center : .leading)
+                .frame(maxWidth: centersDescription ? 340 : .infinity, alignment: centersDescription ? .center : .leading)
+                .frame(maxWidth: .infinity, alignment: centersDescription ? .center : .leading)
         }
     }
 
-    var manualInputsCard: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            inputLabel(
-                "MINER NAME (OPTIONAL)",
-                detail:
-                    "Give your hardware a name, or leave this blank " +
-                        "to use its model name automatically."
-            )
+    private var minerNameField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            inputLabel("Miner name (optional)", detail: "Leave blank to use the miner’s model.")
             TextField("Miner name (optional)", text: $name,
                       prompt: Text("Desk miner").foregroundStyle(FleetTheme.secondary))
-                .fleetFont(.body)
-                .foregroundStyle(FleetTheme.ink)
                 .textContentType(.nickname)
                 .submitLabel(.next)
                 .focused($focusedField, equals: .name)
                 .onSubmit { focusedField = .address }
-                .padding(16)
-                .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
+                .modifier(AddMinerFieldSurface(isFocused: focusedField == .name))
                 .id(Field.name)
-                .accessibilityLabel("Miner name (optional)")
                 .accessibilityIdentifier("addMiner.name")
+        }
+    }
+
+    private var minerAddressField: some View {
+        VStack(alignment: .leading, spacing: 6) {
             inputLabel(
-                "NETWORK ADDRESS",
+                "Network address",
                 detail: minerKind == .espMiner
-                    ? "Find this on your miner’s display or in your router settings."
-                    : "Use the Mac hostname or IP and XMRig HTTP port, such as 192.168.1.20:18099."
+                    ? "Use its IP address or .local hostname."
+                    : "Enter the hostname or IP and XMRig HTTP port."
             )
             TextField(
                 "Miner IP address or hostname",
@@ -66,78 +100,119 @@ extension AddMinerView {
                 prompt: Text(minerKind == .espMiner ? "192.168.1.42 or miner.local" : "127.0.0.1:18099")
                     .foregroundStyle(FleetTheme.secondary)
             )
-                .fleetFont(.body)
-                .foregroundStyle(FleetTheme.ink)
-                .keyboardType(.URL)
-                .textContentType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($focusedField, equals: .address)
-                #if os(iOS)
-                .submitLabel(minerKind == .xmrig ? .next : .go)
-                .onSubmit {
-                    if minerKind == .xmrig { focusedField = .token } else { addMiner() }
-                }
-                #else
-                .submitLabel(.done)
-                .onSubmit(addMiner)
-                #endif
-                .padding(16)
-                .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
-                .id(Field.address)
-                .accessibilityLabel("Miner IP address or hostname")
-                .accessibilityIdentifier("addMiner.address")
-            if minerKind == .xmrig {
-                inputLabel(
-                    "ACCESS TOKEN (OPTIONAL)",
-                    detail: "Stored in this device's Keychain. Hash Fleet never saves the token in its fleet data."
-                )
-                SecureField("XMRig bearer token (optional)", text: $bearerToken,
-                            prompt: Text("XMRig bearer token").foregroundStyle(FleetTheme.secondary))
-                    .fleetFont(.body)
-                    .foregroundStyle(FleetTheme.ink)
-                    .textContentType(.password)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .focused($focusedField, equals: .token)
-                    .submitLabel(.done)
-                    .onSubmit { focusedField = nil }
-                    .padding(16)
-                    .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 14))
-                    .id(Field.token)
-                    .accessibilityLabel("XMRig bearer token (optional)")
-                    .accessibilityIdentifier("addMiner.xmrigToken")
-                if FleetLayout.isMac {
-                    Button {
-                        findXMRigOnThisMac()
-                    } label: {
-                        if isFindingThisMac {
-                            ProgressView().frame(maxWidth: .infinity, minHeight: 24)
-                        } else {
-                            Label("Find XMRig on This Mac", systemImage: "desktopcomputer.and.macbook")
-                                .frame(maxWidth: .infinity, minHeight: 24)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(isFindingThisMac || isValidating)
-                    .accessibilityIdentifier("addMiner.findXMRigThisMac")
-                }
+            .keyboardType(.URL)
+            .textContentType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($focusedField, equals: .address)
+            #if os(iOS)
+            .submitLabel(minerKind == .xmrig ? .next : .go)
+            .onSubmit {
+                if minerKind == .xmrig { focusedField = .token } else { addMiner() }
             }
-            if let validationError {
-                Label(validationError, systemImage: "exclamationmark.circle.fill")
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Unable to add miner. \(validationError)")
-            }
+            #else
+            .submitLabel(.done)
+            .onSubmit(addMiner)
+            #endif
+            .modifier(AddMinerFieldSurface(isFocused: focusedField == .address, monospaced: true))
+            .id(Field.address)
+            .accessibilityIdentifier("addMiner.address")
         }
-        .fleetCard()
     }
 
-    func inputLabel(_ title: String, detail: String) -> some View {
+    private var xmrigFields: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).fleetFont(.caption, weight: .semibold, design: .monospaced).tracking(1)
-            Text(detail).fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
+            inputLabel(
+                "Access token (optional)",
+                detail: "Stored in your Keychain."
+            )
+            SecureField("XMRig bearer token (optional)", text: $bearerToken,
+                        prompt: Text("XMRig bearer token").foregroundStyle(FleetTheme.secondary))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.password)
+                .focused($focusedField, equals: .token)
+                .submitLabel(.done)
+                .onSubmit { focusedField = nil }
+                .modifier(AddMinerFieldSurface(isFocused: focusedField == .token))
+                .id(Field.token)
+                .accessibilityIdentifier("addMiner.xmrigToken")
+            if FleetLayout.isMac {
+                Button(action: findXMRigOnThisMac) {
+                    if isFindingThisMac {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 24)
+                    } else {
+                        Label("Find XMRig on This Mac", systemImage: "desktopcomputer.and.macbook")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(isFindingThisMac || isValidating)
+                .accessibilityIdentifier("addMiner.findXMRigThisMac")
+            }
         }
+    }
+
+    private func inputLabel(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .fleetFont(.subheadline, weight: .semibold)
+            Text(detail)
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct AddMinerValidationNotice: View {
+    let reason: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.warning)
+                .frame(width: 28, height: 28)
+                .background(FleetTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Unable to add miner")
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                Text(reason)
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, fill: FleetTheme.warning.opacity(0.08),
+                   border: FleetTheme.warning.opacity(0.28), cornerRadius: 12)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Unable to add miner. \(reason)")
+        .accessibilityIdentifier("addMiner.validationError")
+    }
+}
+
+private struct AddMinerFieldSurface: ViewModifier {
+    let isFocused: Bool
+    var monospaced = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12)
+        content
+            .textFieldStyle(.plain)
+            .fleetFont(.body, design: monospaced ? .monospaced : .default)
+            .foregroundStyle(FleetTheme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 48)
+            .background(FleetTheme.canvas, in: shape)
+            .overlay {
+                shape.strokeBorder(isFocused ? FleetTheme.accent : FleetTheme.ink.opacity(0.14),
+                                   lineWidth: isFocused ? 1.5 : 1)
+                    .allowsHitTesting(false)
+            }
     }
 }

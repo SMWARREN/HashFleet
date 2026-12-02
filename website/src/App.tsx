@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { IPhoneDemo, MacDemo, NativePreview, StatusDot } from './components/AppDemos'
+import { IPhoneDemo, MacDemo, StatusDot } from './components/AppDemos'
 import WatchDemo, { WatchPreview } from './components/WatchDemo'
 import HashChart from './components/HashChart'
 import Icon from './components/Icon'
@@ -9,10 +9,10 @@ import TerminalDemo from './components/TerminalDemo'
 import SupportSection from './components/SupportSection'
 import DownloadOptions from './components/DownloadOptions'
 import { downloadFragment, privacyFragment, resolveSiteDialog } from './lib/routes'
-import cliCaptures from './lib/cli-captures.json'
-import AnsiOutput from './components/AnsiOutput'
 import { demoMiners, summarizeFleet } from './lib/demo'
 import { resolveReleaseLinks } from './lib/releases'
+import { minerCompatibility } from './lib/minerCompatibility'
+import { captureFor } from './lib/nativeScreens'
 
 type Platform = 'mac' | 'iphone' | 'watch' | 'terminal'
 type DialogName = 'download' | 'privacy' | null
@@ -22,6 +22,13 @@ const platforms: { id: Platform, label: string, icon: IconName, caption: string 
   { id: 'watch', label: 'Apple Watch', icon: 'watch', caption: 'A native, timestamped look at your fleet, right on your wrist.' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal', caption: 'Straight to the signal. No clicks required.' },
 ]
+
+const demoHints = {
+  mac: 'Click an outlined sidebar item or choose a captured screen.',
+  iphone: 'Open the outlined Fleet Menu or choose a captured screen.',
+  watch: 'Choose a Watch screen or follow an outlined navigation button.',
+  terminal: 'Type a command and press Enter.',
+}
 
 const releaseLinks = resolveReleaseLinks({
   mac: import.meta.env.VITE_MAC_DOWNLOAD_URL,
@@ -33,13 +40,6 @@ const sourceUrl = releaseLinks.source
 const previewTotals = summarizeFleet(demoMiners)
 function Brand() {
   return <a className="brand" href="#top" aria-label="Hash Fleet home"><img src="/images/brand.png" alt="" width="42" height="42" /><span>Hash<span className="brand-light">Fleet</span><i className="brand-period">.</i></span></a>
-}
-
-function NativeIdentityMark() {
-  return <div className="native-identity-mark" data-site-app-mark aria-label="Hash Fleet local-first native app">
-    <img src="/images/brand.png" alt="" width="30" height="30" />
-    <span><strong>Hash Fleet</strong><small><span className="native-identity-dot" />LOCAL-FIRST</small></span>
-  </div>
 }
 
 function Dialog({ name, onClose }: Readonly<{ name: Exclude<DialogName, null>, onClose: () => void }>) {
@@ -81,39 +81,72 @@ function Dialog({ name, onClose }: Readonly<{ name: Exclude<DialogName, null>, o
   </dialog>
 }
 
+const iphoneHeroCapture = 'ios-fleet-full'
+
 function HeroScene({ explore }: Readonly<{ explore: (platform: Platform) => void }>) {
-  return <div className="hero-scene" aria-label="Hash Fleet Mac, iPhone, Apple Watch and terminal product previews">
-    <div className="scene-orbit orbit-one" /><div className="scene-orbit orbit-two" /><span className="scene-cross cross-one">+</span><span className="scene-cross cross-two">+</span>
-    <div className="hero-mac"><MacDemo compact /></div>
-    <button className="hero-phone" onClick={() => explore('iphone')} aria-label="Explore the captured iPhone screens">
-      <div className="hero-phone-screen"><NativePreview platform="iphone" /></div>
+  const mac = captureFor('mac-overview')
+  const phone = captureFor(iphoneHeroCapture)
+
+  return <div className="hero-scene" aria-label="Hash Fleet on Mac, iPhone, Apple Watch, and Terminal">
+    <div className="hero-devices">
+      <div className="hero-mac"><img src={mac.src} alt="Hash Fleet dashboard on Mac" width={mac.width} height={mac.height} /></div>
+      <button className="hero-phone" onClick={() => explore('iphone')} aria-label="Explore the captured iPhone screens">
+        <span className="hero-phone-screen"><img src={phone.src} alt="Hash Fleet Full View dashboard on iPhone" width={phone.width} height={phone.height} /></span>
+      </button>
+      <button className="hero-watch" onClick={() => explore('watch')} aria-label="Explore the captured Apple Watch screens"><WatchPreview /></button>
+    </div>
+    <button className="hero-terminal" onClick={() => explore('terminal')} aria-label="Open the browser CLI demo">
+      <span className="mini-terminal-chrome"><span className="traffic-lights" aria-hidden="true"><i /><i /><i /></span><span>hashfleet · zsh</span><span>SAMPLE</span></span>
+      <span className="mini-command"><span>❯</span> hashfleet status</span>
     </button>
-    <button className="hero-watch" onClick={() => explore('watch')} aria-label="Explore the captured Apple Watch screens"><WatchPreview /></button>
-    <button className="hero-terminal" onClick={() => explore('terminal')} aria-label="Open the browser CLI demo"><span className="mini-terminal-chrome"><span className="traffic-lights" aria-hidden="true"><i /><i /><i /></span><span>hashfleet · zsh</span><span>SAMPLE</span></span><span className="mini-command"><span>❯</span> hashfleet status</span><span className="mini-terminal-output"><span className="mini-terminal-brand"><AnsiOutput value={cliCaptures.tty.table.header.split('\n').slice(0, 12).join('\n')} /></span></span><span className="mini-command mini-prompt"><span>❯</span><span className="terminal-cursor" /></span></button>
-    <div className="scene-caption"><span className="caption-line" />ONE FLEET. EVERY SCREEN.</div>
+    <span className="hero-bitsy"><img src="/images/bitsy-wave.webp" alt="Bitsy waving" width="384" height="384" decoding="async" /></span>
   </div>
 }
 
 const faqs: ReadonlyArray<{ question: string, answer: string, link?: { href: string, label: string } }> = [
-  { question: 'Which miners can I use with Hash Fleet?', answer: 'Hash Fleet’s current native build focuses on ESP-Miner / AxeOS ASICs, including Bitaxe and Naja miners. Readings and supported operations vary by firmware, hardware, and build. Missing or stale readings stay labeled, and monitoring support does not guarantee every device operation.' },
+  {
+    question: 'Which miners can I use with Hash Fleet?',
+    answer: 'Hash Fleet supports compatible Bitaxe, Naja, NerdQAxe, Canaan Avalon, and Hammer ThorOS miners, along with other firmware listed in the User Guide. Braiins and LuxOS support monitoring only. Readings and controls depend on the miner, firmware, and installed app version.',
+    link: { href: '/guide/#compatibility', label: 'See supported miners and firmware' },
+  },
   { question: 'Is this a real app, or just a website?', answer: 'The product is a native SwiftUI app for iPhone, iPad, and Mac, plus a Mac command-line tool with a live dashboard and reviewed miner settings. The Mac, iPhone and Apple Watch walkthroughs use lossless captures from the actual apps, with clickable navigation between captured screens. They are not native apps running in your browser. The terminal uses output captured from the real CLI against synthetic local fixtures. All displayed miner readings are fictional sample data.' },
   { question: 'Does it need a cloud account or subscription?', answer: 'Hash Fleet is 100% free and open source under the GPL-3.0 license. Optional tips support development and unlock no features. No Hash Fleet account, subscriptions, analytics, or hosted telemetry backend are required by the native app. Your configured fleet lives locally. Optional public chain and pool statistics can be disabled for local-only operation.' },
   { question: 'Can I check my miners away from home?', answer: 'Yes, through a private VPN such as Tailscale. Never port-forward a miner API to the internet. Hash Fleet has no cloud relay. We validated a setup where a small ESP32-S3 board at home joins Tailscale and forwards only your miners’ addresses, so the app keeps using their normal home addresses over cellular. The open-source firmware and step-by-step setup are on GitHub.', link: { href: 'https://github.com/SMWARREN/HashFleet/blob/main/docs/REMOTE-ACCESS-TAILSCALE.md', label: 'Remote access setup guide' } },
   { question: 'Does the iPhone app monitor continuously in the background?', answer: 'No. iOS may delay or skip best-effort background checks. Widgets and Live Activities show timestamped snapshots, not uninterrupted live monitoring while the app is suspended.' },
-  { question: 'What can I do on Apple Watch?', answer: 'The native Watch app shows a timestamped fleet summary and individual miner details. It supports local-network discovery and manual setup on the Watch. You can optionally import miner names and local addresses from the iPhone app, with confirmation on the Watch. Readings come directly from miners while the Watch app is active, not from the iPhone or continuous background monitoring. This website lets you explore five genuine Watch captures with fictional readings. It cannot scan your network or connect to your Watch. Requires watchOS 26.5 or later.' },
+  { question: 'What can I do on Apple Watch?', answer: 'The native Watch app shows a timestamped fleet summary and individual miner details. It supports local-network discovery and manual setup on the Watch. You can optionally import miner names and local addresses from the iPhone app, with confirmation on the Watch. Readings come directly from miners while the Watch app is active, not from the iPhone or continuous background monitoring. The Watch walkthrough uses current native captures with fictional readings. It cannot scan your network or connect to your Watch. Requires watchOS 26.5 or later.' },
   { question: 'Which native features are not in this browser preview?', answer: 'The native apps include device connections, confirmed hardware operations, local notifications, best-effort background refresh, and platform integrations such as widgets, Live Activities, and Shortcuts. The website only navigates captured native screens and simulates allowlisted CLI commands. Native switches, add-miner, refresh, export, and hardware controls visible in images are not running here. No miner discovery, notifications, file exports, or hardware requests occur.' },
   { question: 'Will trying this demo change my miners?', answer: 'Never. This website has no connection to your mining hardware. The real app and CLI require review and confirmation before changing device settings. The CLI walkthrough here uses its read-only demo mode. Firmware upgrades, pool changes, and manual tuning still require hardware-specific care and can interrupt mining or damage a device.' },
 ]
 
 export default function App({ initialPlatform = 'mac', startAtDemo = false }: Readonly<{ initialPlatform?: Platform, startAtDemo?: boolean }>) {
   const [platform, setPlatform] = useState<Platform>(initialPlatform)
+  const [iPhoneHeroVisits, setIPhoneHeroVisits] = useState(0)
+  const [showTargets, setShowTargets] = useState(true)
+  const walkthroughOutlines = { showTargets, onToggleTargets: () => setShowTargets(value => !value) }
   const [menuOpen, setMenuOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogName>(() => typeof window === 'undefined' ? null : resolveSiteDialog(window.location.hash))
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const mainNavigation = useRef<HTMLElement>(null)
+  const focusMobileNavigation = useRef(false)
   const demoRef = useRef<HTMLElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const dialogInvoker = useRef<HTMLElement | null>(null)
 
+  useEffect(() => {
+    if (!menuOpen) return
+    if (focusMobileNavigation.current) {
+      mainNavigation.current?.querySelector('a')?.focus()
+      focusMobileNavigation.current = false
+    }
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      setMenuOpen(false)
+      menuButton.current?.focus()
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [menuOpen])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => {
     function syncDialogFragment() {
@@ -154,6 +187,7 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
     })
   }
   function explore(next: Platform = 'mac') {
+    if (next === 'iphone') setIPhoneHeroVisits(visits => visits + 1)
     setPlatform(next)
     tabRefs.current[platforms.findIndex(item => item.id === next)]?.focus({ preventScroll: true })
     demoRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' })
@@ -172,29 +206,80 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
-    <header className="site-header" id="top"><div className="container header-inner"><Brand /><nav className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#demo" onClick={() => setMenuOpen(false)}>Try the demo <span className="nav-live-dot" /></a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a><a href="#support" onClick={() => setMenuOpen(false)}>Support</a></nav><div className="header-actions"><NativeIdentityMark /><button className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} aria-pressed={theme === 'light'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /></button><button className="button button-nav" onClick={() => openDialog('download')}>Get Hash Fleet <Icon name="arrow-up" size={15} /></button><button className="icon-button mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}><Icon name={menuOpen ? 'close' : 'menu'} /></button></div></div></header>
+    <header className="site-header" id="top">
+      <div className="container header-inner">
+        <Brand />
+        <nav id="site-navigation" ref={mainNavigation} className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
+          <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
+          <a href="#demo" onClick={() => setMenuOpen(false)}>Try the demo</a>
+          <a href="/guide/" onClick={() => setMenuOpen(false)}>User Guide</a>
+          <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
+          <a href="#support" onClick={() => setMenuOpen(false)}>Support</a>
+        </nav>
+        <div className="header-actions">
+          <button className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} aria-pressed={theme === 'light'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} /></button>
+          <button className="button button-nav" onClick={() => openDialog('download')}>Get Hash Fleet</button>
+          <button ref={menuButton} className="icon-button mobile-menu" onClick={event => {
+            focusMobileNavigation.current = !menuOpen && event.detail === 0
+            setMenuOpen(!menuOpen)
+          }} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-controls="site-navigation" aria-expanded={menuOpen}><Icon name={menuOpen ? 'close' : 'menu'} /></button>
+        </div>
+      </div>
+    </header>
     <main id="main">
-      <section className="hero container"><div className="hero-copy"><span className="hero-kicker"><span className="kicker-dot" />THE NATIVE MINING COMPANION<span className="dev-tag">IN DEVELOPMENT</span></span><h1>Your miners.<br />{' '}Your hardware.<br />{' '}<span>Your fleet.</span></h1><p className="hero-description">A little less checking.<br />{' '}A lot more knowing.</p><p className="hero-description-secondary">Free, open-source mining management for Bitaxe and Naja.<br className="desktop-break" /> On your Mac. On your iPhone. On your wrist. In your terminal.</p><div className="hero-actions"><button className="button button-primary" onClick={() => explore('mac')}>Take it for a spin <Icon name="arrow" size={19} /></button><button className="button button-text" onClick={() => openDialog('download')}>Get the app <Icon name="download" size={17} /></button></div><div className="hero-assurances"><span><Icon name="check" size={14} /> Native SwiftUI</span><span><Icon name="check" size={14} /> Local-first</span><span><Icon name="check" size={14} /> Open source</span></div></div><HeroScene explore={explore} /></section>
-      <section className="compatibility-strip container" aria-label="Supported ecosystem"><span>BUILT FOR THE WAY YOU MINE</span><div><strong><Icon name="cpu" size={18} /> Bitaxe</strong><strong><Icon name="grid" size={18} /> Naja</strong><strong className="axeos-word">Axe<span>OS</span></strong><strong><Icon name="code" size={18} /> ESP-Miner</strong></div><span className="strip-caption">Firmware capabilities vary.</span></section>
-      <section className="features-section container" id="features"><div className="section-heading"><div><span className="eyebrow">LESS FRICTION. MORE SIGNAL.</span><h2>Mining metrics.<br />{' '}<span>Whole-fleet clarity.</span></h2></div><p>From a single Bitaxe on your desk to a growing collection.<br />{' '}Keep the important things in view, not in twenty browser tabs.</p></div><div className="feature-grid"><article className="feature-card feature-card-large"><div className="feature-copy"><span className="feature-icon"><Icon name="chart" size={24} /></span><h3>Every miner.<br />{' '}One clear picture.</h3><p>Hashrate, temperatures, reported power, shares, and uptime. See the fleet, then go deep on any device.</p><button className="text-link" onClick={() => explore('mac')}>Explore the workspace <Icon name="arrow" size={17} /></button></div><div className="feature-visual"><div className="visual-label"><StatusDot />SAMPLE FLEET</div><strong>{previewTotals.sha256.toFixed(2)} <span>TH/s</span></strong><HashChart range="1h" mini /><div className="visual-footer"><span>{demoMiners.length} ASICs</span><span>{previewTotals.reportedPower.toFixed(0)} W reported</span></div></div></article><article className="feature-card"><span className="feature-icon"><Icon name="shield" size={24} /></span><h3>Your data stays<br />{' '}on your side.</h3><p>No Hash Fleet account. No telemetry backend. Direct connections to the miners you choose.</p><span className="feature-footnote"><Icon name="wifi" size={15} /> Local network. Your rules.</span></article><article className="feature-card"><span className="feature-icon"><Icon name="terminal" size={24} /></span><h3>For the command-line<br />{' '}kind of person.</h3><p>One read-only command for fleet status. A clean table with best shares, detailed diagnostics, or structured JSON for your scripts.</p><button className="feature-code" onClick={() => explore('terminal')}><span>❯</span> hashfleet status <Icon name="arrow" size={15} /></button></article></div></section>
+      <section className="hero-section">
+        <div className="hero container">
+          <div className="hero-copy">
+            <p className="hero-kicker">Hash Fleet <span aria-hidden="true">/</span> Miner monitor</p>
+            <h1>Your miners.<br /><span>One view.</span></h1>
+            <p className="hero-description">See hashrate, temperatures, and fan speeds across your fleet.</p>
+            <p className="hero-description-secondary">Free, open-source monitoring for Bitaxe, Avalon, Hammer ThorOS, and other compatible miners.</p>
+            <div className="hero-actions">
+              <button className="button button-primary" onClick={() => openDialog('download')}>Get the app</button>
+              <button className="button button-text" onClick={() => explore('mac')}>Take it for a spin</button>
+            </div>
+          </div>
+          <HeroScene explore={explore} />
+        </div>
+      </section>
+      <section className="compatibility-strip container" id="miners" aria-labelledby="supported-miners-title">
+        <div className="compatibility-heading">
+          <h2 id="supported-miners-title">Supported miners</h2>
+          <a className="text-link" href="/guide/#compatibility">Check miner compatibility <Icon name="arrow" size={16} /></a>
+        </div>
+        <ul className="compatibility-list">
+          {minerCompatibility.map(miner => <li key={miner.name}>{miner.name}</li>)}
+        </ul>
+        <p className="compatibility-note">Controls vary by firmware and model. Braiins and LuxOS support monitoring only.</p>
+      </section>
+      <section className="features-section container" id="features"><div className="section-heading"><div><span className="eyebrow">LESS FRICTION. MORE SIGNAL.</span><h2>Mining metrics.<br />{' '}<span>Whole-fleet clarity.</span></h2></div><p>From a single miner on your desk to a mixed fleet.<br />{' '}Keep the important things in view, not in twenty browser tabs.</p></div><div className="feature-grid"><article className="feature-card feature-card-large"><div className="feature-copy"><span className="feature-icon"><Icon name="chart" size={24} /></span><h3>Every miner.<br />{' '}One clear picture.</h3><p>Hashrate, temperatures, reported power, shares, and uptime. See the fleet, then go deep on any device.</p><button className="text-link" onClick={() => explore('mac')}>Explore the workspace <Icon name="arrow" size={17} /></button></div><div className="feature-visual"><div className="visual-label"><StatusDot />SAMPLE FLEET</div><strong>{previewTotals.sha256.toFixed(2)} <span>TH/s</span></strong><HashChart range="1h" mini /><div className="visual-footer"><span>{demoMiners.length} ASICs</span><span>{previewTotals.reportedPower.toFixed(0)} W reported</span></div></div></article><article className="feature-card"><span className="feature-icon"><Icon name="shield" size={24} /></span><h3>Your data stays<br />{' '}on your side.</h3><p>No Hash Fleet account. No telemetry backend. Direct connections to the miners you choose.</p><span className="feature-footnote"><Icon name="wifi" size={15} /> Local network. Your rules.</span></article><article className="feature-card"><span className="feature-icon"><Icon name="terminal" size={24} /></span><h3>For the command-line<br />{' '}kind of person.</h3><p>One read-only command for fleet status. A clean table with best shares, detailed diagnostics, or structured JSON for your scripts.</p><button className="feature-code" onClick={() => explore('terminal')}><span>❯</span> hashfleet status <Icon name="arrow" size={15} /></button></article></div></section>
       <section className="demo-section" id="demo" ref={demoRef}>
         <div className="container">
-          <div className="demo-section-heading"><span className="eyebrow">THE PRODUCT, NOT A LOOKALIKE.</span><h2>Your mining fleet.<br className="mobile-break" /> Four ways in.</h2><p>Real native screens. Actual CLI output. Fictional miners.</p></div>
+          <div className="demo-section-heading"><span className="eyebrow">NATIVE APP WALKTHROUGHS</span><h2>Your mining fleet.<br className="mobile-break" /> Four ways in.</h2><p>Real native screens. Actual CLI output. Fictional miners.</p></div>
           <div className="platform-tabs" role="tablist" aria-label="Choose a product demo">
             {platforms.map((item, index) => <button ref={node => { tabRefs.current[index] = node }} id={`tab-${item.id}`} key={item.id} role="tab" aria-selected={platform === item.id} aria-controls={`panel-${item.id}`} tabIndex={platform === item.id ? 0 : -1} onKeyDown={event => tabKeyboard(event, index)} onClick={() => setPlatform(item.id)} className={platform === item.id ? 'is-active' : ''}><Icon name={item.icon} size={18} />{item.label}</button>)}
           </div>
           {platforms.map(item => <div key={item.id} id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} hidden={platform !== item.id} className={`demo-panel demo-panel--${item.id}`}>
-            {{ mac: <MacDemo />, iphone: <div className="iphone-stage"><div className="iphone-stage-copy"><span className="platform-number">02 / IPHONE</span><h3>A pocket-sized<br />{' '}<span>peace of mind.</span></h3><p>Follow the native gear menu.<br />{' '}Inspect the real cards and detail screens.</p><ul><li><Icon name="check" size={17} /> Native, glanceable fleet overview</li><li><Icon name="check" size={17} /> Clear readings, honest missing data</li><li><Icon name="check" size={17} /> Built for iPhone and iPad</li></ul><span className="stage-note"><Icon name="shield" size={16} /> Captured native screens with clickable tour navigation.</span></div><IPhoneDemo /></div>, watch: <WatchDemo />, terminal: <div className="terminal-stage"><div className="terminal-stage-header"><div><span className="platform-number">04 / TERMINAL</span><h3>No mouse. No mystery.</h3></div><p>Type <code>hashfleet watch --demo</code><br />{' '}to explore with keys or buttons.</p></div><TerminalDemo /></div> }[item.id]}
+            {{ mac: <MacDemo outlineControls={walkthroughOutlines} />, iphone: <div className="iphone-stage"><div className="iphone-stage-copy"><span className="platform-number">02 / IPHONE</span><h3>A pocket-sized<br />{' '}<span>peace of mind.</span></h3><p>Follow the native Fleet Menu.<br />{' '}Inspect the real cards and detail screens.</p><ul><li><Icon name="check" size={17} /> Native, glanceable fleet overview</li><li><Icon name="check" size={17} /> Clear readings, honest missing data</li><li><Icon name="check" size={17} /> Built for iPhone and iPad</li></ul><span className="stage-note"><Icon name="shield" size={16} /> Captured native screens with clickable tour navigation.</span></div><IPhoneDemo key={iPhoneHeroVisits} initialScreen={iPhoneHeroVisits ? iphoneHeroCapture : undefined} outlineControls={walkthroughOutlines} /></div>, watch: <WatchDemo outlineControls={walkthroughOutlines} />, terminal: <div className="terminal-stage"><div className="terminal-stage-header"><div><span className="platform-number">04 / TERMINAL</span><h3>No mouse. No mystery.</h3></div><p>Type <code>hashfleet watch --demo</code><br />{' '}to explore with keys or buttons.</p></div><TerminalDemo /></div> }[item.id]}
           </div>)}
-          <div className="demo-caption"><span><Icon name="shield" size={15} /> SAFE TO EXPLORE</span><p>{platforms.find(item => item.id === platform)?.caption} All readings are simulated. No real miners are connected.</p><span className="demo-caption-hint">{{ mac: 'Click an outlined sidebar item or choose a captured screen.', iphone: 'Tap the outlined gear menu or choose a captured screen.', watch: 'Choose a Watch screen or follow an outlined navigation button.', terminal: 'Type a command and press Enter.' }[platform]}</span></div>
+          <div className="demo-caption"><span><Icon name="shield" size={15} /> SAFE TO EXPLORE</span><p>{platforms.find(item => item.id === platform)?.caption} All readings are simulated. No real miners are connected.</p><span className="demo-caption-hint">{platform === 'terminal' || showTargets ? demoHints[platform] : 'Choose a capture or turn on Clickable areas.'}</span></div>
         </div>
       </section>
       <section className="principles-section container" id="principles"><div className="principles-art"><div className="art-halo" /><img src="/images/miner.png" alt="Hash Fleet's gold and graphite miner artwork" width="640" height="640" loading="lazy" /><span className="art-caption"><span className="caption-line" />MADE FOR THE HARDWARE YOU OWN</span></div><div className="principles-copy"><span className="eyebrow">NOT ANOTHER CLOUD DASHBOARD.</span><h2>Built for miners.<br />{' '}<span>Not for mining<br />{' '}your data.</span></h2><p>Your hardware is personal. The software you use to watch it should respect that.</p><div className="principle-row"><span>01</span><div><h3>Native where it matters.</h3><p>SwiftUI on Apple platforms. A focused CLI on your Mac. Each feels right where you use it.</p></div></div><div className="principle-row"><span>02</span><div><h3>Clear about what it knows.</h3><p>Missing sensors and stale snapshots stay visibly labeled in the real app. Captured timestamps and sample assumptions are not live fleet readings.</p></div></div><div className="principle-row"><span>03</span><div><h3>You stay in control.</h3><p>Read-only monitoring first. Explicit confirmation for changes. No surprise tuning or firmware updates.</p></div></div></div></section>
       <section className="faq-section container" id="faq"><div><span className="eyebrow">A FEW THINGS WORTH KNOWING</span><h2>Hash Fleet FAQ.<br />{' '}<span>Straight answers.</span></h2></div><div className="faq-list">{faqs.map((faq, index) => <details key={faq.question}><summary><span className="faq-number">0{index + 1}</span><span>{faq.question}</span><Icon name="plus" size={18} /></summary><p>{faq.answer}{faq.link ? <>{' '}<a href={faq.link.href} target="_blank" rel="noopener noreferrer">{faq.link.label} <Icon name="external" size={13} /></a></> : null}</p></details>)}</div></section>
       <SupportSection />
-      <section className="final-cta container"><span className="eyebrow">THE FLEET IS YOURS.</span><h2>Download Hash Fleet.</h2><p>Less tab juggling. More time for everything else.</p><button className="button button-primary" onClick={() => openDialog('download')}>Get Hash Fleet <Icon name="arrow-up" size={18} /></button><span className="cta-availability">iPhone & iPad · Native Mac · Terminal <span>Choose your platform and download channel.</span></span></section>
+      <section className="final-cta container" aria-labelledby="download-heading">
+        <span className="download-bitsy"><img src="/images/bitsy-celebrate.webp" alt="Bitsy celebrating" width="328" height="328" loading="lazy" decoding="async" /></span>
+        <div className="final-cta-copy">
+          <span className="eyebrow">THE FLEET IS YOURS.</span>
+          <h2 id="download-heading">Download Hash Fleet.</h2>
+          <p>Less tab juggling. More time for everything else.</p>
+          <button className="button button-primary" onClick={() => openDialog('download')}>Get Hash Fleet <Icon name="arrow-up" size={18} /></button>
+          <span className="cta-availability">iPhone & iPad · Native Mac · Terminal <span>Choose your platform and download channel.</span></span>
+        </div>
+      </section>
     </main>
-    <footer className="site-footer container"><div className="footer-main"><Brand /><span>Your hash. Your hardware.</span><nav aria-label="Footer navigation"><button onClick={() => openDialog('privacy')}>Privacy</button><a href="/support/">Help & contact</a><a href="#faq">Compatibility & safety</a><a href="#support">Support</a>{sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source <Icon name="external" size={13} /></a> : <button onClick={() => openDialog('download')}>Open source <Icon name="external" size={13} /></button>}</nav></div><div className="footer-bottom"><span>© 2026 Hash Fleet. Made for the independent miner.</span><span>Independent project. Not affiliated with Apple, Bitaxe, or the miners' manufacturers.</span><span className="footer-domain">HASHFLEET.APP <span className="kicker-dot" /></span></div></footer>
+    <footer className="site-footer container"><div className="footer-main"><Brand /><span>Your hash. Your hardware.</span><nav aria-label="Footer navigation"><button onClick={() => openDialog('privacy')}>Privacy</button><a href="/guide/">User Guide</a><a href="/support/">Help & contact</a><a href="#faq">Compatibility & safety</a><a href="#support">Support</a>{sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source <Icon name="external" size={13} /></a> : <button onClick={() => openDialog('download')}>Open source <Icon name="external" size={13} /></button>}</nav></div><div className="footer-bottom"><span>© 2026 Hash Fleet. Made for the independent miner.</span><span>Independent project. Not affiliated with Apple, Bitaxe, or the miners' manufacturers.</span><span className="footer-domain">HASHFLEET.APP <span className="kicker-dot" /></span></div></footer>
     {dialog && <Dialog name={dialog} onClose={closeDialog} />}
   </>
 }

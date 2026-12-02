@@ -19,10 +19,11 @@ struct MonitoringSettingsView: View {
     @State private var showingFeatureTour = false
     @State var notificationsExpanded = false
 
-    private enum Destination: Hashable {
-        case fleet, achievements, temperatureAlerts, powerAlerts, energy, reports, backup, performance
+    private enum Destination: String, Hashable {
+        case fleet, widgets, liveActivity, achievements, temperatureAlerts, powerAlerts, energy, reports, backup, performance
+        case systemFeatures
         #if os(iOS)
-        case widgets, liveActivity, systemFeatures, appleWatch
+        case appleWatch = "watch"
         #endif
     }
 
@@ -30,204 +31,32 @@ struct MonitoringSettingsView: View {
         FleetSettingsList {
             FleetSettingsSection(
                 surface: nil,
-                contentInsets: EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0),
-                listRowInsets: EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0),
-                hidesListRowSeparators: true
+                contentInsets: EdgeInsets(),
+                listRowInsets: EdgeInsets()
             ) {
                 settingsHero
             }
-            FleetSettingsSection {
-                FleetSettingsRow(showsSeparator: false) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Dashboard view")
-                            .fleetFont(.headline)
-                            .accessibilityAddTraits(.isHeader)
-                        dashboardViewSelector
-                            .fleetTourTarget("guide.dashboardView")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Text("Essentials keeps the dashboard focused on readings and quick controls. Full View adds comparisons, diagnostics, and API tools.")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            FleetSettingsSection(
+                surface: nil,
+                contentInsets: EdgeInsets(),
+                listRowInsets: EdgeInsets()
+            ) {
+                dashboardSection
             }
-            FleetSettingsSection {
-                Button {
-                    notificationsExpanded.toggle()
-                } label: {
-                    HStack {
-                        MonitoringDestinationLabel(
-                            title: "Notifications and banners",
-                            subtitle: "Alert choices and record popups, right here in App settings.",
-                            symbol: "bell.badge.fill",
-                            tint: .pink
-                        )
-                        Spacer(minLength: 8)
-                        Image(systemName: notificationsExpanded ? "chevron.up" : "chevron.down")
-                            .foregroundStyle(FleetTheme.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(notificationsExpanded ? "Expanded" : "Collapsed")
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.notifications")
-                .fleetTourTarget("guide.notificationsEntry")
-            }
+            preferencesSection
             if notificationsExpanded {
                 FleetNotificationSettingsSections(
                     preferences: store.preferences,
                     onPreviewCelebration: onPreviewCelebration
                 )
             }
-            FleetSettingsSection {
-                settingsLink(.fleet) {
-                    MonitoringDestinationLabel(
-                        title: "Fleet",
-                        subtitle: "Appearance, miner order and live readings.",
-                        symbol: "square.grid.2x2",
-                        tint: .amber
-                    )
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.fleet")
-                .fleetTourTarget("guide.preferencesEntry")
-            } header: {
-                Text("Your fleet").fleetFont(.headline)
-            } footer: {
-                Text("Looking for miner controls? Open a miner in Fleet.")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-#if os(iOS)
-            FleetSettingsSection {
-                settingsLink(.widgets) {
-                    MonitoringDestinationLabel(
-                        title: "Widgets",
-                        subtitle: "Saved readings on your Home and Lock Screens.",
-                        symbol: "rectangle.3.group",
-                        tint: .blue
-                    )
-                }
-                .accessibilityIdentifier("monitoring.widgets")
-                settingsLink(.liveActivity) {
-                    MonitoringDestinationLabel(
-                        title: "Live Activity",
-                        subtitle: "A Lock Screen overview while Hash Fleet is open.",
-                        symbol: "waveform.path",
-                        tint: .green
-                    )
-                }
-                .accessibilityIdentifier("monitoring.liveActivity")
-                settingsLink(.appleWatch) {
-                    MonitoringDestinationLabel(
-                        title: "Apple Watch",
-                        subtitle: "Independent readings, even with your phone off.",
-                        symbol: "applewatch",
-                        tint: .gray
-                    )
-                }
-                .accessibilityIdentifier("monitoring.watch")
-                settingsLink(.systemFeatures) {
-                    MonitoringDestinationLabel(
-                        title: "Shortcuts & Controls",
-                        subtitle: "Siri actions and confirmed miner controls.",
-                        symbol: "square.stack.3d.up",
-                        tint: .indigo
-                    )
-                }
-                .accessibilityIdentifier("monitoring.systemFeatures")
-            } header: {
-                Text("Across \(FleetDeviceCopy.current.systemName)").fleetFont(.headline)
-            }
-#endif
-            FleetSettingsSection {
-                settingsLink(.achievements) {
-                    MonitoringDestinationLabel(title: "Mining achievements",
-                        subtitle: "Block finds and best share milestones.", symbol: "trophy.fill", tint: .orange)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.achievements")
-                settingsLink(.temperatureAlerts) {
-                    MonitoringDestinationLabel(title: "Temperature alerts",
-                        subtitle: "Opt-in thresholds for each real miner.", symbol: "thermometer.high", tint: .pink)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.temperatureAlerts")
-                settingsLink(.powerAlerts) {
-                    MonitoringDestinationLabel(title: "Power alerts",
-                        subtitle: "High-wattage alarms and all-clear notices for each real miner.", symbol: "bolt.trianglebadge.exclamationmark", tint: .orange)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.powerAlerts")
-                settingsLink(.energy) {
-                    MonitoringDestinationLabel(title: "Electricity estimates",
-                        subtitle: "Project running costs from measured power.", symbol: "bolt.fill", tint: .yellow)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.energy")
-                .fleetTourTarget("guide.energyEntry")
-                settingsLink(.reports) {
-                    MonitoringDestinationLabel(title: "Fleet reports",
-                        subtitle: "Private snapshot reports in PDF or CSV.", symbol: "doc.text.fill", tint: .green)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.reports")
-                .fleetTourTarget("guide.reportEntry")
-                settingsLink(.backup) {
-                    MonitoringDestinationLabel(title: "Fleet backup",
-                        subtitle: "Export addresses and preview a safe restore.", symbol: "arrow.triangle.2.circlepath", tint: .teal)
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.backup")
-            } header: {
-                Text("Fleet tools").fleetFont(.headline)
-            } footer: {
-                Text(Self.toolsNote)
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            FleetSettingsSection {
-                featureTourEntry
-                    .fleetSettingsNavigationRow()
-                    .accessibilityIdentifier("monitoring.featureTour")
-                Button {
-                    store.loadPoolIconDemo()
-                    showPoolIconDemo?()
-                } label: {
-                    MonitoringDestinationLabel(
-                        title: "Pool icon demo",
-                        subtitle: "Mock miners for every supported pool and coin.",
-                        symbol: "sparkles",
-                        tint: .pink
-                    )
-                }
-                .buttonStyle(.plain)
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.poolIconDemo")
-            } header: {
-                Text("Explore").fleetFont(.headline)
-            } footer: {
-                Text("The feature tour leaves your fleet untouched. The pool icon demo uses mock readings. Exit demo to return to your fleet. Neither changes hardware settings.")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            FleetSettingsSection {
-                settingsLink(.performance) {
-                    MonitoringDestinationLabel(
-                        title: "Frame pacing",
-                        subtitle: "Local callback FPS and timing by screen.",
-                        symbol: "speedometer",
-                        tint: .gray
-                    )
-                }
-                .fleetSettingsNavigationRow()
-                .accessibilityIdentifier("monitoring.performance")
-            } header: {
-                Text("Diagnostics").fleetFont(.headline)
+            alertsSection
+            deviceFeaturesSection
+            fleetToolsSection
+            exploreSection
+            FleetSettingsSection("Diagnostics") {
+                settingsEntry(.performance, title: "Frame pacing", subtitle: "Local callback FPS and timing by screen.",
+                              symbol: "speedometer", tint: .gray)
             }
         }
         .accessibilityElement(children: .contain)
@@ -244,7 +73,7 @@ struct MonitoringSettingsView: View {
         .fleetAppNavigation { $0.navigationDestination(for: Destination.self, destination: destinationView) }
         .fleetAppNavigation { base in
             base.toolbar {
-                if !standalonePage {
+                if !standalonePage && !guidedEssentials {
                     ToolbarItem(placement: FleetToolbarLocation.trailing) {
                         Button("Done") {
                             dismiss()
@@ -271,45 +100,181 @@ struct MonitoringSettingsView: View {
         })
     }
 
-    @ViewBuilder private var dashboardViewSelector: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-            ForEach(FleetPreferences.DashboardMode.allCases) { mode in
-                let selected = mode == store.preferences.dashboardMode
-                Button {
-                    if !selected {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            store.preferences.dashboardMode = mode
-                        }
-                    }
-                } label: {
+    private var dashboardSection: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Label("Dashboard view", systemImage: "rectangle.2.swap")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            FleetMinerDetailGrid(maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : 2,
+                                 minimumColumnWidth: 125, spacing: 10) {
+                ForEach(FleetPreferences.DashboardMode.allCases) { mode in
+                    dashboardChoice(mode)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Dashboard view")
+            .accessibilityIdentifier("settings.dashboardView")
+            .fleetTourTarget("guide.dashboardView")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
+    }
+
+    private func dashboardChoice(_ mode: FleetPreferences.DashboardMode) -> some View {
+        let selected = mode == store.preferences.dashboardMode
+        let shape = RoundedRectangle(cornerRadius: 13)
+        return Button {
+            if !selected { store.preferences.dashboardMode = mode }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(mode.title)
                         .fleetFont(.subheadline, weight: .semibold)
-                        .foregroundStyle(selected ? FleetTheme.ink : FleetTheme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(FleetTheme.ink.opacity(0.14))
-                                    .padding(3)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                        .foregroundStyle(FleetTheme.ink)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .fleetFont(.caption, weight: .semibold)
+                            .foregroundStyle(FleetTheme.accent)
+                            .accessibilityHidden(true)
+                    }
                 }
-                // In a List each segment must own its touch/click target, not the whole row.
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("settings.dashboardView.\(mode.rawValue)")
+                Text(mode == .essentials ? "Readings and quick controls" : "Comparisons and advanced tools")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(11)
+            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .topLeading)
+            .background(selected ? FleetTheme.accent.opacity(0.09) : FleetTheme.canvas, in: shape)
+            .overlay { shape.strokeBorder(selected ? FleetTheme.accent.opacity(0.6) : FleetTheme.separator).allowsHitTesting(false) }
+            .contentShape(shape)
         }
-        .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dashboard view")
-        .accessibilityIdentifier("settings.dashboardView")
+        .buttonStyle(.plain)
+        .fleetPointerHover()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("settings.dashboardView.\(mode.rawValue)")
+    }
+
+    private var preferencesSection: some View {
+        FleetSettingsSection("Preferences") {
+            settingsEntry(.fleet, title: "Fleet", subtitle: "Appearance, miner order and live readings.",
+                          symbol: "square.grid.2x2", tint: .amber)
+                .fleetTourTarget("guide.preferencesEntry")
+            Button {
+                notificationsExpanded.toggle()
+            } label: {
+                HStack {
+                    MonitoringDestinationLabel(
+                        title: "Notifications and banners", subtitle: "Alert choices and record popups.",
+                        symbol: "bell.badge.fill", tint: .pink
+                    )
+                    Image(systemName: notificationsExpanded ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(notificationsExpanded ? "Expanded" : "Collapsed")
+            .fleetSettingsNavigationRow()
+            .accessibilityIdentifier("monitoring.notifications")
+            .fleetTourTarget("guide.notificationsEntry")
+        }
+        .fleetSettingsSectionIdentifier("monitoring.preferencesGroup")
+    }
+
+    private var alertsSection: some View {
+        FleetSettingsSection("Alerts & achievements") {
+            settingsEntry(.temperatureAlerts, title: "Temperature alerts", subtitle: "Opt-in thresholds for each real miner.",
+                          symbol: "thermometer.high", tint: .pink)
+            settingsEntry(.powerAlerts, title: "Power alerts", subtitle: "High-wattage warnings and recovery notices.",
+                          symbol: "bolt.trianglebadge.exclamationmark", tint: .orange)
+            settingsEntry(.achievements, title: "Mining achievements", subtitle: "Block finds and best share milestones.",
+                          symbol: "trophy.fill", tint: .orange)
+        }
+        .fleetSettingsSectionIdentifier("monitoring.alertsGroup")
+    }
+
+    @ViewBuilder
+    private var deviceFeaturesSection: some View {
+        #if os(macOS)
+        FleetSettingsSection("Apple integrations") {
+            settingsEntry(.widgets, title: "Widgets", subtitle: "Widget preview and Mac menu bar settings.",
+                          symbol: "rectangle.3.group", tint: .blue)
+            settingsEntry(.liveActivity, title: "Live Activity", subtitle: "Lock Screen preview and Mac fleet status.",
+                          symbol: "waveform.path", tint: .green)
+            settingsEntry(.systemFeatures, title: "Shortcuts & Controls", subtitle: "Open Shortcuts and review confirmed miner actions.",
+                          symbol: "square.stack.3d.up", tint: .indigo)
+        }
+        .fleetSectionFullWidth()
+        #else
+        FleetSettingsSection("Across \(FleetDeviceCopy.current.systemName)") {
+            settingsEntry(.widgets, title: "Widgets", subtitle: "Saved readings on your Home and Lock Screens.",
+                          symbol: "rectangle.3.group", tint: .blue)
+            settingsEntry(.liveActivity, title: "Live Activity", subtitle: "A Lock Screen overview while Hash Fleet is open.",
+                          symbol: "waveform.path", tint: .green)
+            settingsEntry(.appleWatch, title: "Apple Watch", subtitle: "Independent readings, even with your phone off.",
+                          symbol: "applewatch", tint: .gray)
+            settingsEntry(.systemFeatures, title: "Shortcuts & Controls", subtitle: "Siri actions and confirmed miner controls.",
+                          symbol: "square.stack.3d.up", tint: .indigo)
+        }
+        #endif
+    }
+
+    private var fleetToolsSection: some View {
+        FleetSettingsSection("Fleet tools", footer: Self.toolsNote) {
+            settingsEntry(.energy, title: "Electricity estimates", subtitle: "Project running costs from measured power.",
+                          symbol: "bolt.fill", tint: .yellow)
+                .fleetTourTarget("guide.energyEntry")
+            settingsEntry(.reports, title: "Fleet reports", subtitle: "Private snapshot reports in PDF or CSV.",
+                          symbol: "doc.text.fill", tint: .green)
+                .fleetTourTarget("guide.reportEntry")
+            settingsEntry(.backup, title: "Fleet backup", subtitle: "Export addresses and preview a safe restore.",
+                          symbol: "arrow.triangle.2.circlepath", tint: .teal)
+        }
+    }
+
+    private var exploreSection: some View {
+        FleetSettingsSection("Explore", footer: "Exit the pool icon demo to return to your fleet.") {
+            featureTourEntry
+                .fleetSettingsNavigationRow()
+                .accessibilityIdentifier("monitoring.featureTour")
+            Button {
+                store.loadPoolIconDemo()
+                showPoolIconDemo?()
+            } label: {
+                MonitoringDestinationLabel(
+                    title: "Pool icon demo", subtitle: "Mock miners for each supported pool and coin.",
+                    symbol: "sparkles", tint: .pink
+                )
+            }
+            .buttonStyle(.plain)
+            .fleetSettingsNavigationRow()
+            .accessibilityIdentifier("monitoring.poolIconDemo")
+        }
+    }
+
+    private func settingsEntry(
+        _ destination: Destination, title: String, subtitle: String, symbol: String,
+        tint: FleetSidebarTileTint
+    ) -> some View {
+        settingsLink(destination) {
+            HStack(spacing: 8) {
+                MonitoringDestinationLabel(title: title, subtitle: subtitle, symbol: symbol, tint: tint)
+                #if os(macOS)
+                Image(systemName: "chevron.right")
+                    .fleetFont(.caption, weight: .semibold)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityHidden(true)
+                #endif
+            }
+            .contentShape(Rectangle())
+        }
+        .fleetSettingsNavigationRow()
+        .accessibilityIdentifier("monitoring.\(destination.rawValue)")
     }
 
     @ViewBuilder
@@ -399,13 +364,13 @@ struct MonitoringSettingsView: View {
             FleetBackupView(store: store)
         case .performance:
             FleetPerformanceSettingsView()
-        #if os(iOS)
         case .widgets:
             FleetWidgetSettingsPage(store: store, coordinator: coordinator)
         case .liveActivity:
             FleetLiveActivitySettingsPage(store: store, coordinator: coordinator)
         case .systemFeatures:
             FleetSystemFeaturesView(sharesSavedReadings: coordinator.sharesWithWidgets)
+        #if os(iOS)
         case .appleWatch:
             FleetWatchSettingsPage(store: store)
         #endif
@@ -420,24 +385,27 @@ struct MonitoringSettingsView: View {
         #endif
     }
 
-    /// The proposal opens Settings with the app mark and a one-line orientation. It is decorative
-    /// and adds no control, so it is read as a single label by VoiceOver.
     private var settingsHero: some View {
-        VStack(spacing: 10) {
-            FleetBrandMark(size: FleetLayout.isMac ? 64 : 48)
-            Text("Make Fleet yours")
-                .fleetFont(.title2, weight: .bold)
-                .foregroundStyle(FleetTheme.ink)
-            Text("Your readings, your alerts, your way.")
-                .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        let shape = RoundedRectangle(cornerRadius: 22)
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("App settings")
+                    .fleetFont(FleetLayout.isMac ? .largeTitle : .title, weight: .bold)
+                    .tracking(-0.7)
+                    .foregroundStyle(FleetTheme.ink)
+                Text("Customize your dashboard, alerts, and fleet tools.")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            FleetBrandMark(size: FleetLayout.isMac ? 64 : 52)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Make Fleet yours. Your readings, your alerts, your way.")
+        .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("monitoring.hero")
     }
 }

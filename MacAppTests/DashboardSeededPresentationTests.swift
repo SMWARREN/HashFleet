@@ -5,7 +5,7 @@ import HashFleetCore
 @testable import HashFleetMac
 
 /// DashboardView presentation branches seeded through the DEBUG initializer, with MinerFixtures.
-/// Covers the remove-miner alert, the tuning and XMRig navigation destinations, the miner settings
+/// Covers the remove-miner sheet, the tuning and XMRig navigation destinations, the miner settings
 /// route, and the search bar. Offline only: no refresh runs, no request is sent, and no socket opens.
 @Suite("Dashboard seeded presentation evaluation", .serialized)
 @MainActor
@@ -30,7 +30,7 @@ struct DashboardSeededPresentationTests {
         window.contentView = nil
     }
 
-    @Test func evaluateDashboardRemoveAlertPresented() {
+    @Test func evaluateDashboardRemoveSheetPresented() {
         let target = MinerFixtures.device(name: "Gamma")
         let (store, defaults, suite) = makeStore(
             devices: [target],
@@ -39,6 +39,7 @@ struct DashboardSeededPresentationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let insights = MiningInsightsStore()
         evaluate(DashboardView(store: store, insights: insights, startupReady: true, seededRemoval: target))
+        evaluate(MinerRemoveConfirmation(store: store, device: target), width: 480, height: 390)
     }
 
     @Test func evaluateDashboardTuningAndXMRigDestinations() {

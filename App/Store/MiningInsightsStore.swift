@@ -2,6 +2,70 @@ import Foundation
 import Observation
 import HashFleetCore
 
+#if DEBUG
+/// Supplies predictable lookup responses without sending the test address to a public service.
+private final class CKPoolLookupFixtureProtocol: URLProtocol {
+    enum Scenario: String {
+        case found
+        case notFound = "not-found"
+        case unavailable
+    }
+
+    static var scenario: Scenario? {
+        let arguments = ProcessInfo.processInfo.arguments
+        let prefix = "--ui-test-ckpool-lookup="
+        guard arguments.contains("--ui-testing"), let argument = arguments.first(where: { $0.hasPrefix(prefix) }) else {
+            return nil
+        }
+        return Scenario(rawValue: String(argument.dropFirst(prefix.count)))
+    }
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CKPoolLookupFixtureProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let isLookup = request.httpMethod == "GET" && url.host == "raw.stats.ckpool.org"
+            && url.path.hasPrefix("/users/")
+        let status: Int
+        let json: String
+        switch isLookup ? Self.scenario : nil {
+        case .found:
+            status = 200
+            json = #"""
+                {"hashrate5m":"1.24T","hashrate1hr":"1.18T","hashrate1d":"1.09T","hashrate7d":"980G",
+                 "workers":2,"shares":248600,"bestshare":42800000,"bestever":84600000,"lastshare":1795888800}
+                """#
+        case .notFound:
+            status = 404
+            json = "{}"
+        case .unavailable, nil:
+            status = 503
+            json = "{}"
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                            headerFields: ["Content-Type": "application/json"]) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+#endif
+
 /// Compares the information carried by a public API response without treating a new local fetch
 /// timestamp as new remote data. Public endpoint responses are commonly cached upstream, so
 /// assigning an otherwise identical result on every refresh needlessly invalidates every view that
@@ -53,10 +117,17 @@ final class MiningInsightsStore {
     @ObservationIgnored private var lastCoinMarketsFetchAt: Date?
 
     init(session: URLSession? = nil, cooldown: TimeInterval = 60) {
+        #if DEBUG
+        let session = session ?? (Self.usesCKPoolLookupFixture ? CKPoolLookupFixtureProtocol.session() : nil)
+        #endif
         client = MiningInsightsClient(session: session)
         poolClient = SoloFuryClient(session: session)
         self.cooldown = max(0, cooldown)
     }
+
+    #if DEBUG
+    static var usesCKPoolLookupFixture: Bool { CKPoolLookupFixtureProtocol.scenario != nil }
+    #endif
 
     func setDemo(_ demo: Bool) {
         guard demo != isDemo else { return }

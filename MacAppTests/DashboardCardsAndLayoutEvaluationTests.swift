@@ -57,7 +57,7 @@ struct DashboardCardsAndLayoutEvaluationTests {
         evaluate(dashboard)
         evaluate(dashboard.fleetToolsSection)
         evaluate(dashboard.demoNotice)
-        evaluate(dashboard.poolIconDemoGallery)
+        evaluate(dashboard.poolIconDemoGallery(width: 850))
         evaluate(dashboard.summaryMetrics(wide: true))
         evaluate(dashboard.summaryMetrics(wide: false))
 
@@ -202,7 +202,8 @@ struct DashboardCardsAndLayoutEvaluationTests {
             let dest = MinerDetailDestinationView(
                 deviceID: deviceID,
                 store: store,
-                insights: insights
+                insights: insights,
+                onReturnToFleet: {}
             )
             evaluate(dest)
         }
@@ -210,7 +211,8 @@ struct DashboardCardsAndLayoutEvaluationTests {
         let unavailableDest = MinerDetailDestinationView(
             deviceID: UUID(),
             store: store,
-            insights: insights
+            insights: insights,
+            onReturnToFleet: {}
         )
         evaluate(unavailableDest)
     }

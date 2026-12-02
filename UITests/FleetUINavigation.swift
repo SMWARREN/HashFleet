@@ -9,7 +9,7 @@ import XCTest
 /// These live on `XCTestCase` rather than on one test class so every UI test file can use them.
 @MainActor
 extension XCTestCase {
-    /// Returns the dashboard menu that owns Settings, About, and the appearance toggle.
+    /// Returns the dashboard menu that owns Settings, About, and Appearance.
     func dashboardSettingsMenu(in app: XCUIApplication, timeout: TimeInterval = 10) -> XCUIElement {
         let menu = app.buttons["dashboard.settingsMenu"]
         let exists = menu.waitForExistence(timeout: timeout)
@@ -27,11 +27,12 @@ extension XCTestCase {
     /// Opens and activates the dashboard appearance action for the requested mode.
     func setDashboardAppearance(_ mode: String, in app: XCUIApplication, timeout: TimeInterval = 10) {
         let menu = dashboardSettingsMenu(in: app, timeout: timeout)
-        let current = menu.value as? String
-        let currentMode = current?.hasSuffix("Dark") == true ? "Dark" : "Light"
-        guard currentMode != mode else { return }
+        guard menu.value as? String != mode else { return }
         menu.tap()
-        let item = app.buttons[mode == "Dark" ? "Switch to dark mode" : "Switch to light mode"]
+        let appearance = app.buttons["Appearance"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: timeout), "Expected the Appearance submenu")
+        appearance.tap()
+        let item = app.buttons[mode == "Dark" ? "Dark Mode" : "Light Mode"]
         XCTAssertTrue(item.waitForExistence(timeout: timeout), "Expected the appearance menu action")
         item.tap()
     }

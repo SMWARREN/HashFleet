@@ -18,10 +18,11 @@ struct StoredHistoryPresentationTests {
 
     @Test
     func fleetRecentRangeEnumCasesAndRawValues() {
-        #expect(FleetRecentRange.allCases.count == 4)
+        #expect(FleetRecentRange.allCases.count == 5)
         #expect(FleetRecentRange.oneMinute.rawValue == "1m")
         #expect(FleetRecentRange.fifteenMinutes.rawValue == "15m")
         #expect(FleetRecentRange.hour.rawValue == "1h")
+        #expect(FleetRecentRange.fiveHours.rawValue == "5h")
         #expect(FleetRecentRange.day.rawValue == "24h")
     }
 
@@ -29,6 +30,7 @@ struct StoredHistoryPresentationTests {
     func fleetRecentRangeIdentifiers() {
         #expect(FleetRecentRange.fifteenMinutes.identifier == "fifteenMinutes")
         #expect(FleetRecentRange.hour.identifier == "hour")
+        #expect(FleetRecentRange.fiveHours.identifier == "fiveHours")
         #expect(FleetRecentRange.day.identifier == "daily")
     }
 
@@ -36,6 +38,7 @@ struct StoredHistoryPresentationTests {
     func fleetRecentRangeIntervals() {
         #expect(FleetRecentRange.fifteenMinutes.interval == 15 * 60)
         #expect(FleetRecentRange.hour.interval == 60 * 60)
+        #expect(FleetRecentRange.fiveHours.interval == 5 * 60 * 60)
         #expect(FleetRecentRange.day.interval == 24 * 60 * 60)
     }
 
@@ -43,6 +46,7 @@ struct StoredHistoryPresentationTests {
     func fleetRecentRangeSummaryLabels() {
         #expect(FleetRecentRange.fifteenMinutes.summaryLabel == "15-minute average")
         #expect(FleetRecentRange.hour.summaryLabel == "Hourly average")
+        #expect(FleetRecentRange.fiveHours.summaryLabel == "5-hour average")
         #expect(FleetRecentRange.day.summaryLabel == "Daily average")
     }
 
@@ -117,12 +121,12 @@ struct StoredHistoryPresentationTests {
     }
 
     @Test
-    func availableRecentRangesStartsSmallAndExpandsWithRecordedCoverage() {
+    func primaryRangesAreAvailableImmediatelyAndAdditionalRangesFollowCoverage() {
         let now = baseDate.addingTimeInterval(15 * 60)
         let firstReading = [HashratePoint(date: now.addingTimeInterval(-20), value: 1200)]
         #expect(
             FleetHistoryPresentation.availableRecentRanges(for: firstReading, now: now)
-                == [.oneMinute]
+                == [.oneMinute, .hour, .fiveHours]
         )
 
         let fifteenMinutes = [
@@ -131,12 +135,12 @@ struct StoredHistoryPresentationTests {
         ]
         #expect(
             FleetHistoryPresentation.availableRecentRanges(for: fifteenMinutes, now: now)
-                == [.oneMinute, .fifteenMinutes]
+                == [.oneMinute, .fifteenMinutes, .hour, .fiveHours]
         )
     }
 
     @Test
-    func availableRecentRangesStopsAtFirstWindowWithoutCoverage() {
+    func optionalRangeDoesNotNeedASampleExactlyAtItsBoundary() {
         let now = baseDate.addingTimeInterval(2 * 60 * 60)
         let points = [
             HashratePoint(date: now.addingTimeInterval(-16 * 60), value: 1200),
@@ -145,7 +149,7 @@ struct StoredHistoryPresentationTests {
 
         #expect(
             FleetHistoryPresentation.availableRecentRanges(for: points, now: now)
-                == [.oneMinute]
+                == [.oneMinute, .fifteenMinutes, .hour, .fiveHours]
         )
     }
 

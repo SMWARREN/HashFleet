@@ -7,14 +7,25 @@ struct XMRigControlView: View {
     @Bindable var store: FleetStore
 
     @State private var pendingAction: Action?
+    @State private var confirmedAction: Action?
+    @State private var samplePaused: Bool?
     @State private var isSending = false
     @State private var resultMessage: String?
     @State private var errorMessage: String?
     @State private var now = Date()
     @State private var commandTask: Task<Void, Never>?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var snapshot: MinerSnapshot? { store.snapshot(for: device.id) }
+    private var isPaused: Bool? { (store.isXMRigReviewFixture ? samplePaused : nil) ?? snapshot?.info?.miningPaused }
     private var isCurrent: Bool { MinerWriteAvailability.allows(snapshot, now: now) }
+    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
+
+    private var statusDisplay: String {
+        guard isCurrent else { return "Unavailable" }
+        if store.isXMRigReviewFixture, let samplePaused { return samplePaused ? "Paused" : "Mining" }
+        return Self.stateLabel(snapshot: snapshot, now: now)
+    }
 
     static func stateLabel(snapshot: MinerSnapshot?, now: Date) -> String {
         guard MinerWriteAvailability.allows(snapshot, now: now) else { return "Offline or stale · last known state" }
@@ -27,6 +38,10 @@ struct XMRigControlView: View {
             && MinerWriteAvailability.allows(snapshot)
     }
 
+    private var canReview: Bool {
+        canSend || (store.isXMRigReviewFixture && device.kind == .xmrig)
+    }
+
     enum Action: String, Identifiable {
         case pause
         case resume
@@ -34,6 +49,10 @@ struct XMRigControlView: View {
         var id: String { rawValue }
         var title: String { self == .pause ? "Pause mining" : "Resume mining" }
         var symbol: String { self == .pause ? "pause.fill" : "play.fill" }
+        var summary: String {
+            self == .pause ? "Pause hashing and keep XMRig running."
+                : "Continue hashing with the current configuration."
+        }
         var explanation: String {
             self == .pause
                 ? "XMRig will stop hashing but the process stays running and can be resumed."
@@ -44,48 +63,26 @@ struct XMRigControlView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Label("XMRig controller", systemImage: "cpu")
-                    .fleetFont(.largeTitle, weight: .bold)
-                Text("Hash Fleet sends only XMRig's pause or resume JSON-RPC command. It cannot stop the process, restart the Mac, or rewrite config.json.")
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if let info = store.snapshot(for: device.id)?.info {
-                    HStack(spacing: 12) {
-                        Label(
-                            Self.stateLabel(snapshot: snapshot, now: now),
-                            systemImage: info.miningPaused ? "pause.circle.fill" : "bolt.circle.fill"
-                        )
-                        .foregroundStyle(!isCurrent || info.miningPaused ? FleetTheme.warning : FleetTheme.positive)
-                        Spacer()
-                        Text(FleetFormat.sensor(info, keys: "hashRate", "hashrate")
-                            .map { FleetFormat.hashrateWithUnit($0) } ?? "Not reported")
-                            .font(FleetTheme.mono())
-                    }
-                    .fleetCard(padding: FleetSurfaceSpacing.cardInset)
+                statusPanel
+                if !isCurrent {
+                    MinerOfflineSettingsNotice(snapshot: snapshot)
                 }
-
-                if !isCurrent { MinerOfflineSettingsNotice(snapshot: snapshot) }
-
-                actionButton(.pause, disabled: store.snapshot(for: device.id)?.info?.miningPaused == true)
-                actionButton(.resume, disabled: store.snapshot(for: device.id)?.info?.miningPaused == false)
-
-                if let resultMessage {
-                    Label(resultMessage, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(FleetTheme.positive)
-                        .fleetCard(padding: FleetSurfaceSpacing.cardInset)
+                if isCurrent && !canReview {
+                    Label(store.isDemo ? "Demo controls are read only." : "Controls are unavailable for this connection.",
+                          systemImage: "lock")
+                        .fleetFont(.footnote)
+                        .foregroundStyle(FleetTheme.secondary)
                 }
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(FleetTheme.warning)
-                        .fleetCard(padding: FleetSurfaceSpacing.cardInset)
-                }
+                commands
+                feedback
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
         .background(FleetTheme.canvas)
         .navigationTitle("XMRig Control")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(FleetTheme.accent)
+        .fleetPerformanceScreen("XMRig Control")
         .task {
             while !Task.isCancelled {
                 now = Date()
@@ -93,47 +90,146 @@ struct XMRigControlView: View {
             }
         }
         .onDisappear { commandTask?.cancel() }
-        .confirmationDialog(
-            pendingAction?.title ?? "Confirm XMRig command",
-            isPresented: Binding(
-                get: { pendingAction != nil },
-                set: { if !$0 { pendingAction = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let action = pendingAction {
-                Button(action.title) { send(action) }
-                Button("Cancel", role: .cancel) { pendingAction = nil }
+        .sheet(item: $pendingAction, onDismiss: sendConfirmedAction) { action in
+            XMRigCommandReview(minerName: device.name, action: action, canConfirm: canReview && !isSending) {
+                confirmedAction = action
             }
-        } message: {
-            Text(pendingAction?.explanation ?? "")
         }
     }
 
-    @ViewBuilder
-    private func actionButton(_ action: Action, disabled: Bool) -> some View {
-        if action == .pause {
-            actionButtonContent(action, disabled: disabled)
-                .buttonStyle(.bordered)
+    private var statusPanel: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        let info = snapshot?.info
+        let hashrate = info.flatMap { FleetFormat.sensor($0, keys: "hashRate", "hashrate") }
+            .map { FleetFormat.hashrateWithUnit(hashesPerSecond: HashrateUnit.hashesPerSecond.value(fromGHs: $0)) }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("XMRig controller")
+                        .fleetFont(.title2, weight: .bold)
+                        .foregroundStyle(FleetTheme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("xmrig.control.title")
+                    Text(device.name)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(FleetTheme.ink)
+                    if let version = info?.version, !version.isEmpty {
+                        Text("XMRig \(version)")
+                            .fleetFont(.footnote, design: .monospaced)
+                            .foregroundStyle(FleetTheme.secondary)
+                            .accessibilityIdentifier("xmrig.control.version")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !textSize.isAccessibilitySize {
+                    Image(systemName: "cpu")
+                        .fleetFont(.title2, weight: .semibold)
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(width: 52, height: 52)
+                        .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityHidden(true)
+                }
+            }
+            FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 2,
+                                 minimumColumnWidth: 128, spacing: 10) {
+                statusValue("Mining status",
+                            value: statusDisplay,
+                            symbol: !isCurrent ? "wifi.slash" : isPaused == true ? "pause.circle.fill" : "bolt.circle.fill",
+                            tint: !isCurrent || isPaused == true ? FleetTheme.warning : FleetTheme.positive,
+                            id: "status")
+                statusValue(!isCurrent && hashrate != nil ? "Last reported hashrate" : "Hashrate",
+                            value: hashrate ?? "Not reported",
+                            symbol: "speedometer", tint: FleetTheme.accent, id: "hashrate")
+            }
+        }
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private func statusValue(_ label: String, value: String, symbol: String, tint: Color, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(label, systemImage: symbol)
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(tint)
+            Text(value)
+                .fleetFont(.headline, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("xmrig.control.\(id)")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(11)
+        .background(FleetTheme.surface.opacity(0.76), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var commands: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Mining commands")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("Review the command before sending it to this miner.")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.secondary)
+            FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 250, spacing: 12) {
+                actionCard(.pause, applies: isPaused != true)
+                actionCard(.resume, applies: isPaused != false)
+            }
+        }
+    }
+
+    private func actionCard(_ action: Action, applies: Bool) -> some View {
+        let enabled = applies && !isSending && canReview && isCurrent
+        return MinerControlsCard(fillsHeight: usesColumns) {
+            Text(action.summary)
+                .fleetFont(.subheadline)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, maxHeight: usesColumns ? .infinity : nil, alignment: .topLeading)
+            Button {
+                pendingAction = action
+            } label: {
+                Label(action.title, systemImage: action.symbol)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(tone: enabled ? .accent : .secondary, size: .compact, fullWidth: true))
+            .disabled(!enabled)
+            .accessibilityIdentifier("xmrig.control.\(action.rawValue)")
+        }
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if isSending {
+            ProgressView("Sending command…")
+                .fleetFont(.footnote)
+                .accessibilityIdentifier("xmrig.control.sending")
+        }
+        if let resultMessage {
+            Label(resultMessage, systemImage: "checkmark.circle.fill")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.positive)
+                .accessibilityIdentifier("xmrig.control.result")
+        }
+        if let errorMessage {
+            Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.warning)
+                .accessibilityIdentifier("xmrig.control.error")
+        }
+    }
+
+    private func sendConfirmedAction() {
+        guard let action = confirmedAction else { return }
+        confirmedAction = nil
+        if store.isXMRigReviewFixture {
+            samplePaused = action == .pause
         } else {
-            actionButtonContent(action, disabled: disabled)
-                .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
+            send(action)
         }
-    }
-
-    private func actionButtonContent(_ action: Action, disabled: Bool) -> some View {
-        Button {
-            pendingAction = action
-        } label: {
-            Label(action.title, systemImage: action.symbol)
-                .frame(maxWidth: .infinity, minHeight: 48)
-        }
-        .disabled(disabled || isSending || !canSend || !isCurrent)
-        .accessibilityIdentifier("xmrig.control.\(action.rawValue)")
     }
 
     private func send(_ action: Action) {
-        pendingAction = nil
         guard canSend, !isSending else {
             errorMessage = "Controls are read only. Reconnect and refresh the saved miner first."
             return
@@ -163,6 +259,58 @@ struct XMRigControlView: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+}
+
+private struct XMRigCommandReview: View {
+    let minerName: String
+    let action: XMRigControlView.Action
+    let canConfirm: Bool
+    let onConfirm: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "\(action.title)?", deviceName: minerName,
+                                  symbol: action.symbol, identifier: "xmrig.review.title")
+                Text(action.explanation)
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+                    .accessibilityIdentifier("xmrig.review.effect")
+                actions
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 510, height: 310, startsCompactOnPhone: true, compactPhoneHeight: 320)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("xmrig.review.sheet")
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("xmrig.review.cancel")
+            Button(action.title) {
+                onConfirm()
+                dismiss()
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+            .disabled(!canConfirm)
+            .accessibilityIdentifier("xmrig.review.confirm")
         }
     }
 }

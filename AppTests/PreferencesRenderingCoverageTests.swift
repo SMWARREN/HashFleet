@@ -234,9 +234,8 @@ struct PreferencesRenderingCoverageTests {
     @Test func renderFleetStartupSplash() async throws {
         let view = FleetStartupSplash(holdForTesting: true, onContinue: {})
         let rendered = try await FleetViewRenderHarness.render(view)
-        // holdForTesting keeps the title hidden. This is a raster-only artwork check,
-        // not a claim about visible readiness copy, accessibility text, or continuation.
         #expect(rendered.pixelVariation > 0)
+        #expect(rendered.visibleText.contains("Hash Fleet"))
     }
 
     @Test func renderFleetPerformanceSettingsView() async throws {

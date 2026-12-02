@@ -98,6 +98,10 @@ struct SoloPoolSlotInventory: Hashable, Sendable {
         return nil
     }
 
+    static func isAssigned(_ id: Int, raw: [String: JSONValue]?) -> Bool {
+        slotID(raw?["primaryPoolIndex"]) == id || slotID(raw?["secondaryPoolIndex"]) == id
+    }
+
     init(raw: [String: JSONValue]?) {
         guard let raw, let values = raw["pools"]?.arrayValue else {
             slots = []

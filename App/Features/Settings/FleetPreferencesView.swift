@@ -2,63 +2,29 @@ import SwiftUI
 import HashFleetCore
 
 struct FleetPreferencesView: View {
+    enum EntryFocus: String {
+        case externalData = "preferences.externalData"
+        case telemetryStorage = "preferences.telemetryStorageEnabled"
+    }
+
     @Bindable var preferences: FleetPreferences
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
     var store: FleetStore?
     var onPreviewCelebration: ((FleetCelebration.Kind) -> Void)?
+    var entryFocus: EntryFocus?
     @State private var databaseSize: Int64 = 0
     @State private var showClearConfirmation = false
     @State private var isClearingTelemetry = false
     @State private var telemetryError: String?
-    @State private var menuBarVisibility: FleetMenuBarVisibilityMode
-    @State private var menuBarStatusMessage: String?
-
-    init(
-        preferences: FleetPreferences,
-        store: FleetStore? = nil,
-        onPreviewCelebration: ((FleetCelebration.Kind) -> Void)? = nil
-    ) {
-        self.preferences = preferences
-        self.store = store
-        self.onPreviewCelebration = onPreviewCelebration
-        let menuStorage = store?.menuBarPreferenceStorage ?? .shared
-        _menuBarVisibility = State(initialValue: menuStorage.load())
-    }
-
-    private var menuBarStorage: FleetMenuBarPreferenceStorage {
-        store?.menuBarPreferenceStorage ?? .shared
-    }
 
     var body: some View {
-        FleetSettingsForm {
-            orderSection
-            appearanceSection
-            monitoringSection
-            if FleetLayout.isMac {
-                macMenuBarSection
-            }
-            telemetrySection
-            FleetNotificationSettingsSections(
-                preferences: preferences,
-                onPreviewCelebration: onPreviewCelebration
-            )
-            FleetSettingsSection("Public network & pool data") {
-                FleetSettingsRow {
-                    Toggle("Show external data", isOn: $preferences.externalDataEnabled)
+        ScrollViewReader { proxy in
+            preferencesForm
+                .task {
+                    guard let entryFocus else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(entryFocus.rawValue, anchor: .center)
                 }
-                    .accessibilityIdentifier("preferences.externalData")
-                Text(
-                    "Free Bitcoin and Bitcoin Cash network data appears on the home screen while the app is open. "
-                        + "Configured CKPool and SoloFury slots that are recognized also fetch public pool "
-                        + "and account statistics, "
-                        + "including fallback slots. Providers see your internet IP address and, for account statistics, "
-                        + "the configured payout address. No passwords or local miner addresses are sent. "
-                        + "Turn this off to keep Hash Fleet local-only."
-                )
-                .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-            }
-            .listRowBackground(FleetTheme.surface)
         }
         .fleetFont(.body)
         .scrollContentBackground(.hidden)
@@ -67,25 +33,90 @@ struct FleetPreferencesView: View {
         .fleetAppNavigation { $0.navigationTitle("Preferences") }
         // The board uses the compact inline header on every sub-page rather than an iOS large title.
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            guard FleetLayout.isMac, phase == .active else { return }
-            menuBarVisibility = menuBarStorage.load()
+        .sheet(isPresented: $showClearConfirmation) {
+            FleetClearTelemetryConfirmation(canClear: canClearTelemetry, onClear: clearTelemetry)
         }
-        .task(id: scenePhase) {
-            guard FleetLayout.isMac else { return }
-            while !Task.isCancelled {
-                if scenePhase == .active {
-                    menuBarVisibility = menuBarStorage.load()
-                }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+    }
+
+    private var preferencesForm: some View {
+        FleetSettingsForm {
+            preferencesHero
+            appearanceSection
+            orderSection
+            monitoringSection
+            if FleetLayout.isMac {
+                FleetMenuBarSettingsSection(storage: store?.menuBarPreferenceStorage ?? .shared)
             }
+            telemetrySection.fleetSectionFullWidth()
+            externalDataSection.fleetSectionFullWidth()
+            FleetNotificationSettingsSections(
+                preferences: preferences,
+                onPreviewCelebration: onPreviewCelebration
+            )
         }
+    }
+
+    private var preferencesHero: some View {
+        FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Fleet preferences")
+                        .fleetFont(FleetLayout.isMac ? .largeTitle : .title, weight: .bold)
+                        .tracking(-0.7)
+                        .foregroundStyle(FleetTheme.ink)
+                    Text("Choose how your fleet looks, sorts, and updates.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 54, height: 54)
+                    .background(FleetTheme.canvas.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(FleetTheme.accent.opacity(0.35))
+                    }
+                    .accessibilityHidden(true)
+            }
+            .padding(FleetLayout.isMac ? 20 : 16)
+            .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+            .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("preferences.hero")
+        }
+    }
+
+    private func sectionHeading(_ title: String, symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(FleetTheme.accent)
+                .accessibilityHidden(true)
+        }
+        .fleetFont(.headline)
+        .foregroundStyle(FleetTheme.ink)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func sectionNote(_ message: String) -> some View {
+        Text(message)
+            .fleetFont(.footnote)
+            .foregroundStyle(FleetTheme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var orderSection: some View {
         FleetSettingsSection {
             FleetSettingsRow {
-                FleetSettingsPicker("Sort by", valueTitle: preferences.sort.title, selection: $preferences.sort) {
+                FleetSettingsPicker("Sort by", valueTitle: preferences.sort.title, selection: $preferences.sort,
+                                    valueColor: FleetTheme.accent) {
                     ForEach(FleetPreferences.SortOption.allCases) { option in
                         Text(option.title).tag(option)
                     }
@@ -94,28 +125,26 @@ struct FleetPreferencesView: View {
             .accessibilityIdentifier("preferences.sortOption")
 
             FleetSettingsRow(showsSeparator: false) {
-                FleetSettingsPicker("Direction", valueTitle: preferences.ascending ? "Ascending" : "Descending", selection: $preferences.ascending) {
+                FleetSettingsPicker("Direction", valueTitle: preferences.ascending ? "Ascending" : "Descending",
+                                    selection: $preferences.ascending, valueColor: FleetTheme.accent) {
                     Text("Ascending").tag(true)
                     Text("Descending").tag(false)
                 }
             }
             .accessibilityIdentifier("preferences.ascending")
         } header: {
-            Text("Miner order")
+            sectionHeading("Miner order", symbol: "arrow.up.arrow.down")
         } footer: {
-            Text(
-                "When sorting by a reading or firmware, miners with unavailable values appear last in either direction."
-            )
-            .fleetFont(.footnote)
-            .foregroundStyle(FleetTheme.secondary)
+            sectionNote("Miners missing the selected reading or firmware appear last in either direction.")
         }
-        .listRowBackground(FleetTheme.surface)
+        .fleetSettingsSectionIdentifier("preferences.orderGroup")
     }
 
     private var appearanceSection: some View {
         FleetSettingsSection {
             FleetSettingsRow {
-                FleetSettingsPicker("Color mode", valueTitle: preferences.appearance.title, selection: $preferences.appearance) {
+                FleetSettingsPicker("Color mode", valueTitle: preferences.appearance.title,
+                                    selection: $preferences.appearance, valueColor: FleetTheme.accent) {
                     ForEach(FleetPreferences.Appearance.allCases) { appearance in
                         Text(appearance.title).tag(appearance)
                     }
@@ -128,13 +157,11 @@ struct FleetPreferencesView: View {
             }
                 .accessibilityIdentifier("preferences.compactCards")
         } header: {
-            Text("Appearance")
+            sectionHeading("Appearance", symbol: "circle.lefthalf.filled")
         } footer: {
-            Text(Self.appearanceNote)
-                .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
+            sectionNote(Self.appearanceNote)
         }
-        .listRowBackground(FleetTheme.surface)
+        .fleetSettingsSectionIdentifier("preferences.appearanceGroup")
     }
 
     private var monitoringSection: some View {
@@ -144,20 +171,220 @@ struct FleetPreferencesView: View {
             }
                 .accessibilityIdentifier("preferences.realtimeMonitoring")
         } header: {
-            Text("Live readings")
+            sectionHeading("Live readings", symbol: "waveform.path")
         } footer: {
-            Text(
-                "A read-only live connection while Fleet is open, with HTTP fallback for miners that cannot stream. "
-                    + "When off, opening Fleet or pulling to refresh still fetches readings. "
-                    + "This does not enable continuous background monitoring or change miner hardware."
+            sectionNote(
+                "Readings stream in read-only mode while Fleet is open, with HTTP fallback. "
+                    + "With streaming off, Fleet still fetches on open or refresh."
             )
-            .fleetFont(.footnote)
-            .foregroundStyle(FleetTheme.secondary)
         }
-        .listRowBackground(FleetTheme.surface)
+        .fleetSettingsSectionIdentifier("preferences.readingsGroup")
     }
 
-    private var macMenuBarSection: some View {
+    private static var appearanceNote: String {
+        #if os(macOS)
+        "System follows your Mac’s appearance. Compact cards fit more miners on screen."
+        #else
+        "System follows your device appearance. Compact cards fit more miners on screen. The Home Screen icon follows "
+            + "\(FleetDeviceCopy.current.systemName) when icon appearance is Automatic."
+        #endif
+    }
+
+    private var telemetrySection: some View {
+        FleetSettingsSection {
+            FleetSettingsRow {
+                Toggle("Store telemetry history", isOn: $preferences.telemetryStorageEnabled)
+            }
+            .accessibilityIdentifier(EntryFocus.telemetryStorage.rawValue)
+            .id(EntryFocus.telemetryStorage.rawValue)
+
+            if preferences.telemetryStorageEnabled {
+                FleetSettingsRow {
+                    FleetSettingsPicker("Keep data for", valueTitle: preferences.telemetryRetention.title,
+                                        selection: $preferences.telemetryRetention, valueColor: FleetTheme.accent) {
+                        ForEach(FleetPreferences.TelemetryRetention.allCases) { retention in
+                            Text(retention.title).tag(retention)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("preferences.telemetryRetention")
+
+                FleetSettingsRow {
+                    LabeledContent("Database size") {
+                        Text(formatBytes(databaseSize))
+                            .foregroundStyle(FleetTheme.secondary)
+                    }
+                }
+                .accessibilityIdentifier("preferences.databaseSize")
+
+                FleetSettingsRow(showsSeparator: false) {
+                    Button("Clear all telemetry data", role: .destructive) {
+                        showClearConfirmation = true
+                    }
+                    .accessibilityIdentifier("preferences.clearTelemetry")
+                }
+                .disabled(!canClearTelemetry)
+                if let telemetryError {
+                    Label(telemetryError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(FleetTheme.warning)
+                        .accessibilityIdentifier("preferences.telemetryError")
+                }
+            }
+        } header: {
+            sectionHeading("Telemetry storage", symbol: "internaldrive")
+        } footer: {
+            sectionNote(
+                "Save miner readings and achievements on this device for history charts and milestones. "
+                    + "Older data is removed after the retention period. Turn this off to keep telemetry in memory only."
+            )
+        }
+        .task {
+            await updateDatabaseSize()
+        }
+        .onChange(of: preferences.telemetryStorageEnabled) { _, _ in
+            Task { await updateDatabaseSize() }
+        }
+    }
+
+    private var externalDataSection: some View {
+        FleetSettingsSection {
+            FleetSettingsRow(showsSeparator: false) {
+                Toggle("Show external data", isOn: $preferences.externalDataEnabled)
+            }
+            .accessibilityIdentifier(EntryFocus.externalData.rawValue)
+            .id(EntryFocus.externalData.rawValue)
+        } header: {
+            sectionHeading("Public network & pool data", symbol: "network")
+        } footer: {
+            sectionNote(
+                "Fleet shows public Bitcoin and Bitcoin Cash data while open. Recognized CKPool and SoloFury slots, "
+                    + "including fallback slots, also fetch pool and account statistics. Providers receive your public IP "
+                    + "and the configured payout address for account lookups. Passwords and local miner addresses stay on device. "
+                    + "Turn this off to keep Hash Fleet local-only."
+            )
+        }
+    }
+
+    private func updateDatabaseSize() async {
+        databaseSize = await MinerTelemetryDatabase.shared.getDatabaseSize()
+    }
+
+    private var canClearTelemetry: Bool {
+        preferences.telemetryStorageEnabled && !isClearingTelemetry && store?.isDemo != true
+    }
+
+    private func clearTelemetry() {
+        guard canClearTelemetry else { return }
+        isClearingTelemetry = true
+        telemetryError = nil
+        Task { @MainActor in
+            defer { isClearingTelemetry = false }
+            if let store {
+                guard await store.clearAllTelemetryAndAchievements() else {
+                    telemetryError = store.persistenceError
+                    return
+                }
+            } else {
+                do {
+                    try await MinerTelemetryDatabase.shared.clearAllDataChecked()
+                } catch {
+                    telemetryError = "Unable to clear telemetry: \(error.localizedDescription)"
+                    return
+                }
+            }
+            await updateDatabaseSize()
+        }
+    }
+
+    private func formatBytes(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
+    }
+}
+
+private struct FleetClearTelemetryConfirmation: View {
+    let canClear: Bool
+    let onClear: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Clear all telemetry data?", deviceName: "Stored on this device",
+                                  symbol: "internaldrive", identifier: "telemetryClear.title")
+                impact
+                actions
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 520, height: 350, startsCompactOnPhone: true)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityIdentifier("telemetryClear.sheet")
+    }
+
+    private var impact: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Permanent deletion", systemImage: "exclamationmark.triangle")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.destructive)
+                .accessibilityAddTraits(.isHeader)
+            Text("This deletes saved miner readings, chart history, and mining achievements from this device.")
+                .accessibilityIdentifier("telemetryClear.impact")
+            Divider().accessibilityHidden(true)
+            Text("Hash Fleet starts a fresh history with new readings from your saved miners.")
+                .accessibilityIdentifier("telemetryClear.freshHistory")
+        }
+        .fleetFont(.subheadline)
+        .foregroundStyle(FleetTheme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private var actions: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Keep data", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("telemetryClear.keep")
+            Button(role: .destructive) {
+                guard canClear else { return }
+                dismiss()
+                onClear()
+            } label: {
+                Text("Clear all data").foregroundStyle(FleetTheme.destructive)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+            .disabled(!canClear)
+            .accessibilityIdentifier("telemetryClear.confirm")
+        }
+    }
+}
+
+/// The native status item uses the same stored preference from either settings page.
+struct FleetMenuBarSettingsSection: View {
+#if !os(macOS)
+    @Environment(\.openURL) private var openURL
+#endif
+    @Environment(\.scenePhase) private var scenePhase
+    let storage: FleetMenuBarPreferenceStorage
+    @State private var menuBarVisibility: FleetMenuBarVisibilityMode
+    @State private var menuBarStatusMessage: String?
+
+    init(storage: FleetMenuBarPreferenceStorage) {
+        self.storage = storage
+        _menuBarVisibility = State(initialValue: storage.load())
+    }
+
+    var body: some View {
         FleetSettingsSection {
             FleetSettingsRow(showsSeparator: false) {
                 Toggle("Show fleet status", isOn: Binding(
@@ -173,10 +400,18 @@ struct FleetPreferencesView: View {
                     .accessibilityIdentifier("preferences.macMenuBarStatus")
             }
         } header: {
-            Text("Mac menu bar")
+            Label {
+                Text("Mac menu bar")
+            } icon: {
+                Image(systemName: "menubar.rectangle")
+                    .foregroundStyle(FleetTheme.accent)
+                    .accessibilityHidden(true)
+            }
+            .fleetFont(.headline)
+            .foregroundStyle(FleetTheme.ink)
         } footer: {
 #if os(macOS)
-            Text("The menu bar is part of Hash Fleet. It continues updating after you close the workspace window and stops when you quit Hash Fleet.")
+            Text("Fleet status keeps updating after you close the workspace window and stops when you quit Hash Fleet.")
                 .fleetFont(.footnote)
                 .foregroundStyle(FleetTheme.secondary)
 #else
@@ -184,24 +419,28 @@ struct FleetPreferencesView: View {
                 "The read-only fleet summary stays in the Mac menu bar after Hash Fleet closes. "
                     + "Turn this off to hide the system item. The companion never changes miner settings."
             )
+            .fleetFont(.footnote)
+            .foregroundStyle(FleetTheme.secondary)
 #endif
         }
-        .listRowBackground(FleetTheme.surface)
-    }
-
-    private static var appearanceNote: String {
-        #if os(macOS)
-        "System follows your Mac's Light or Dark appearance automatically. Compact cards fit more miners on screen. These preferences never change miner settings."
-        #else
-        "System follows your device's Light or Dark appearance automatically. Home Screen icon variants "
-            + "follow \(FleetDeviceCopy.current.systemName) when icon appearance is Automatic. Compact cards "
-            + "fit more miners on screen. These preferences never change miner settings."
-        #endif
+        .fleetSettingsSectionIdentifier("preferences.menuBarGroup")
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            menuBarVisibility = storage.load()
+        }
+        .task(id: scenePhase) {
+            while !Task.isCancelled {
+                if scenePhase == .active {
+                    menuBarVisibility = storage.load()
+                }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+        }
     }
 
     private func setMenuBarVisibility(_ mode: FleetMenuBarVisibilityMode) {
         menuBarVisibility = mode
-        guard menuBarStorage.save(mode) else {
+        guard storage.save(mode) else {
             menuBarStatusMessage = "Hash Fleet could not save the menu-bar preference."
             return
         }
@@ -211,9 +450,7 @@ struct FleetPreferencesView: View {
         }
 
 #if os(macOS)
-        menuBarStatusMessage = mode.shouldShow
-            ? "The native Hash Fleet menu bar is enabled. It continues until you quit the app."
-            : "Fleet status is hidden from the Mac menu bar."
+        menuBarStatusMessage = "The native Hash Fleet menu bar is enabled. It continues until you quit the app."
 #else
         Task { @MainActor in
             let accepted = await FleetExternalURL.open(FleetMenuBarLaunch.showURL, using: openURL)
@@ -223,103 +460,6 @@ struct FleetPreferencesView: View {
                 : "The separate Hash Fleet Menu Bar companion is not installed. Install it separately, then try again."
         }
 #endif
-    }
-
-    private var telemetrySection: some View {
-        FleetSettingsSection {
-            FleetSettingsRow {
-                Toggle("Store telemetry history", isOn: $preferences.telemetryStorageEnabled)
-            }
-                .accessibilityIdentifier("preferences.telemetryStorageEnabled")
-
-            if preferences.telemetryStorageEnabled {
-                FleetSettingsRow {
-                    FleetSettingsPicker("Keep data for", valueTitle: preferences.telemetryRetention.title, selection: $preferences.telemetryRetention) {
-                        ForEach(FleetPreferences.TelemetryRetention.allCases) { retention in
-                            Text(retention.title).tag(retention)
-                        }
-                    }
-                }
-                .accessibilityIdentifier("preferences.telemetryRetention")
-
-                HStack {
-                    Text("Database size")
-                    Spacer()
-                    Text(formatBytes(databaseSize))
-                        .foregroundStyle(FleetTheme.secondary)
-                }
-                .frame(minHeight: 44)
-                .fleetSettingsRowSeparator()
-
-                FleetSettingsRow(showsSeparator: false) {
-                    Button("Clear all telemetry data", role: .destructive) {
-                        showClearConfirmation = true
-                    }
-                }
-                .disabled(isClearingTelemetry || store?.isDemo == true)
-                .confirmationDialog(
-                    "Clear all telemetry data?",
-                    isPresented: $showClearConfirmation,
-                    titleVisibility: .visible
-                ) {
-                    Button("Clear all data", role: .destructive) {
-                        Task { @MainActor in
-                            guard !isClearingTelemetry else { return }
-                            isClearingTelemetry = true
-                            telemetryError = nil
-                            defer { isClearingTelemetry = false }
-                            if let store {
-                                // Full reset: DB plus per-device baselines so tracking restarts fresh.
-                                guard await store.clearAllTelemetryAndAchievements() else {
-                                    telemetryError = store.persistenceError
-                                    return
-                                }
-                            } else {
-                                do { try await MinerTelemetryDatabase.shared.clearAllDataChecked() } catch {
-                                    telemetryError = "Unable to clear telemetry: \(error.localizedDescription)"
-                                    return
-                                }
-                            }
-                            await updateDatabaseSize()
-                        }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("This will delete all stored miner readings, achievements, and history. This cannot be undone.")
-                }
-                if let telemetryError {
-                    Label(telemetryError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(FleetTheme.warning)
-                        .accessibilityIdentifier("preferences.telemetryError")
-                }
-            }
-        } header: {
-            Text("Telemetry storage")
-        } footer: {
-            Text(
-                "When enabled, all miner readings (hashrate, temperature, power, achievements) are stored in a local database. "
-                    + "This lets you view historical charts and mining milestones from previous sessions. "
-                    + "Data older than the retention period is automatically deleted. "
-                    + "Turn this off to keep telemetry in-memory only."
-            )
-        }
-        .listRowBackground(FleetTheme.surface)
-        .task {
-            await updateDatabaseSize()
-        }
-        .onChange(of: preferences.telemetryStorageEnabled) { _, _ in
-            Task { await updateDatabaseSize() }
-        }
-    }
-
-    private func updateDatabaseSize() async {
-        databaseSize = await MinerTelemetryDatabase.shared.getDatabaseSize()
-    }
-
-    private func formatBytes(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
     }
 }
 

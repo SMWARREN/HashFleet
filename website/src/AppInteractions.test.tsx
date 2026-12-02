@@ -75,11 +75,6 @@ describe('native walkthrough interactions', () => {
     }
     await click(buttons('See the miner cards')[0])
     await click(buttons('Fleet overview')[0])
-    const compact = document.createElement('div')
-    const other = createRoot(compact)
-    await act(async () => { other.render(<MacDemo compact />) })
-    expect(compact.querySelector('img.native-preview')).toBeTruthy()
-    await act(async () => { other.unmount() })
   })
 
   it('steps through the Watch tour, handles load errors and the reset control', async () => {
@@ -188,8 +183,12 @@ describe('full site', () => {
     await click(host.querySelector('.mobile-menu'))
     await click(host.querySelector('.main-nav a'))
     await click(host.querySelector('.hero-phone'))
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelector('#panel-iphone [data-native-capture]')?.getAttribute('data-native-capture')).toBe('ios-fleet-full')
     await click(host.querySelector('.hero-watch'))
+    expect(tabs[2].getAttribute('aria-selected')).toBe('true')
     await click(host.querySelector('.hero-terminal'))
+    expect(tabs[3].getAttribute('aria-selected')).toBe('true')
     for (const button of host.querySelectorAll('.text-link, .feature-code, .hero-actions .button-primary')) await click(button)
 
     await click(host.querySelector('.button-nav'))

@@ -7,6 +7,7 @@ struct FleetReportTemporaryFile: Identifiable, Sendable {
 
     let id: UUID
     let url: URL
+    let format: Format
     private let directory: URL
 
     static func create(
@@ -37,7 +38,7 @@ struct FleetReportTemporaryFile: Identifiable, Sendable {
             #else
             try data.write(to: url, options: .atomic)
             #endif
-            return Self(id: id, url: url, directory: directory)
+            return Self(id: id, url: url, format: format, directory: directory)
         } catch {
             try? manager.removeItem(at: directory)
             throw error

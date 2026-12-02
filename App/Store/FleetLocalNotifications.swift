@@ -189,6 +189,12 @@ enum FleetLocalNotifications {
     }
 
     static func requestAuthorization() async -> Bool {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-testing") && arguments.contains("--ui-test-deny-alert-permission") {
+            return false
+        }
+        #endif
         setup()
         return await withCheckedContinuation { continuation in
             center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
@@ -208,7 +214,7 @@ enum FleetLocalNotifications {
             interruptionLevel: .timeSensitive,
             categoryIdentifier: "app.hashfleet.block",
             userInfo: celebration.userInfo,
-            attachmentArt: .fleetCluster
+            attachmentArt: .brand
         )
     }
 

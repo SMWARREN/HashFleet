@@ -194,8 +194,11 @@ struct BitsySays: View {
     var offersGreetingAction = false
     /// Allows previews and UI tests to exercise the still pose without changing system settings.
     var forceReduceMotion = false
+    var usesWelcomeBubble = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     @State private var shown = false
     @State private var accessibilityHop = 0
 
@@ -217,7 +220,10 @@ struct BitsySays: View {
     }
 
     private var greeting: some View {
-        HStack(alignment: .center, spacing: 10) {
+        let layout = usesWelcomeBubble && dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             if bubbleOnLeading { bubble }
             BitsyView(mood: mood, size: size, hopTrigger: accessibilityHop, forceReduceMotion: effectiveReduceMotion)
             if !bubbleOnLeading { bubble }
@@ -233,15 +239,19 @@ struct BitsySays: View {
 
     private var bubble: some View {
         Text(message)
-            .fleetFont(.subheadline, weight: .semibold)
+            .fleetFont(.subheadline, weight: usesWelcomeBubble ? .medium : .semibold)
             .foregroundStyle(FleetTheme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(
+                usesWelcomeBubble && colorScheme == .light ? FleetTheme.surface : FleetTheme.raised,
+                in: RoundedRectangle(cornerRadius: 16)
+            )
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(FleetTheme.accent.opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(FleetTheme.accent.opacity(usesWelcomeBubble ? 0.80 : 0.35))
+                    .allowsHitTesting(false)
             }
             .scaleEffect(shown || effectiveReduceMotion ? 1 : 0.6, anchor: bubbleOnLeading ? .trailing : .leading)
             .opacity(shown ? 1 : 0)

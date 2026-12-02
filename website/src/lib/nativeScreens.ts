@@ -12,114 +12,175 @@ export type NativeScreen = {
 }
 
 const target = (id: string, label: string, x: number, y: number, width: number, height: number): CaptureTarget => ({ target: id, label, x, y, width, height })
-const macNavigation = [
-  target('mac-overview', 'Overview', 1.2, 12.2, 19, 4),
-  target('mac-workshop', 'Workshop Gamma', 1.2, 20, 19, 4.8),
-  target('mac-office', 'Office Gamma', 1.2, 25, 19, 4.8),
-  target('mac-supra', 'Little Supra', 1.2, 30, 19, 4.8),
-  target('mac-network', 'Network insights', 1.2, 39, 19, 3.8),
-  target('mac-energy', 'Energy & Efficiency', 1.2, 43, 19, 3.8),
-  target('mac-achievements', 'Achievements', 1.2, 47, 19, 3.8),
-  target('mac-reports', 'Reports & Export', 1.2, 51, 19, 3.8),
-  target('mac-backup', 'Backup & Restore', 1.2, 59, 19, 3.8),
-  target('mac-settings', 'App settings', 1.2, 63, 19, 3.8),
-  target('mac-about', 'About Hash Fleet', 1.2, 67, 19, 3.8),
+const macRow = (id: string, label: string, textTop: number, width = 20.8, height = 4.9) =>
+  target(id, label, 1.2, textTop - 1.6, width, height)
+const macOverview = macRow('mac-overview', 'Overview', 12.5)
+const macEssentials = [
+  macOverview,
+  macRow('mac-miner', 'Little Supra', 40.4, 20.8, 6.3),
+  macRow('mac-settings', 'App settings', 49.7),
 ]
-const phoneGear = target('ios-current', 'Open the captured gear menu', 61, 7.1, 18, 5.1)
-const phoneDone = target('ios-fleet', 'Done, return to the captured fleet', 78, 8.5, 18, 5.8)
+const macEssentialsOverview = [
+  macRow('mac-miner', 'Little Supra', 42.3, 23.2, 6.3),
+  macRow('mac-settings', 'App settings', 52.1, 23.2),
+]
+const macExpanded = [
+  ...macEssentials,
+  macRow('mac-network', 'Network insights', 65.4),
+  macRow('mac-energy', 'Energy & Efficiency', 71.3),
+  macRow('mac-achievements', 'Achievements', 77.3),
+  macRow('mac-reports', 'Reports & Export', 83.4),
+]
+const macFull = [
+  macRow('mac-overview-full', 'Overview', 12.5),
+  macRow('mac-miner-full', 'Little Supra', 40.4, 20.8, 6.3),
+  macRow('mac-network', 'Network insights', 51.8),
+  macRow('mac-energy', 'Energy & Efficiency', 57.7),
+  macRow('mac-achievements', 'Achievements', 63.9),
+  macRow('mac-reports', 'Reports & Export', 70),
+  macRow('mac-backup', 'Backup & Restore', 79.7),
+  macRow('mac-settings', 'App settings', 85.7),
+  macRow('mac-about', 'About Hash Fleet', 91.6),
+]
+const macFullOverview = [
+  macRow('mac-miner-full', 'Little Supra', 42.3, 23.2, 6.3),
+  macRow('mac-network', 'Network insights', 54.5, 23.2),
+  macRow('mac-energy', 'Energy & Efficiency', 60.6, 23.2),
+  macRow('mac-achievements', 'Achievements', 67.0, 23.2),
+  macRow('mac-reports', 'Reports & Export', 73.4, 23.2),
+  macRow('mac-backup', 'Backup & Restore', 83.6, 23.2),
+  macRow('mac-settings', 'App settings', 90.0, 23.2),
+]
+const macEmpty = [
+  macOverview,
+  macRow('mac-settings', 'App settings', 31.7),
+  macRow('mac-network', 'Network insights', 47.5),
+  macRow('mac-energy', 'Energy & Efficiency', 53.5),
+  macRow('mac-achievements', 'Achievements', 59.6),
+  macRow('mac-reports', 'Reports & Export', 65.6),
+  macRow('mac-backup', 'Backup & Restore', 75.4),
+  macRow('mac-about', 'About Hash Fleet', 81.4),
+]
+const phoneMenu = target('ios-menu', 'Open the Fleet Menu', 3.5, 6.5, 13.5, 6.5)
+const phoneDone = target('ios-fleet', 'Done, return to the captured fleet', 78, 9.4, 18, 4.8)
 
 export const nativeScreens: NativeScreen[] = [
   {
     id: 'mac-overview', platform: 'mac', label: 'Overview',
-    description: 'The actual Mac workspace: a fleet sidebar, one sample hashrate card, the native 1m trend, solo odds, and expanded miner cards.',
-    transcript: 'Hash Fleet. Demo · simulated readings. Sample data · no changes are sent to your hardware. SAMPLE FLEET HASHRATE. SHA-256. 3.02 TH/s. 3 sample miners. 51 W. SIMULATED. Hashrate trend, 1m. Solo odds. Your miners, 3 of 3 online. Workshop Gamma, 1.22 TH/s. Office Gamma, 1.16 TH/s. Little Supra, 638 GH/s. Sample. Best 18.40G. Session best 9.20M. The sidebar lists the three miners individually, Analytics & Insights, and Management.',
-    targets: macNavigation,
+    description: 'Essentials puts fleet hashrate, the trend, and the miner list in one Mac workspace.',
+    transcript: 'Hash Fleet. Demo fleet. Simulated readings. Sample fleet hashrate: 3.02 TH/s, SHA-256, three sample miners, power 51 W. The hashrate trend sits above the sample miners. The sidebar includes Overview, Workshop Gamma, Office Gamma, Little Supra, and App settings.',
+    targets: macEssentialsOverview,
   },
-  ...([
-    ['mac-workshop', 'Workshop Gamma', '1.22 TH/s', 'gamma-demo.invalid', '53°C'],
-    ['mac-office', 'Office Gamma', '1.16 TH/s', 'office-demo.invalid', '56°C'],
-    ['mac-supra', 'Little Supra', '638 GH/s', 'supra-demo.invalid', '59°C'],
-  ] as const).map(([id, label, rate, host, temperature]): NativeScreen => ({
-    id, platform: 'mac', label,
-    description: `${label} in the actual Mac detail view, including the native sample summary, retained readings, and hardware-specific availability labels.`,
-    transcript: `${label}. DEMO · READ ONLY. ${host}. Sample hashrate ${rate}. Temperature ${temperature}. Retained sample snapshot and simulated history, not live readings. Pool and per-ASIC telemetry are labeled unavailable when the sample firmware does not report them. No browser device controls are executed.`,
-    targets: macNavigation,
-  })),
+  {
+    id: 'mac-overview-full', platform: 'mac', label: 'Overview in Full View',
+    description: 'Full View adds shortcuts to recent time ranges and expands the Mac sidebar with analytics and management.',
+    transcript: 'Hash Fleet. Demo fleet. Simulated readings. The hashrate trend offers 1m, 1h, 5h, and History. The sidebar shows the demo miners, Network insights, Energy & Efficiency, Achievements, Reports & Export, Backup & Restore, and App settings.',
+    targets: macFullOverview,
+  },
+  {
+    id: 'mac-miner', platform: 'mac', label: 'Little Supra',
+    description: 'The Essentials miner detail combines a headline reading, sensor cards, and a hashrate trend.',
+    transcript: 'Little Supra. Demo, read only. Sample hashrate: 638 GH/s. Temperature: 59°C. Power: 12.4 W. The hashrate trend and uptime are shown below the current readings.',
+    targets: macEssentials,
+  },
+  {
+    id: 'mac-miner-full', platform: 'mac', label: 'Little Supra in Full View',
+    description: 'Full View expands a single miner’s readings and retains the Mac sidebar.',
+    transcript: 'Little Supra. Demo, read only. Sample hashrate: 638 GH/s. Temperature: 59°C. Power: 12.4 W. The capture shows additional readings below the chart and analytics destinations in the sidebar.',
+    targets: macFull,
+  },
   {
     id: 'mac-network', platform: 'mac', label: 'Network insights',
-    description: 'The native network screen, not a substitute text-only dashboard. Its demo state does not fetch public services.',
-    transcript: 'Network insights. Beyond your fleet. Sample network and pool data. No internet requests. Demo · not live. Load sample data. Connected pool stats. Look up my CKPool statistics. Pool-reported network data. BTC · USD: $80,000, sample data, not live. Network difficulty & hashrate: estimated network hashrate 1000 EH/s, difficulty 140T, sample data, not live. Latest block and Mempool cards retain their sample and non-guarantee labels. Public network data and remote services are not contacted by this walkthrough.', targets: macNavigation,
+    description: 'Network insights brings network metrics, pool lookups, and mempool information together.',
+    transcript: 'Network insights. Beyond your fleet. Demo readings. Bitcoin price, latest block, network difficulty and hashrate. Tools and pool lookups include connected pool stats, CKPool statistics, and pool network data. Mempool information follows those cards.',
+    targets: macExpanded,
   },
   {
     id: 'mac-energy', platform: 'mac', label: 'Energy & Efficiency',
-    description: 'The actual Energy & Efficiency screen preserves native freshness and missing-data warnings. No invented cost slider or guessed wall-power readings.',
-    transcript: 'Energy & Efficiency. Native power and energy cards, freshness labels, stored history, and per-miner information. Aged sample readings remain visibly unavailable for fresh consumption estimates. Estimates are not measured wall power or profit forecasts.', targets: macNavigation,
+    description: 'Electricity estimates use reported fleet power and the electricity rate you enter.',
+    transcript: 'Electricity estimates. Estimated daily cost. Your electricity rate, currency, and time period. Current-load estimates, measured data, and per-miner readings. Estimates are based on miner-reported power.',
+    targets: macExpanded,
   },
   {
     id: 'mac-achievements', platform: 'mac', label: 'Achievements',
-    description: 'The actual achievements view keeps share records separate from solved-block claims.',
-    transcript: 'Achievements. Demo. Native best-share records and milestones. A best share is not proof of a solved block. The sample fleet has zero blocks found.', targets: macNavigation,
+    description: 'Mining achievements lists block records and best shares in one timeline.',
+    transcript: 'Mining achievements. Every milestone counts. Blocks found and best shares have separate totals. The milestone history lists a sample block found and two sample best-share records.',
+    targets: macExpanded,
   },
   {
     id: 'mac-reports', platform: 'mac', label: 'Reports & Export',
-    description: 'The real native report screen. Export controls shown in the capture are not browser downloads or uploads.',
-    transcript: 'Fleet report. Read-only fleet summary. Native report preview and sharing controls. No report is generated, stored, uploaded, or exported by this captured-screen walkthrough.', targets: macNavigation,
+    description: 'Fleet reports previews a snapshot of miner readings before saving or sharing.',
+    transcript: 'Fleet reports. Fleet snapshot. At a glance shows fleet hash rate and power. Preview and export offers a PDF preview, PDF save and share, and CSV save and share. Miner readings appear below.',
+    targets: macExpanded,
   },
   {
     id: 'mac-backup', platform: 'mac', label: 'Backup & Restore',
-    description: 'The actual local backup screen, with no browser file access or pretend cloud account.',
-    transcript: 'Backup & Restore. Native local export and restore workflow. Captured controls are not connected to browser files or a storage service.', targets: macNavigation,
+    description: 'Back up the miner list to a file or restore it from a local backup.',
+    transcript: 'Backup & Restore. Back up your fleet. Export Fleet Backup and Import fleet backup are separate actions. The page explains which fleet information belongs in a backup.',
+    targets: macEmpty,
   },
   {
     id: 'mac-settings', platform: 'mac', label: 'App settings',
-    description: 'The real App settings categories and native form layout, not the old website’s invented preferences page.',
-    transcript: 'App settings. Make Fleet yours. Your readings, your alerts, your way. Notifications and banners: Alert choices and record popups, right here in App settings. Your fleet. Fleet: Appearance, miner order and live readings. Looking for miner controls? Open a miner in Fleet. Across iOS: Widgets, Live Activity, Shortcuts & Controls. Fleet tools: Mining achievements, Temperature alerts, Power alerts, Electricity estimates. The walkthrough does not request permissions, save preferences, enroll notifications, or change miners.', targets: macNavigation,
+    description: 'Choose Essentials or Full View and find fleet preferences, alerts, and tools.',
+    transcript: 'App settings. Dashboard view: Essentials or Full View. Preferences: Fleet and Notifications and banners. Alerts and achievements: Temperature alerts, Power alerts, and Mining achievements. Fleet tools and Explore follow.',
+    targets: macEssentials,
   },
   {
     id: 'mac-about', platform: 'mac', label: 'About Hash Fleet',
-    description: 'The actual native About screen with the same artwork and local-first explanation as the app.',
-    transcript: 'About Hash Fleet. Your hash. Your hardware. A native, open-source companion for the independent miner. Direct connection to your miners. No Hash Fleet account or analytics. Miner addresses stay on this device. Use a trusted VPN and never expose a miner API directly to the internet.', targets: macNavigation,
+    description: 'About Hash Fleet includes app information, the sample fleet, and developer support.',
+    transcript: 'About Hash Fleet. Your hash. Your hardware. Private by design: direct connection to your miners, and miner addresses stay on this device. Explore a sample fleet, Support Hash Fleet, and open source information.',
+    targets: macEmpty,
   },
   {
     id: 'ios-fleet', platform: 'iphone', label: 'Fleet overview',
-    description: 'The real iPhone home screen. Hash Fleet header, gear menu and add control, demo notices, one summary card, a 1m trend, and solo odds. There is no bottom tab bar.',
-    transcript: 'Hash Fleet. Gear menu and Add miner. Demo · simulated readings. Sample data · no changes are sent to your hardware. SAMPLE FLEET HASHRATE. SHA-256. 3.02 TH/s. 3 sample miners. 51 W. SIMULATED. Hashrate trend, 1m. Solo odds. BTC, 3 miners, demo assumptions. Your miners, 3 of 3 online. Little Supra, BM1368. No Fleet, Settings, About bottom tabs.',
-    targets: [phoneGear],
+    description: 'See hashrate, trend, solo odds, and individual miners in the iPhone Essentials dashboard.',
+    transcript: 'Hash Fleet. Demo, simulated readings. Fleet hashrate: 3.02 TH/s, SHA-256. Power: 51 W. The hashrate trend has Last minute and History menus. Solo odds and three sample miners follow. Open the Fleet Menu from the app icon or tap the Little Supra card to inspect its readings.',
+    targets: [phoneMenu, target('ios-miner', 'Inspect Little Supra', 4, 83, 92, 11.4)],
   },
   {
-    id: 'ios-current', platform: 'iphone', label: 'Gear menu',
-    description: 'This is how the real iPhone app reaches App settings and About. The website no longer invents bottom tabs.',
-    transcript: 'Native gear menu: App settings. Refresh fleet. About. Feature tour. Switch to light mode. Only the outlined captured navigation links are interactive here.',
-    targets: [target('ios-settings', 'App settings', 34, 7.2, 62, 6.5), target('ios-about', 'About', 34, 17.7, 62, 6.4)],
+    id: 'ios-fleet-full', platform: 'iphone', label: 'Fleet overview in Full View',
+    description: 'Full View gives one-tap access to recent time ranges and saved hashrate history.',
+    transcript: 'Hash Fleet. Demo fleet. Simulated readings. Sample fleet hashrate: 3.02 TH/s, SHA-256. Three sample miners report 51 W. The hashrate trend offers 1m, 1h, 5h, and History. Sample miners appear below the chart, starting with Little Supra.',
+    targets: [phoneMenu, target('ios-miner', 'Inspect Little Supra', 4, 76, 92, 11.4)],
+  },
+  {
+    id: 'ios-menu', platform: 'iphone', label: 'Fleet Menu',
+    description: 'Open app settings, or expand More tools to find reports, backups, and About Hash Fleet.',
+    transcript: 'Fleet Menu. Done. Tools: App settings and More tools. Analytics and Insights: Network insights, Energy & Efficiency, Achievements, Reports & Export. Management: Backup & Restore, About Hash Fleet, Support Hash Fleet.',
+    targets: [
+      target('ios-settings', 'App settings', 4.2, 21.5, 91.6, 5.8),
+      target('ios-about', 'About Hash Fleet', 4.2, 77.4, 91.6, 5.8),
+      target('ios-fleet', 'Done, return to the captured fleet', 4.2, 9.1, 19, 5),
+    ],
   },
   {
     id: 'ios-settings', platform: 'iphone', label: 'App settings',
-    description: 'The actual native sheet has Notifications and banners, Your fleet, and Across iOS sections. Use Fleet to inspect the real preferences.',
-    transcript: 'App settings. Done. Make Fleet yours. Your readings, your alerts, your way. Notifications and banners: Alert choices and record popups, right here in App settings. Your fleet. Fleet: Appearance, miner order and live readings. Looking for miner controls? Open a miner in Fleet. Across iOS: Widgets and Live Activity. These are captured native settings, not active browser switches.',
-    targets: [phoneDone, target('ios-fleet-settings', 'Fleet preferences', 0, 58.5, 100, 9)],
+    description: 'Switch dashboard views or open fleet preferences, notifications, and alerts.',
+    transcript: 'App settings. Done. Dashboard view: Essentials or Full View. Preferences: Fleet, Notifications and banners. Alerts and achievements includes Temperature alerts. The Fleet row opens appearance, miner order, and live readings.',
+    targets: [phoneDone, target('ios-fleet-settings', 'Fleet preferences', 4, 58.9, 92, 11.9)],
   },
   {
     id: 'ios-fleet-settings', platform: 'iphone', label: 'Fleet preferences',
-    description: 'The real form includes miner order, color mode, compact miner cards, live readings, and local telemetry storage. No unrelated global Restart button.',
-    transcript: 'Preferences. Miner order: Sort by Name, Direction Ascending. Appearance: Color mode Dark, Compact miner cards off. These preferences never change miner settings. Live readings: Realtime miner readings on. This does not enable continuous background monitoring. Telemetry storage: Store telemetry history on, Keep data for 30 days.',
-    targets: [target('ios-settings', 'Back to App settings', 4, 8.8, 11, 5.3)],
+    description: 'Set color mode, card density, sort order, and live readings inside fleet preferences.',
+    transcript: 'Preferences. Fleet preferences. Appearance: Color mode Dark and Compact miner cards off. Miner order: Sort by Name, Direction Ascending. Live readings includes the Realtime miner readings setting.',
+    targets: [target('ios-settings', 'Back to App settings', 4, 8.8, 13, 6.2)],
   },
   {
-    id: 'ios-miners', platform: 'iphone', label: 'Miner cards (scrolled)',
-    description: 'A real scrolled fleet capture: expanded miner cards with best shares, session best, temperature, reported power, and fan readings. The top card is partially offscreen, as captured.',
-    transcript: 'Expanded Office Gamma card, 1.16 TH/s, 56°C, 19.2 W, fan 65%. Workshop Gamma, BM1370, Sample, 1.22 TH/s, Best 18.40G, Session best 9.20M, 53°C, 19.2 W, fan 65%. Fleet tools: Network insights, Energy, Achievements, Reports, Backup. Show me around.',
-    targets: [phoneGear, target('ios-office', 'Inspect Office Gamma', 3, 13.4, 77, 12)],
+    id: 'ios-miners', platform: 'iphone', label: 'Miner cards',
+    description: 'Scroll through the demo fleet to compare each miner’s hashrate, temperature, and reported power.',
+    transcript: 'Sample miners: Little Supra, Office Gamma, and Workshop Gamma. Each card shows sample hashrate, temperature, power, More readings, and Controls. The Share by miner chart follows the cards.',
+    targets: [phoneMenu, target('ios-miner', 'Inspect Little Supra', 4, 33.7, 92, 11.7)],
   },
   {
-    id: 'ios-office', platform: 'iphone', label: 'Office Gamma detail',
-    description: 'The real native miner detail, including its exact sample summary and availability notices. The retained timestamp is part of the capture, not current telemetry.',
-    transcript: 'Office Gamma. DEMO · READ ONLY. office-demo.invalid. Sample hashrate 1.16 TH/s. 2× BM1370. Accepted 13,206. Rejected 3. Rejected share rate 0.02%. Last known ASIC hashrate. Per-ASIC domain telemetry is not reported by this firmware. Pool connection: Primary pool selected. Transport not reported. Simulated hashrate history, 1m.',
-    targets: [target('ios-miners', 'Back to miner cards', 4, 7, 11, 5.1)],
+    id: 'ios-miner', platform: 'iphone', label: 'Little Supra detail',
+    description: 'Open a miner to get its headline hashrate, sensor readings, and history.',
+    transcript: 'Little Supra. Demo, read only. Sample hashrate: 638 GH/s. Temperature: 59°C. Power: 12.4 W. The hashrate trend includes the Last minute range and the View history control.',
+    targets: [target('ios-miners', 'Back to miner cards', 4, 6.7, 13, 6.2)],
   },
   {
     id: 'ios-about', platform: 'iphone', label: 'About Hash Fleet',
-    description: 'The actual iPhone About sheet. The original native artwork and privacy explanation stay intact.',
-    transcript: 'About Hash Fleet. Done. Your hash. Your hardware. A native, open-source companion for the independent miner. Built for Bitaxe and other open-source devices running ESP-Miner. Private by design. Direct connection to your miners. No Hash Fleet account or analytics. Miner addresses stay on this device. Use a trusted VPN. Never expose its API directly to the internet.',
+    description: 'About Hash Fleet explains the app’s privacy model and links to the sample fleet.',
+    transcript: 'About Hash Fleet. Done. Your hash. Your hardware. Explore and support includes Explore a sample fleet and Support Hash Fleet. Private by design includes direct connection to your miners and on-device storage of miner addresses.',
     targets: [phoneDone],
   },
 ]

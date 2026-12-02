@@ -115,7 +115,9 @@ extension MinerFirmwareAdapter {
                 method: "GET", path: MinerHTTPDrivers.thorOSInfoPath, body: nil, query: query
             )
         case .statistics, .dashboardStatistics:
-            return try await sendCustomHTTPData(method: "GET", path: "/v2/miner/hashrate", body: nil, query: query)
+            return try await sendCustomHTTPData(
+                method: "GET", path: statisticsReadPath(for: endpoint) ?? endpoint.path, body: nil, query: query
+            )
         case .logs:
             return try await sendCustomHTTPData(method: "GET", path: "/v2/logs/history", body: nil, query: query)
         case .wifiScan:

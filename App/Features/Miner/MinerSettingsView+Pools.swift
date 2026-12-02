@@ -41,27 +41,20 @@ extension MinerSettingsView {
                 subtitle: "Prepare a draft from a known pool.",
                 symbol: "wand.and.stars"
             )
-            Divider().overlay(FleetTheme.separator)
             NavigationLink {
                 MiningSetupView(device: device, store: store, insights: insights) { preset in
                     applyUnifiedPoolDraft(preset)
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "wand.and.stars").foregroundStyle(FleetTheme.accent).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Guided setup: Solo & shared pools").foregroundStyle(FleetTheme.ink)
-                        Text("Explore SHA-256d coins, solo vs shared pools, and verified endpoints")
-                            .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(FleetTheme.secondary)
-                }
-                .fleetFont(.subheadline)
-                .padding(.vertical, 2)
+                settingsHubTile(
+                    "Guided setup: Solo & shared pools",
+                    subtitle: "Explore SHA-256d coins and verified endpoints.",
+                    symbol: "point.3.connected.trianglepath.dotted"
+                )
+                .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
+            .fleetPointerHover()
             .accessibilityIdentifier("settings.pools.guidedSetup")
             Divider().overlay(FleetTheme.separator)
 
@@ -71,6 +64,7 @@ extension MinerSettingsView {
                 ForEach(SoloPoolPreset.allCases) { preset in Text(preset.title).tag(Optional(preset)) }
             }
             .pickerStyle(.menu)
+            .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("settings.pools.preset")
             if let preset = selectedSoloPool {
@@ -85,7 +79,7 @@ extension MinerSettingsView {
                             + "Do not use a different DigiByte algorithm endpoint."
                     )
                     .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
+                    .foregroundStyle(FleetTheme.secondary)
                 }
             }
             Button {
@@ -115,16 +109,14 @@ extension MinerSettingsView {
                 .foregroundStyle(FleetTheme.warning)
             }
             Text(
-                "Presets fill this draft only. Enter a wallet for the selected coin as wallet.worker, "
-                    + "for example your-address.bitaxe1. A different preset clears the previous "
-                        + "wallet and password draft. "
-                    + "Nothing is sent, restarted, or made active automatically."
+                "Enter a wallet for the selected coin as wallet.worker. Switching presets clears the wallet and "
+                    + "password draft. Review the draft before sending it."
             )
             .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
+            .foregroundStyle(FleetTheme.secondary)
             if let poolPresetMessage {
                 Text(poolPresetMessage).fleetFont(.caption)
-                .foregroundStyle(FleetTheme.accent)
+                    .foregroundStyle(FleetTheme.accent)
                     .accessibilityIdentifier("settings.pools.presetStatus")
             }
         }
@@ -145,9 +137,9 @@ extension MinerSettingsView {
                         poolCoinIdentity(configured.coin)
                         Text("Slot \(configured.id) · \(configured.serverLabel)")
                             .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.ink)
+                            .foregroundStyle(FleetTheme.ink)
                         Text(configured.roleLabel).fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
+                            .foregroundStyle(FleetTheme.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)

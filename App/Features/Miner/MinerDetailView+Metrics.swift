@@ -234,16 +234,18 @@ extension MinerDetailView {
     func heroConditions(_ info: MinerInfo, compact: Bool = false) -> some View {
         // The two readings an owner checks first, promoted beside the hashrate.
         let temp = MinerHeroReading(
-            title: compact ? "Temperature" : (store.isDemo ? "TEMPERATURE (SAMPLE)" : "TEMPERATURE"),
+            title: "Temperature",
             symbol: "thermometer.medium",
+            tint: FleetTheme.warning,
             value: FleetFormat.sensor(info, keys: "temp"),
             unit: "°C",
             caption: "Chip temperature",
             id: "detail.hero.temperature"
         )
         let power = MinerHeroReading(
-            title: compact ? "Power" : (store.isDemo ? "POWER (SAMPLE)" : "POWER"),
+            title: "Power",
             symbol: "bolt.fill",
+            tint: FleetTheme.chartThird,
             value: FleetFormat.sensor(info, keys: "power"),
             unit: "W",
             caption: "Total device power",
@@ -273,16 +275,21 @@ extension MinerDetailView {
             reading.value.map { $0.formatted(.number.precision(.fractionLength(0...1))) }
             ?? "Not reported"
         let spokenUnit = reading.unit == "°C" ? "degrees Celsius" : "watts"
-        return VStack(alignment: .leading, spacing: compact ? 3 : 8) {
-            Label(reading.title, systemImage: reading.symbol)
-                .fleetFont(compact ? .caption : .caption2, weight: compact ? .semibold : .medium,
-                           design: compact ? .default : .monospaced)
-                .foregroundStyle(FleetTheme.accent)
-                .lineLimit(compact && dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .minimumScaleFactor(0.55)
+        return VStack(alignment: .leading, spacing: 5) {
+            Label {
+                Text(reading.title)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .minimumScaleFactor(0.75)
+            } icon: {
+                Image(systemName: reading.symbol)
+                    .frame(width: 26, height: 26)
+                    .background(reading.tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 8))
+            }
+            .fleetFont(.caption, weight: .semibold)
+            .foregroundStyle(reading.tint)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(display)
-                    .fleetFont(compact ? .title2 : .title, weight: .semibold, design: .rounded)
+                    .fleetFont(.title2, weight: .bold, design: .rounded)
                     .monospacedDigit()
                     .foregroundStyle(FleetTheme.ink)
                     .lineLimit(1)
@@ -292,15 +299,17 @@ extension MinerDetailView {
                     Text(reading.unit).fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
                 }
             }
-            Text(reading.caption).fleetFont(compact ? .caption2 : .caption).foregroundStyle(FleetTheme.secondary)
-                .lineLimit(compact && dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Text(reading.caption)
+                .fleetFont(.caption2)
+                .foregroundStyle(FleetTheme.secondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .fleetCard(padding: compact ? 10 : FleetSurfaceSpacing.cardInset,
-                   cornerRadius: compact ? 16 : 24)
+        .fleetCard(padding: FleetLayout.isMac ? 14 : 12, border: reading.tint.opacity(0.22), cornerRadius: 18)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(compact ? "\(reading.title), \(reading.caption) (sample)" : reading.accessibilityLabel(display: display))
-        .accessibilityValue(compact ? "\(display) \(spokenUnit)" : "")
+        .accessibilityLabel(compact ? "\(reading.title), \(reading.caption)\(store.isDemo ? " (sample)" : "")"
+                            : reading.accessibilityLabel(display: display, isSample: store.isDemo))
+        .accessibilityValue(compact && reading.value != nil ? "\(display) \(spokenUnit)" : "")
         .accessibilityIdentifier(reading.id)
     }
 }

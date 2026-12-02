@@ -2,7 +2,7 @@ import SwiftUI
 import HashFleetCore
 
 struct FleetPrimaryButtonStyle: ButtonStyle {
-    enum Tone: CaseIterable { case accent, darkPanel, secondary }
+    enum Tone: CaseIterable { case accent, darkPanel, secondary, destructive }
     enum Size { case compact, comfortable }
 
     struct Palette {
@@ -20,6 +20,8 @@ struct FleetPrimaryButtonStyle: ButtonStyle {
                 return Self(ink: FleetTheme.charcoal, fill: FleetTheme.panelAccent)
             case .secondary:
                 return Self(ink: FleetTheme.ink, fill: FleetTheme.raised)
+            case .destructive:
+                return Self(ink: FleetTheme.buttonInk, fill: FleetTheme.destructive)
             }
         }
     }

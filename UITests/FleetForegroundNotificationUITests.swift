@@ -6,7 +6,7 @@ final class FleetForegroundNotificationUITests: XCTestCase {
     func testTappingBannerAboveSheetOpensMinerAndLeavesSheetsReusable() {
         let app = XCUIApplication()
         defer { app.terminate() }
-        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-in-app-alert",
+        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-offline-demo", "--ui-test-in-app-alert",
                                "--ui-test-notification-delay=7"]
         app.launch()
         let addMiner = app.buttons["dashboard.addMiner"]
@@ -30,7 +30,7 @@ final class FleetForegroundNotificationUITests: XCTestCase {
     func testBannerStaysVisibleAndDismissibleAboveAddMinerSheet() {
         let app = XCUIApplication()
         defer { app.terminate() }
-        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-in-app-alert",
+        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-offline-demo", "--ui-test-in-app-alert",
                                "--ui-test-notification-delay=7"]
         app.launch()
         let addMiner = app.buttons["dashboard.addMiner"]
@@ -82,7 +82,7 @@ final class FleetForegroundNotificationUITests: XCTestCase {
     func testBannerRemainsVisibleOnPushedMinerDetail() {
         let app = XCUIApplication()
         defer { app.terminate() }
-        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-in-app-alert",
+        app.launchArguments = ["--demo", "--ui-testing", "--ui-test-offline-demo", "--ui-test-in-app-alert",
                                "--ui-test-notification-delay=7"]
         app.launch()
         let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dashboard.miner.")).firstMatch

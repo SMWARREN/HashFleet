@@ -1,8 +1,8 @@
 """Loopback-only AxeOS-shaped API fixture, never an emulator or real firmware.
 
-This module exists solely for HashFleet API integration tests. It serves two
-read-only GET endpoints on IPv4 loopback and performs no discovery, writes,
-proxying, or outbound network access.
+This module exists solely for HashFleet API integration tests. AxeOS routes
+are read-only. ThorOS writes affect only in-memory fixture state. Both
+profiles bind to IPv4 loopback and perform no outbound network access.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
 from typing import Any, Mapping
+
+from .http_gateway import MAX_WRITE_BODY_BYTES, THOR_CONFIG_PATH, THOR_REBOOT_PATH, LoopbackHandler, _write_length
 
 
 @dataclass(frozen=True)
@@ -143,94 +145,105 @@ def make_fixture(config: FixtureConfig | Mapping[str, Any] | Any) -> FixtureServ
         "firmware_execution": False,
     }
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, _format: str, *_args: Any) -> None:
-            return
+    server = FixtureServer(("127.0.0.1", port), FixtureHandler)
+    server.thor = thor
+    server.info = info
+    server.health = health
+    return server
 
-        def _send(self, status: int, payload: dict[str, Any]) -> None:
-            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("X-Virtual-Miner-Fixture", "api-only")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
 
-        def do_GET(self) -> None:
-            if thor is not None:
-                path, _, query = self.path.partition("?")
-                getters = {
-                    "/v2/device/info": thor.info, "/v2/device/status": thor.status,
-                    "/v2/miner/status": thor.miner, "/v2/miner/config": thor.miner_config,
-                    "/v2/miner/hashrate": thor.hashrate_history,
-                }
-                if path in getters:
-                    self._send(200, {"ok": True, "data": getters[path]()})
-                elif path == "/healthz":
-                    self._send(200, {**health, "api": "thoros"})
-                else:
-                    # ThorOS serves its single-page console for unknown routes, including
-                    # /api/system/info, so clients must not treat it as AxeOS.
-                    self._send_html()
-            elif self.path == "/api/system/info":
-                self._send(200, info)
-            elif self.path == "/healthz":
-                self._send(200, health)
+class FixtureHandler(LoopbackHandler):
+    def log_message(self, _format: str, *_args: Any) -> None:
+        return
+
+    def _send(self, status: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("X-Virtual-Miner-Fixture", "api-only")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if (thor := self.server.thor) is not None:
+            path = self.path.split("?", 1)[0]
+            getters = {
+                "/v2/device/info": thor.info, "/v2/device/status": thor.status,
+                "/v2/miner/status": thor.miner, THOR_CONFIG_PATH: thor.miner_config,
+                "/v2/miner/hashrate": thor.hashrate_history,
+            }
+            if path in getters:
+                self._send(200, {"ok": True, "data": getters[path]()})
+            elif path == "/healthz":
+                self._send(200, {**self.server.health, "api": "thoros"})
             else:
-                self._send(404, {"error": "not_found", "fixture": True})
+                # ThorOS serves its single-page console for unknown routes, including
+                # /api/system/info, so clients must not treat it as AxeOS.
+                self._send_html()
+        elif self.path == "/api/system/info":
+            self._send(200, self.server.info)
+        elif self.path == "/healthz":
+            self._send(200, self.server.health)
+        else:
+            self._send(404, {"error": "not_found", "fixture": True})
 
-        def _send_html(self) -> None:
-            body = b"<!DOCTYPE html><html><head><title>THOR Controller</title></head><body></body></html>"
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.send_header("X-Virtual-Miner-Fixture", "api-only")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+    def _send_html(self) -> None:
+        body = b"<!DOCTYPE html><html><head><title>THOR Controller</title></head><body></body></html>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("X-Virtual-Miner-Fixture", "api-only")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-        def _deny(self) -> None:
-            self.send_response(405)
-            allow = "GET"
-            if thor is not None:
-                allow = {"/v2/miner/config": "GET, PUT", "/v2/device/reboot": "POST"}.get(
-                    self.path.split("?", 1)[0], "GET"
-                )
-            self.send_header("Allow", allow)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+    def _deny(self) -> None:
+        self.send_response(405)
+        allow = "GET"
+        if self.server.thor is not None:
+            allow = {THOR_CONFIG_PATH: "GET, PUT", THOR_REBOOT_PATH: "POST"}.get(
+                self.path.split("?", 1)[0], "GET"
+            )
+        self.send_header("Allow", allow)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
-        def _read_json(self) -> Any:
-            length = self.headers.get("Content-Length", "0")
-            if not length.isdigit() or int(length) > 16 * 1024:
-                return None
-            raw = self.rfile.read(int(length)) if int(length) else b""
-            try:
-                return json.loads(raw) if raw else None
-            except ValueError:
-                return None
+    def _read_json(self) -> Any:
+        length = _write_length(self.headers.get("Content-Length", "0"))
+        if length > MAX_WRITE_BODY_BYTES:
+            return None
+        raw = self.rfile.read(length)
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
 
-        def do_PUT(self) -> None:
-            if thor is None or self.path != "/v2/miner/config":
-                self._deny()
-                return
-            status, payload = thor.update(self._read_json())
-            self._send(status, payload)
+    def do_PUT(self) -> None:
+        if (thor := self.server.thor) is None or self.path != THOR_CONFIG_PATH:
+            self._deny()
+            return
+        if not self.allows_write_origin():
+            self.send_error(403, "Cross-origin write rejected")
+            return
+        status, payload = thor.update(self._read_json())
+        self._send(status, payload)
 
-        def do_POST(self) -> None:
-            if thor is None or self.path != "/v2/device/reboot":
-                self._deny()
-                return
-            self._send(200, thor.reboot())
+    def do_POST(self) -> None:
+        if (thor := self.server.thor) is None or self.path != THOR_REBOOT_PATH:
+            self._deny()
+            return
+        if not self.allows_write_origin():
+            self.send_error(403, "Cross-origin write rejected")
+            return
+        self._send(200, thor.reboot())
 
-        do_HEAD = _deny
-        do_PATCH = _deny
-        do_DELETE = _deny
-        do_OPTIONS = _deny
-        do_CONNECT = _deny
-        do_TRACE = _deny
-
-    return FixtureServer(("127.0.0.1", port), Handler)
+    do_HEAD = _deny
+    do_PATCH = _deny
+    do_DELETE = _deny
+    do_OPTIONS = _deny
+    do_CONNECT = _deny
+    do_TRACE = _deny
 
 
 def serve(config: FixtureConfig | Mapping[str, Any] | Any) -> _BackgroundFixture:

@@ -73,33 +73,36 @@ final class NetworkInsightsUITests: XCTestCase {
     func testLocalOnlyPreferenceDisablesPublicDataAndAccountLookup() throws {
         let server = try LoopbackMinerServer()
         let address = try server.start()
+        let port = try XCTUnwrap(address.split(separator: ":").last)
         let app = XCUIApplication()
         defer { app.terminate(); server.stop() }
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-test-loopback-review-port=\(port)"]
         app.launch()
-        app.buttons["dashboard.addMiner"].tap()
-        let field = app.textFields["addMiner.address"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(address + "\n")
         let details = app.buttons["dashboard.networkDetails"]
         reveal(details, in: app)
         let offlineNote = app.staticTexts
             .matching(NSPredicate(format: "label BEGINSWITH 'External data is off'")).firstMatch
         XCTAssertTrue(offlineNote.exists)
         details.tap()
-        XCTAssertFalse(app.buttons["insights.load"].isEnabled)
+        XCTAssertFalse(app.buttons["insights.load"].exists)
+        XCTAssertTrue(app.buttons["insights.externalDataPreferences"].exists)
         XCTAssertFalse(app.staticTexts["BTC · USD"].exists)
+        let poolNetworks = app.buttons["insights.poolNetworks"]
+        reveal(poolNetworks, in: app)
+        poolNetworks.tap()
+        let networkBar = app.navigationBars["Pool network data"]
+        XCTAssertTrue(networkBar.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["insights.poolNetwork.refresh"].exists)
+        XCTAssertTrue(app.buttons["insights.poolNetwork.externalDataPreferences"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["insights.poolNetwork.externalDataOff"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["insights.poolNetwork.BTC.counts"].firstMatch.exists)
+        networkBar.buttons.element(boundBy: 0).tap()
         let lookup = app.buttons["insights.lookup"]
         reveal(lookup, in: app)
         lookup.tap()
-        let input = app.textFields["poolLookup.address"]
-        XCTAssertTrue(input.waitForExistence(timeout: 5))
-        input.tap()
-        input.typeText("1BoatSLRHtKNngkdXEeobR76b53LETtpyT\n")
-        let submit = app.buttons["poolLookup.submit"]
-        reveal(submit, in: app)
-        XCTAssertFalse(submit.isEnabled)
+        XCTAssertTrue(app.staticTexts["poolLookup.externalDataOff"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["poolLookup.address"].exists)
+        XCTAssertFalse(app.buttons["poolLookup.submit"].exists)
         XCTAssertTrue(server.writes.isEmpty)
         record("Local-only preference blocks public lookups", app)
     }

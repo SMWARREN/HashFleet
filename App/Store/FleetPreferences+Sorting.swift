@@ -54,6 +54,9 @@ extension FleetPreferences {
         if let missingResult = compareMissing(lhs, rhs) {
             return missingResult
         }
+        if case let (.integer(a), .integer(b)) = (lhs.metric, rhs.metric) {
+            return compareValues(a, b, lhs: lhs, rhs: rhs)
+        }
         if let a = numericValue(for: lhs.metric), let b = numericValue(for: rhs.metric) {
             return compareValues(a, b, lhs: lhs, rhs: rhs)
         }
@@ -88,7 +91,7 @@ extension FleetPreferences {
         return tieBreak(lhs, rhs)
     }
 
-    private func compareValues(_ a: Double, _ b: Double, lhs: SortEntry, rhs: SortEntry) -> Bool {
+    private func compareValues<Value: Comparable>(_ a: Value, _ b: Value, lhs: SortEntry, rhs: SortEntry) -> Bool {
         if a != b {
             return ascending ? a < b : a > b
         }

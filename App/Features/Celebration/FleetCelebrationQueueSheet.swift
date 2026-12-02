@@ -1,114 +1,160 @@
 import SwiftUI
 
-/// Quick bulk table view of queued celebrations so the user can review each miner's
-/// best-share or block milestone before clearing them all.
+/// Reviews the queue's visible page without changing the current presentation.
 struct FleetCelebrationQueueSheet: View {
     let celebrations: [FleetCelebration]
     let totalCount: Int
     let onClearAll: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var overflowCount: Int {
-        max(0, totalCount - celebrations.count)
-    }
+    private var overflowCount: Int { max(0, totalCount - celebrations.count) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 0) {
-                    headerRow
-                    Divider()
-                    ForEach(celebrations) { item in
-                        celebrationRow(item)
-                        Divider()
+                VStack(alignment: .leading, spacing: 16) {
+                    introduction
+                    if let current = celebrations.first {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FleetSectionLabel(title: "Now showing")
+                            CelebrationQueueRow(item: current, isCurrent: true)
+                        }
+                    }
+                    if celebrations.count > 1 {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FleetSectionLabel(title: "Up next")
+                            FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 2,
+                                                 minimumColumnWidth: 254, spacing: 9) {
+                                ForEach(celebrations.dropFirst()) { item in
+                                    CelebrationQueueRow(item: item, isCurrent: false)
+                                }
+                            }
+                        }
                     }
                     if overflowCount > 0 {
-                        Text("+\(overflowCount) more queued")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 12)
+                        MonitoringNoteRow(symbol: "tray.2", message: "+\(overflowCount) more queued")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fleetCard(padding: 14, cornerRadius: 16)
                     }
                 }
+                .fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth)
             }
-            .navigationTitle("Celebrations (\(totalCount))")
-            #if os(iOS)
+            .accessibilityIdentifier("celebration.queueSheet")
+            .background(FleetTheme.canvas)
+            .foregroundStyle(FleetTheme.ink)
+            .tint(FleetTheme.accent)
+            .navigationTitle("Celebrations")
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                        .fleetToolbarButton()
                         .accessibilityIdentifier("celebration.queueSheet.done")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .destructive) {
+                    Button("Clear all", role: .destructive) {
                         dismiss()
                         onClearAll()
-                    } label: {
-                        Label("Clear all", systemImage: "trash")
                     }
                     .tint(.red)
+                    .disabled(totalCount == 0)
+                    .accessibilityHint("Marks all queued celebrations as reviewed.")
                     .accessibilityIdentifier("celebration.queueSheet.clearAll")
                 }
             }
         }
         #if os(macOS)
-        .frame(minWidth: 460, idealWidth: 520, minHeight: 320, idealHeight: 420)
+        .frame(minWidth: 588, idealWidth: 660, minHeight: 350, idealHeight: 455)
         #endif
     }
 
-    private var headerRow: some View {
-        HStack(spacing: 12) {
-            Text("Miner")
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Milestone")
-                .frame(width: 112, alignment: .leading)
-            Text("Best / Block")
-                .frame(width: 104, alignment: .trailing)
+    private var introduction: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(totalCount == 0 ? "All caught up" : "Milestones to review")
+                    .fleetFont(.title2, weight: .bold)
+                    .accessibilityAddTraits(.isHeader)
+                if totalCount > 0 {
+                    Text(totalCount == 1 ? "1 celebration in the queue" : "\(totalCount) celebrations in the queue")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("celebration.queueSheet.count")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 60, height: 57)
+                .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityHidden(true)
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.32)).allowsHitTesting(false) }
+    }
+}
+
+private struct CelebrationQueueRow: View {
+    let item: FleetCelebration
+    let isCurrent: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var appearance: (title: String, symbol: String, tint: Color) {
+        switch item.kind {
+        case .blockFound: ("Block found", "cube.fill", FleetTheme.positive)
+        case .bestShareAllTime: ("All-time best", "star.fill", FleetTheme.accent)
+        case .bestShareSession: ("Session best", "bolt.fill", FleetTheme.chartThird)
+        }
     }
 
-    private func celebrationRow(_ item: FleetCelebration) -> some View {
-        HStack(spacing: 12) {
-            Text(item.minerName)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(kindLabel(item.kind))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(kindColor(item.kind))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(kindColor(item.kind).opacity(0.14), in: Capsule())
-                .frame(width: 112, alignment: .leading)
-            Text(item.value)
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .lineLimit(1)
-                .frame(width: 104, alignment: .trailing)
+    var body: some View {
+        let style = appearance
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 9))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            HStack(spacing: 9) {
+                Image(systemName: style.symbol)
+                    .fleetFont(.headline)
+                    .foregroundStyle(style.tint)
+                    .frame(width: 38, height: 38)
+                    .background(style.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.minerName)
+                        .fleetFont(.subheadline, weight: .semibold)
+                    Text(style.title)
+                        .fleetFont(.caption, weight: .medium)
+                        .foregroundStyle(style.tint)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                Text(item.value)
+                    .fleetFont(.headline, weight: .bold, design: .rounded)
+                    .monospacedDigit()
+                if !item.valueCaption.isEmpty {
+                    Text(item.isBlock ? "Block height" : "Difficulty")
+                        .fleetFont(.caption)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .fleetCard(padding: 12, border: isCurrent ? FleetTheme.accent.opacity(0.38) : FleetTheme.ink.opacity(0.06),
+                   cornerRadius: 16)
         .accessibilityElement(children: .combine)
-    }
-
-    private func kindLabel(_ kind: FleetCelebration.Kind) -> String {
-        switch kind {
-        case .blockFound: "Block Found"
-        case .bestShareAllTime: "All-Time Best"
-        case .bestShareSession: "Session Best"
-        }
-    }
-
-    private func kindColor(_ kind: FleetCelebration.Kind) -> Color {
-        switch kind {
-        case .blockFound: .orange
-        case .bestShareAllTime: .yellow
-        case .bestShareSession: .secondary
-        }
+        .accessibilityIdentifier("celebration.queueSheet.record.\(item.kind.rawValue).\(item.id.uuidString)")
     }
 }
 
@@ -139,9 +185,10 @@ struct FleetCelebrationTopMenu: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(FleetTheme.ink)
                 .frame(width: 44, height: 44)
-                .background(.white.opacity(0.14), in: Circle())
+                .background(FleetTheme.surface, in: Circle())
+                .overlay { Circle().strokeBorder(FleetTheme.accent.opacity(0.20)).allowsHitTesting(false) }
                 .contentShape(Circle())
         }
         #if os(macOS)

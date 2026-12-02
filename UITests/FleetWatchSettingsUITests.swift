@@ -52,6 +52,24 @@ final class FleetWatchSettingsUITests: XCTestCase {
         capture("Watch setup accessibility lower guidance")
     }
 
+    func testCurrentAppleWatchSettingsInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        for appearance in ["dark", "light"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-testing", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+            defer { app.terminate() }
+            openWatchPage(in: app)
+            XCTAssertTrue(app.staticTexts["monitoring.watch.hero"].isHittable)
+            XCTAssertTrue(app.buttons["monitoring.watch.send"].isHittable)
+            XCTAssertFalse(app.buttons["monitoring.watch.send"].isEnabled)
+            capture("86-iphone-\(appearance)")
+            inspectLowerContent(in: app)
+            capture("86-iphone-\(appearance)-guidance")
+        }
+    }
+
     private func openWatchPage(in app: XCUIApplication) {
         openFleetSettings(in: app)
         let link = app.buttons["monitoring.watch"]
@@ -63,7 +81,7 @@ final class FleetWatchSettingsUITests: XCTestCase {
     }
 
     private func inspectLowerContent(in app: XCUIApplication) {
-        for phrase in ["Cellular alone cannot reach", "Stale does not mean", "Pool credentials, wallet addresses"] {
+        for phrase in ["Cellular alone cannot reach", "last reading keeps its original timestamp", "Pool credentials, wallet addresses"] {
             let text = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase)).firstMatch
             reveal(text, in: app)
             XCTAssertTrue(text.exists && text.isHittable, "Missing reachable guidance: \(phrase)")
@@ -83,7 +101,8 @@ final class FleetWatchSettingsUITests: XCTestCase {
     }
 
     private func reveal(_ target: XCUIElement, in app: XCUIApplication, towardTop: Bool = false) {
-        for _ in 0..<28 where !(target.exists && target.isHittable) {
+        for _ in 0..<28 {
+            if target.exists && target.isHittable { return }
             let bars = app.navigationBars
             let bar = bars.element(boundBy: max(0, bars.count - 1))
             let frame = app.frame

@@ -77,7 +77,8 @@ struct MinerSettingsView: View {
     @State var displayFeedbackSetting: MinerDisplaySetting?
     @State var isRestartingDisplay = false
     @State var saveMessage: String?
-    @State var saveAlert: MinerSettingsSaveAlert?
+    @State var saveResult: MinerSettingsSaveResult?
+    @State private var confirmedDisplayRestart: MinerInlineActionState.Identity?
     @State var previewRestartApplied = false
     @State var liveRestart = MinerInlineActionState()
     @State var loaded = false
@@ -195,29 +196,26 @@ struct MinerSettingsView: View {
         TimelineView(.periodic(from: .now, by: MinerSnapshotFreshness.refreshInterval)) { _ in
             timedContent
         }
-        .alert(
-            saveAlert?.title ?? "Miner settings",
-            isPresented: Binding(get: { saveAlert != nil }, set: { if !$0 { saveAlert = nil } }),
-            presenting: saveAlert
-        ) { alert in
-            if let identity = alert.restartIdentity {
-                Button("Restart Miner", role: .destructive) {
-                    saveAlert = nil
-                    restartAfterDisplaySave(identity)
-                }
-                Button("Later", role: .cancel) { saveAlert = nil }
-            } else {
-                Button("OK", role: .cancel) { saveAlert = nil }
+        .sheet(item: $saveResult, onDismiss: restartAfterSaveResultDismisses) { result in
+            MinerSettingsSaveResultSheet(device: device, result: result) { identity in
+                confirmedDisplayRestart = identity
             }
-        } message: { alert in
-            Text(alert.message)
         }
+    }
+
+    private func restartAfterSaveResultDismisses() {
+        guard let identity = confirmedDisplayRestart else { return }
+        confirmedDisplayRestart = nil
+        restartAfterDisplaySave(identity)
     }
 
     private var timedContent: some View {
         let pageTitle = switch initialCategory {
-        case .cooling where usesCoolingPreview: "Cooling"
+        case .general: "General"
+        case .cooling: "Cooling"
         case .display: "Display"
+        case .pools: "Pools"
+        case .advanced: "Tools & firmware"
         default: "Miner settings"
         }
         return Group {
@@ -234,8 +232,10 @@ struct MinerSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .background(FleetTheme.canvas).tint(FleetTheme.accent)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    MinerNavigationTitle(pageTitle: pageTitle)
+                if initialCategory != .cooling {
+                    ToolbarItem(placement: .principal) {
+                        MinerNavigationTitle(pageTitle: pageTitle)
+                    }
                 }
             }
             .environment(\.minerNavigationIdentity, navigationIdentity)
@@ -289,34 +289,14 @@ struct MinerSettingsView: View {
 
     private var settingsHubContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                minerIdentityHeader
-
-                if store.isDemo {
-                    FleetStatusBadge(title: "DEMO · READ ONLY", color: FleetTheme.accent)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-
-                pageTitle(
-                    "Miner controls",
-                    subtitle: "Every setting is available here, with review matched to the risk"
-                )
-                Text(
-                    "Use the category that matches the task. Nothing is sent while you edit, and every request "
-                        + "shows its target and payload before a change is confirmed."
-                )
-                .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-
+            VStack(alignment: .leading, spacing: 18) {
+                settingsMasthead(showsAddress: true)
                 if offlineReadOnly { MinerOfflineSettingsNotice(snapshot: store.snapshot(for: device.id)) }
-                if store.isDemo {
-                    Label("Demo settings are previews only", systemImage: "lock.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                }
                 if let error { Text(error).fleetFont(.footnote).foregroundStyle(FleetTheme.warning) }
-                quickChangesCard
                 controlsCard
-                reportedStateCard
+                quickChangesCard
                 compatibilityCard
+                reportedStateCard
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }

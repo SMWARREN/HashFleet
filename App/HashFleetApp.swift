@@ -38,11 +38,7 @@ struct HashFleetApp: App {
             ] != nil
         self.isTesting = isTesting
         _celebrations = State(initialValue: FleetCelebrationQueueController(isTesting: isTesting))
-        _showsStartup = State(
-            initialValue: !isTesting
-                || ProcessInfo.processInfo.arguments
-                .contains("--show-launch-splash")
-        )
+        _showsStartup = State(initialValue: FleetStartupSplash.shouldPresent(isTesting: isTesting))
         if isTesting {
             defaults = UserDefaults(suiteName: "app.hashfleet.ui-tests")!
             if !ProcessInfo.processInfo.arguments.contains("--ui-test-preserve-storage") {
@@ -70,8 +66,9 @@ struct HashFleetApp: App {
                 )
             }
             #if DEBUG
-            FleetStore.seedLoopbackReviewFixture(defaults: defaults, arguments: ProcessInfo.processInfo.arguments)
-            FleetPreferences.seedDashboardTestFixture(defaults: defaults, arguments: ProcessInfo.processInfo.arguments)
+            FleetStore.seedLoopbackReviewFixture(defaults: defaults, arguments: arguments)
+            FleetStore.seedUnreadableStorageTestFixture(defaults: defaults, arguments: arguments)
+            FleetPreferences.seedDashboardTestFixture(defaults: defaults, arguments: arguments)
             #endif
         } else {
             defaults = .standard
@@ -82,6 +79,9 @@ struct HashFleetApp: App {
         MainActor.assumeIsolated {
             FleetTabBarAppearance.apply()
         }
+        #if os(iOS)
+        FleetSystemShortcuts.updateAppShortcutParameters()
+        #endif
         #if DEBUG
         if isTesting && ProcessInfo.processInfo.arguments.contains("--demo") &&
             ProcessInfo.processInfo.arguments.contains("--live-activity-ui-test") {
@@ -336,23 +336,13 @@ struct HashFleetApp: App {
                         insights.cancel()
                     }
                 }
-                .alert("Local storage", isPresented: Binding(
-                    get: { store.persistenceError != nil },
-                    set: { if !$0 { store.persistenceError = nil } }
-                )) {
-                    Button("OK") { store.persistenceError = nil }
-                } message: {
-                    Text(store.persistenceError ?? "")
-                }
                 .accessibilityHidden(showsStartup || celebration != nil)
                 .allowsHitTesting(!showsStartup)
 
                 if showsStartup {
-                    FleetStartupSplash(
-                        holdForTesting: ProcessInfo.processInfo.arguments.contains("--ui-testing") &&
-                            ProcessInfo.processInfo.arguments.contains("--ui-test-hold-splash")
-                    ) {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    FleetStartupSplash(holdForTesting: FleetStartupSplash.holdsForUITesting) {
+                        withAnimation(FleetStartupSplash.reducesMotion(systemSetting: reduceMotion)
+                                      ? nil : .easeOut(duration: 0.2)) {
                             showsStartup = false
                         }
                     }
@@ -379,6 +369,7 @@ struct HashFleetApp: App {
                     restoredSidebarSelectionID = newDestination?.id
                 }
             }
+            .fleetLocalStorageNotice(message: $store.persistenceError, canPresent: !showsStartup)
             .fleetWindowViewport()
             .fleetDashboardWelcome(store: store, canPresent: !showsStartup && celebration == nil
                 && selectedTab == 0 && fleetPath.isEmpty && (sidebarSelection == .overview || sidebarSelection == nil))

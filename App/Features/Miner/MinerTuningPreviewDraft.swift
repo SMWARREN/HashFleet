@@ -37,10 +37,20 @@ struct MinerTuningPreviewDraft {
 
     static func configuration(from info: MinerInfo) -> [Field: Double] {
         let frequency = MinerTuningSessionMath.validFrequency(info.raw["frequency"]?.doubleValue)
-        // Canaan reports a measured chip average, not a writable core-voltage setpoint.
-        let family = info.raw["firmwareFamily"]?.stringValue?.lowercased()
-        let voltage = family == "canaan" ? nil : MinerTuningSessionMath.validVoltage(info.raw["coreVoltage"]?.doubleValue)
-        return [.frequency: frequency, .coreVoltage: voltage].compactMapValues { $0 }
+        return [.frequency: frequency, .coreVoltage: configuredVoltage(from: info)].compactMapValues { $0 }
+    }
+
+    static func configuredVoltage(from info: MinerInfo) -> Double? {
+        guard !voltageIsMeasuredOnly(family: info.raw["firmwareFamily"]?.stringValue) else { return nil }
+        return MinerTuningSessionMath.validVoltage(info.raw["coreVoltage"]?.doubleValue)
+    }
+
+    static func voltageIsMeasuredOnly(family: String?) -> Bool {
+        // These drivers can report measured voltage under the canonical coreVoltage key.
+        switch family?.lowercased() {
+        case "canaan", "thoros": true
+        default: false
+        }
     }
 
     init(info: MinerInfo) {

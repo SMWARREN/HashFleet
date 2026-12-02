@@ -15,19 +15,31 @@ struct MinerRowView: View {
 private struct RowContent: View {
     let snapshot: MinerSnapshot
     let now: Date
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(snapshot.miner.name)
-                .font(.headline)
-                .lineLimit(2)
-            Text(WatchFormat.hashrate(snapshot.reading?.hashrateGHs))
-                .font(.footnote)
-                .foregroundStyle(snapshot.status == .current ? Color.hashGold : .secondary)
+        let metricLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return VStack(alignment: .leading, spacing: 4) {
+            metricLayout {
+                Text(snapshot.miner.name)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(WatchFormat.hashrate(snapshot.reading?.hashrateGHs))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(snapshot.status == .current ? Color.hashGold : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Label(statusText, systemImage: snapshot.status.symbol)
-                .font(.footnote)
-                .foregroundStyle(snapshot.status.tint)
+                .font(.caption2)
+                .foregroundStyle(snapshot.status == .current ? Color.hashPositive : snapshot.status.tint)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenLabel)
         .privacySensitive()

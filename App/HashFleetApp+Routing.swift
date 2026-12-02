@@ -48,6 +48,7 @@ extension HashFleetApp {
         #if os(macOS)
         FleetMacNavigationTrace.record("systemNavigation.consumed", "pathCount=\(fleetPath.count)")
         #endif
+        presentationResetID = UUID()
         fleetPath = NavigationPath()
         selectedTab = 0
         sidebarSelection = .overview
@@ -273,6 +274,14 @@ extension HashFleetApp {
               let flag = arguments.first(where: { $0.hasPrefix("--ui-test-celebration=") }) else { return }
         Task { @MainActor in
             await waitForUITestNotificationDelay()
+            #if DEBUG
+            if flag == "--ui-test-celebration=queue" {
+                guard isTesting, arguments.contains("--ui-testing"),
+                      !arguments.contains("--ui-test-durable-celebrations") else { return }
+                await seedUITestCelebrationQueue()
+                return
+            }
+            #endif
             let kind: FleetCelebration.Kind = flag.hasSuffix("block") ? .blockFound
                 : flag.hasSuffix("session") ? .bestShareSession : .bestShareAllTime
             #if DEBUG
@@ -285,15 +294,56 @@ extension HashFleetApp {
         }
     }
 
+    #if DEBUG
+    private func seedUITestCelebrationQueue() async {
+        store.preferences.sessionBestNotificationsEnabled = true
+        let fixtures: [FleetCelebration] = [
+            .init(kind: .blockFound, deviceID: UUID(), minerName: "Workshop Gamma", value: "912345",
+                  detail: "Sample BTC block found at this height"),
+            .init(kind: .bestShareAllTime, deviceID: UUID(), minerName: "Office Gamma", value: "18.40G",
+                  detail: "Sample all-time best share"),
+            .init(kind: .bestShareSession, deviceID: UUID(), minerName: "Little Supra", value: "9.20M",
+                  detail: "Sample session best share")
+        ]
+        for item in fixtures {
+            _ = await celebrations.submit(.present(item, sessionEnabled: true)).value
+        }
+    }
+    #endif
+
     func presentUITestInAppAlertIfRequested() {
         let arguments = ProcessInfo.processInfo.arguments
-        guard arguments.contains("--ui-testing"), arguments.contains("--ui-test-in-app-alert"),
-              let device = store.visibleDevices.first else { return }
+        var fixtures = ["--ui-test-in-app-alert", "--ui-test-in-app-alert=recovery", "--ui-test-in-app-alert=temperature"]
+        #if DEBUG
+        fixtures.append("--ui-test-in-app-alert=missing-miner")
+        #endif
+        guard arguments.contains("--ui-testing"), let fixture = arguments.first(where: fixtures.contains) else { return }
         Task { @MainActor in
             await waitForUITestNotificationDelay()
-            FleetInAppAlertCenter.shared.present(FleetInAppAlert(.stateChange(MinerStateChangeEvent(
-                deviceID: device.id, minerName: device.name, kind: .offline,
-                detail: "Sample outage for testing", occurredAt: .now))))
+            guard let device = store.visibleDevices.first else { return }
+            let event: FleetNotificationEvent
+            switch fixture {
+            case "--ui-test-in-app-alert=temperature":
+                event = .temperature(MinerTemperatureAlertEvent(
+                    deviceID: device.id, minerName: device.name,
+                    temperatureCelsius: 77, thresholdCelsius: 75, occurredAt: .now
+                ))
+            case "--ui-test-in-app-alert=recovery":
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: device.id, minerName: device.name, kind: .backOnline, occurredAt: .now
+                ))
+            #if DEBUG
+            case "--ui-test-in-app-alert=missing-miner":
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: UUID(), minerName: "Removed miner", kind: .offline, occurredAt: .now
+                ))
+            #endif
+            default:
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: device.id, minerName: device.name, kind: .offline, occurredAt: .now
+                ))
+            }
+            FleetInAppAlertCenter.shared.present(FleetInAppAlert(event))
         }
     }
 
@@ -371,7 +421,10 @@ extension HashFleetApp {
             DashboardView(store: store, insights: insights, coordinator: glanceCoordinator,
                           startupReady: !showsStartup)
                 .navigationDestination(for: FleetMinerRoute.self) { route in
-                    MinerDetailDestinationView(deviceID: route.deviceID, store: store, insights: insights)
+                    MinerDetailDestinationView(deviceID: route.deviceID, store: store, insights: insights) {
+                        fleetPath = NavigationPath()
+                        sidebarSelection = .overview
+                    }
                 }
                 .navigationDestination(for: FleetSupportRoute.self) { _ in
                     DeveloperSupportView()

@@ -13,9 +13,11 @@ struct MinerFirmwareExtrasPage: View {
     @State private var documents: [String: [String: JSONValue]] = [:]
     @State private var drafts: [String: Int] = [:]
     @State private var pending: Pending?
+    @State private var confirmedChange: Pending?
     @State private var isSending = false
     @State private var message: String?
     @State private var failure: String?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     #if DEBUG
     init(device: MinerDevice, store: FleetStore) {
@@ -40,7 +42,16 @@ struct MinerFirmwareExtrasPage: View {
         let action: MinerFirmwareAction?
         let value: Int
         let title: String
-        var detail: String { control?.detail ?? action?.detail ?? "" }
+        var detail: String {
+            switch (control?.key, value) {
+            case ("overclockEnabled", 0):
+                "Turns off the firmware option that allows settings above stock frequency and voltage limits."
+            case ("useNTP", 0):
+                "The miner will stop syncing its clock with an NTP server."
+            default:
+                control?.detail ?? action?.detail ?? ""
+            }
+        }
         var risky: Bool { control?.alwaysConfirm == true }
     }
 
@@ -53,44 +64,155 @@ struct MinerFirmwareExtrasPage: View {
         MinerFirmwareExtras.actions(for: family).filter { $0.isVisible(in: info?.raw ?? [:]) }
     }
     private var essentials: Bool { store.preferences.dashboardMode == .essentials }
+    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
 
     private func document(for control: MinerFirmwareExtra) -> [String: JSONValue] {
         control.readPath.map { documents[$0] ?? [:] } ?? (info?.raw ?? [:])
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        ViewThatFits(in: .vertical) {
+            pageContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { pageContent }
+                .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(FleetTheme.canvas)
+        .navigationTitle("Firmware")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(FleetTheme.accent)
+        .fleetPerformanceScreen("Firmware settings")
+        .task { await loadDocuments() }
+        .refreshable { await loadDocuments() }
+        .sheet(item: $pending, onDismiss: sendConfirmedChange) { change in
+            let reported = change.control.flatMap { $0.currentValue(in: document(for: $0)) }
+            MinerFirmwareChangeReview(device: device, change: change, reported: reported) {
+                confirmedChange = change
+            }
+        }
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            masthead
+            feedback
+            if controls.isEmpty && actions.isEmpty {
+                MinerControlsCard {
+                    Label("This firmware reports no additional settings.", systemImage: "cpu")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+            }
+            controlsGrid
+            actionsGrid
+        }
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+    }
+
+    private var masthead: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text("Firmware settings")
                     .fleetFont(.title2, weight: .bold)
                     .foregroundStyle(FleetTheme.ink)
-                Text("Only settings verified in this firmware are shown. Each change is sent on its own and read back.")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("extras.title")
+                Text(device.name)
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityIdentifier("extras.miner")
+                if let version = info?.raw["version"]?.stringValue, !version.isEmpty {
+                    Text(version)
+                        .fleetFont(.footnote, design: .monospaced)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("extras.version")
+                }
+                Text(modeDetail)
                     .fleetFont(.footnote)
                     .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let message {
-                    Label(message, systemImage: "checkmark.circle.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.positive)
-                        .accessibilityIdentifier("extras.result")
-                }
-                if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                        .accessibilityIdentifier("extras.error")
-                }
-                if let title = info?.raw["fault_notice_title"]?.stringValue, actions.contains(where: { $0.id == "faultAck" }) {
-                    Label("\(title): \(info?.raw["fault_notice_reason"]?.stringValue ?? "")",
-                          systemImage: "exclamationmark.octagon.fill")
-                        .fleetFont(.footnote, weight: .semibold).foregroundStyle(FleetTheme.warning)
-                }
+                    .accessibilityIdentifier("extras.modeDetail")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "cpu")
+                    .fleetFont(.title2, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 52, height: 52)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(FleetLayout.isMac ? 20 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private var modeDetail: String {
+        if store.isDemo { return "Demo firmware settings are read only." }
+        return essentials ? "Standard changes apply immediately. Hardware limits require confirmation."
+            : "Review each change before sending it to the miner."
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if isSending {
+            ProgressView("Applying firmware change…")
+                .fleetFont(.footnote)
+        }
+        if let message {
+            Label(message, systemImage: "checkmark.circle.fill")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.positive)
+                .accessibilityIdentifier("extras.result")
+        }
+        if let failure {
+            Label(failure, systemImage: "exclamationmark.triangle.fill")
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.warning)
+                .accessibilityIdentifier("extras.error")
+        }
+        if let title = info?.raw["fault_notice_title"]?.stringValue, actions.contains(where: { $0.id == "faultAck" }) {
+            Label("\(title): \(info?.raw["fault_notice_reason"]?.stringValue ?? "")",
+                  systemImage: "exclamationmark.octagon.fill")
+                .fleetFont(.footnote, weight: .semibold)
+                .foregroundStyle(FleetTheme.warning)
+        }
+    }
+
+    @ViewBuilder private var controlsGrid: some View {
+        if !controls.isEmpty {
+            FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 295, spacing: 14) {
                 ForEach(controls) { control in
-                    MinerControlsCard {
-                        MinerControlsHeader(title: control.title, subtitle: control.detail, symbol: symbol(control.key))
+                    MinerControlsCard(fillsHeight: usesColumns) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            MinerControlsHeader(title: control.title, subtitle: control.detail, symbol: symbol(control.key))
+                            if essentials && control.alwaysConfirm && !store.isDemo {
+                                Label("Requires confirmation", systemImage: "checkmark.shield")
+                                    .fleetFont(.caption, weight: .medium)
+                                    .foregroundStyle(FleetTheme.secondary)
+                            }
+                        }
+                        .frame(maxHeight: usesColumns ? .infinity : nil, alignment: .topLeading)
+                        Divider().accessibilityHidden(true)
                         editor(control)
                     }
+                    .accessibilityElement(children: .contain)
                 }
+            }
+            .disabled(isSending || confirmedChange != nil || store.isDemo)
+        }
+    }
+
+    @ViewBuilder private var actionsGrid: some View {
+        if !actions.isEmpty {
+            Text("Firmware actions")
+                .fleetFont(.headline)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 295, spacing: 14) {
                 ForEach(actions) { action in
-                    MinerControlsCard {
+                    MinerControlsCard(fillsHeight: usesColumns) {
                         MinerControlsHeader(title: action.title, subtitle: action.detail, symbol: symbol(action.id))
                         Button(action.title) {
                             request(Pending(control: nil, action: action, value: 0, title: "\(action.title)?"))
@@ -98,44 +220,67 @@ struct MinerFirmwareExtrasPage: View {
                         .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
                         .accessibilityIdentifier("extras.action.\(action.id)")
                     }
+                    .accessibilityElement(children: .contain)
                 }
             }
-            .disabled(isSending || store.isDemo)
-            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-        }
-        .background(FleetTheme.canvas)
-        .navigationTitle("Firmware")
-        .task { await loadDocuments() }
-        .refreshable { await loadDocuments() }
-        .confirmationDialog(
-            pending?.title ?? "",
-            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-            titleVisibility: .visible,
-            presenting: pending
-        ) { change in
-            Button("Apply", role: change.risky ? .destructive : nil) { send(change) }
-            Button("Cancel", role: .cancel) { pending = nil }
-        } message: { change in
-            Text(change.detail)
+            .disabled(isSending || confirmedChange != nil || store.isDemo)
         }
     }
 
     @ViewBuilder
     private func editor(_ control: MinerFirmwareExtra) -> some View {
-        let current = control.currentValue(in: document(for: control))
+        let reported = document(for: control)
+        let current = control.currentValue(in: reported)
+        if !control.companionKeys.isEmpty,
+           current == nil || control.companionKeys.contains(where: { reported[$0] == nil || reported[$0] == .null }) {
+            Label {
+                Text(readOnlyValue(control, current: current))
+                    .accessibilityIdentifier("extras.\(control.key).readOnly")
+            } icon: {
+                Image(systemName: "lock")
+                    .accessibilityHidden(true)
+            }
+            .fleetFont(.subheadline)
+            .foregroundStyle(FleetTheme.secondary)
+            .frame(minHeight: 44)
+        } else {
+            editableControl(control, current: current)
+        }
+    }
+
+    private func readOnlyValue(_ control: MinerFirmwareExtra, current: Int?) -> String {
+        guard let current else { return "Not reported" }
+        switch control.kind {
+        case .number(_, let unit):
+            return "Reported: \(current) \(unit)"
+        case .textChoice(let options):
+            return options[current].label
+        default:
+            return "Not reported"
+        }
+    }
+
+    @ViewBuilder
+    private func editableControl(_ control: MinerFirmwareExtra, current: Int?) -> some View {
         switch control.kind {
         case .toggle:
             Toggle(isOn: Binding(
                 get: { (current ?? 0) == 1 },
                 set: { on in
                     FleetHaptics.light()
+                    let title = control.key == "overclockEnabled"
+                        ? (on ? "Enable overclocking?" : "Disable overclocking?")
+                        : "\(on ? "Turn on" : "Turn off") \(control.title.lowercased())?"
                     request(Pending(control: control, action: nil, value: on ? 1 : 0,
-                                    title: "\(on ? "Turn on" : "Turn off") \(control.title.lowercased())?"))
+                                    title: title))
                 }
             )) {
                 Text(current == nil ? "Not reported" : ((current ?? 0) == 1 ? "On" : "Off"))
-                    .fleetFont(.subheadline)
+                    .fleetFont(.subheadline, weight: .semibold)
             }
+            .toggleStyle(.switch)
+            .frame(minHeight: 44)
+            .accessibilityLabel(control.title)
             .accessibilityIdentifier("extras.\(control.key)")
         case .choice(let options):
             choicePicker(control, current: current, options: options.map { ($0.value, $0.label) })
@@ -143,7 +288,10 @@ struct MinerFirmwareExtrasPage: View {
             choicePicker(control, current: current, options: options.enumerated().map { ($0.offset, $0.element.label) })
         case .number(let range, let unit):
             let draft = drafts[control.key] ?? current ?? range.lowerBound
-            HStack {
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Stepper(value: Binding(get: { draft }, set: {
                     FleetHaptics.light()
                     drafts[control.key] = $0
@@ -199,11 +347,18 @@ struct MinerFirmwareExtrasPage: View {
     }
 
     private func request(_ change: Pending) {
+        guard !isSending, pending == nil, confirmedChange == nil else { return }
         if essentials && !change.risky {
             send(change)
         } else {
             pending = change
         }
+    }
+
+    private func sendConfirmedChange() {
+        guard let change = confirmedChange else { return }
+        send(change)
+        confirmedChange = nil
     }
 
     private var canWrite: Bool {
@@ -223,7 +378,6 @@ struct MinerFirmwareExtrasPage: View {
     }
 
     private func send(_ change: Pending) {
-        pending = nil
         message = nil
         failure = nil
         guard canWrite, let identity = info.flatMap(MinerInlineActionState.identity(from:)) else {
@@ -264,6 +418,115 @@ struct MinerFirmwareExtrasPage: View {
             } catch {
                 failure = "Not applied: \(error.localizedDescription)"
             }
+        }
+    }
+}
+
+private struct MinerFirmwareChangeReview: View {
+    let device: MinerDevice
+    let change: MinerFirmwareExtrasPage.Pending
+    let reported: Int?
+    let onApply: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var pairedLayout: AnyLayout {
+        textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            pageContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView { pageContent }
+                .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(FleetTheme.ink)
+        .background(FleetTheme.canvas)
+        .presentationBackground(FleetTheme.canvas)
+        .fleetMinerDialog(width: 530, height: 385, startsCompactOnPhone: true, compactPhoneHeight: 460)
+        #if os(iOS)
+        .presentationDragIndicator(.visible)
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("extras.review")
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MinerToolMasthead(title: change.title, deviceName: device.name,
+                              symbol: change.risky ? "exclamationmark.shield" : "cpu",
+                              identifier: "extras.review.title")
+            details
+            actions
+        }
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(device.address, systemImage: "cpu")
+                .fleetFont(.caption, design: .monospaced)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityIdentifier("extras.review.address")
+            if let control = change.control {
+                pairedLayout {
+                    valueTile("Reported", value: valueLabel(reported, kind: control.kind), proposed: false)
+                    valueTile("Proposed", value: valueLabel(change.value, kind: control.kind), proposed: true)
+                }
+            } else if let action = change.action {
+                Text("\(action.method) \(action.path)")
+                    .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("extras.review.request")
+            }
+            Text(change.detail)
+                .fleetFont(.subheadline)
+                .foregroundStyle(change.risky ? FleetTheme.warning : FleetTheme.secondary)
+                .accessibilityIdentifier("extras.review.detail")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+    }
+
+    private func valueTile(_ title: String, value: String, proposed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).fleetFont(.caption, weight: .medium).foregroundStyle(FleetTheme.secondary)
+            Text(value)
+                .fleetFont(.headline)
+                .foregroundStyle(proposed ? FleetTheme.accent : FleetTheme.ink)
+                .accessibilityIdentifier(proposed ? "extras.review.proposed" : "extras.review.reported")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(10)
+        .background(proposed ? FleetTheme.accent.opacity(0.09) : FleetTheme.raised, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func valueLabel(_ value: Int?, kind: MinerFirmwareExtra.Kind) -> String {
+        guard let value else { return "Not reported" }
+        switch kind {
+        case .toggle: return value == 1 ? "On" : "Off"
+        case .number(_, let unit): return "\(value) \(unit)"
+        case .choice(let options): return options.first { $0.value == value }?.label ?? String(value)
+        case .textChoice(let options): return options.indices.contains(value) ? options[value].label : "Not reported"
+        }
+    }
+
+    private var actions: some View {
+        pairedLayout {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("extras.review.cancel")
+            Button("Apply change", role: change.risky ? .destructive : nil) {
+                onApply()
+                dismiss()
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+            .accessibilityIdentifier("extras.review.apply")
         }
     }
 }

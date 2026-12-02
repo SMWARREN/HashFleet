@@ -159,7 +159,7 @@ struct MinerTuningDial: View {
     private var motion: Animation? { reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.24) }
 
     var body: some View {
-        VStack(spacing: compact ? 8 : 12) {
+        VStack(spacing: 10) {
             header
             GeometryReader { proxy in
                 let radius = MinerTuningDialGeometry.radius(in: proxy.size)
@@ -169,32 +169,44 @@ struct MinerTuningDial: View {
                 }
             }
             .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: compact && !dynamicTypeSize.isAccessibilitySize ? 248 : 360)
+            .frame(maxWidth: compact && !dynamicTypeSize.isAccessibilitySize ? 224 : 360)
             .frame(maxWidth: .infinity)
+            Divider().overlay(FleetTheme.separator)
             stepButtons
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .fleetCard(padding: compact ? 12 : 16, fill: beyond ? Color.red.opacity(0.06) : FleetTheme.surface,
-                   border: beyond ? Color.red.opacity(0.45) : FleetTheme.ink.opacity(0.045))
+                   border: beyond ? Color.red.opacity(0.45) : FleetTheme.separator, cornerRadius: 18)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.55), trigger: setpoint)
         .sensoryFeedback(.impact(weight: .heavy), trigger: beyond) { old, new in !old && new }
         .disabled(!isEnabled)
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             Text(title).fleetFont(.headline).foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(accessibilityPrefix == "tuningSession.master"
                     ? "tuningSession.frequencyControl" : "\(accessibilityPrefix).title")
-            Spacer(minLength: 6)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             if isRestricted {
                 Label("Device limit", systemImage: "lock.shield.fill")
                     .fleetFont(.caption, weight: .semibold).foregroundStyle(.red)
             } else if beyond {
                 Label("Over reference", systemImage: "exclamationmark.triangle.fill").fleetFont(.caption, weight: .semibold).foregroundStyle(.red)
             } else if let referenceMaximum {
-                Text("ref \(formatValue(referenceMaximum)) \(unit)").fleetFont(.caption, design: .monospaced).monospacedDigit().foregroundStyle(FleetTheme.secondary)
+                Text("ref \(formatValue(referenceMaximum)) \(unit)")
+                    .fleetFont(.caption, weight: .medium, design: .monospaced)
+                    .monospacedDigit()
+                    .foregroundStyle(FleetTheme.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 
@@ -358,16 +370,17 @@ struct MinerTuningDial: View {
     }
 }
 
-/// Two tuning dials, side by side when at least 560 pt wide, stacked full width otherwise.
+/// Give each dial equal space when both controls fit, with full-width rows for large text.
 struct MinerTuningDialPair: View {
     let frequency: MinerTuningDial
     let voltage: MinerTuningDial
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 14) { frequency; voltage }
-                .frame(minWidth: 560)
-            VStack(spacing: 14) { frequency; voltage }
+        FleetMinerDetailGrid(maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : 2,
+                             minimumColumnWidth: 250, spacing: 14) {
+            frequency
+            voltage
         }
     }
 }

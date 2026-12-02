@@ -13,15 +13,15 @@ struct FleetControlWidget: ControlWidget {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: OpenFleetIntent()) {
                 Label {
-                    Text("Open Hash Fleet")
+                    Text(OpenFleetIntent.title)
                 } icon: {
-                    Image(FleetWidgetBrandAssets.templateName, bundle: FleetWidgetBrandAssets.bundle)
-                        .renderingMode(.template)
+                    Image(systemName: "fan.fill")
                 }
+                .controlWidgetActionHint(OpenFleetIntent.title)
             }
-            .tint(.orange)
+            .tint(FleetWidgetTheme.homeAccent)
         }
-        .displayName("Open Hash Fleet")
-        .description("Open Hash Fleet's fleet dashboard.")
+        .displayName(OpenFleetIntent.title)
+        .description("Go straight to your fleet dashboard.")
     }
 }

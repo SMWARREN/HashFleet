@@ -139,6 +139,7 @@ enum FleetViewRenderHarness {
         _ content: Content,
         width: CGFloat = 390,
         height: CGFloat = 844,
+        appearance: UIUserInterfaceStyle = .dark,
         readiness: ((FleetRenderedView) -> Bool)? = nil,
         inspection: (@MainActor (UIView) async throws -> Void)? = nil
     ) async throws -> FleetRenderedView {
@@ -153,7 +154,7 @@ enum FleetViewRenderHarness {
         window.frame = bounds
         window.windowLevel = .normal + 1
         let host = FleetRenderHostingController(rootView: content.environment(\.locale, Locale(identifier: "en_US")))
-        host.overrideUserInterfaceStyle = .dark
+        host.overrideUserInterfaceStyle = appearance
         window.rootViewController = host
         window.isHidden = false
         defer {

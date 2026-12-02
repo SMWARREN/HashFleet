@@ -5,6 +5,7 @@ enum WatchRoute: Hashable {
     case miner(UUID)
     case add
     case help
+    case scan
 }
 
 /// Root navigation. The demo store is separate from the real one, so demo data is never mixed with the saved
@@ -16,10 +17,10 @@ struct WatchRootView: View {
     var onRestoreRealFleet: @MainActor () -> WatchFleetStore
     let discovery: WatchMinerDiscoveryController
     let activity: WatchFleetActivity
+    let setup: WatchConfigurationReceiver
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [WatchRoute] = []
-    @State private var setup = WatchConfigurationReceiver()
     @State private var showsSetup = false
 
     var body: some View {
@@ -46,7 +47,7 @@ struct WatchRootView: View {
             guard let transfer, let store, demoStore == nil else { return }
             store.applyRelayedReadings(transfer.readings)
         }
-        .onChange(of: setup.pending?.id) { _, id in
+        .onChange(of: setup.pending?.id, initial: true) { _, id in
             guard id != nil else { return }
             handlePendingSetupIfNeeded()
         }
@@ -72,6 +73,8 @@ struct WatchRootView: View {
                         AddMinerView(store: active)
                     case .help:
                         WatchHelpView()
+                    case .scan:
+                        WatchScanView(discovery: discovery, store: active)
                     }
                 }
         }

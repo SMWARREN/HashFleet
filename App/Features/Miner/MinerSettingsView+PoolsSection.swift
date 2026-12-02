@@ -17,34 +17,41 @@ extension MinerSettingsView {
                 Text("Legacy fallback").tag("fallback")
             }
             .pickerStyle(.menu)
+            .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
             if poolMode == "slot" {
                 fieldLabel("Slot ID")
                 Picker("Slot ID", selection: poolSlotSelection) { ForEach(0..<8) { Text(poolSlotTitle($0)).tag($0) } }
                     .pickerStyle(.menu)
+                    .labelsHidden()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("settings.pools.slot")
                 fieldNote("pools", label: "the pool slot list")
-                Text(
-                    ("Current pool data is read from info.pools using each pool\'s id. "
-                    + "Empty slots start a new configuration.")
-                )
-                .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                Text("Choose an empty slot to start a new configuration.")
+                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
             }
-            TextField("Stratum server", text: $poolURL)
-                .focused(editingFocus, equals: .poolURL)
-                .submitLabel(.next)
-                .onSubmit { editingFocus.wrappedValue = .poolPort }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("settings.pools.server")
-                .id(EditingField.poolURL)
-            TextField("Port", text: $poolPort)
-                .focused(editingFocus, equals: .poolPort)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("settings.pools.port")
-                .id(EditingField.poolPort)
+            fieldLabel("Stratum server")
+            settingsInputSurface(
+                TextField("Stratum server", text: $poolURL)
+                    .focused(editingFocus, equals: .poolURL)
+                    .submitLabel(.next)
+                    .onSubmit { editingFocus.wrappedValue = .poolPort }
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textFieldStyle(.plain)
+                    .accessibilityIdentifier("settings.pools.server"),
+                focused: editingFocus.wrappedValue == .poolURL
+            )
+            .id(EditingField.poolURL)
+            fieldLabel("Port")
+            settingsInputSurface(
+                TextField("Port", text: $poolPort)
+                    .focused(editingFocus, equals: .poolPort)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.plain)
+                    .accessibilityIdentifier("settings.pools.port"),
+                focused: editingFocus.wrappedValue == .poolPort
+            )
+            .id(EditingField.poolPort)
             poolCoinIdentity(draftPoolCoin)
                 .accessibilityIdentifier("settings.pools.draftCoin")
             Text(
@@ -52,14 +59,18 @@ extension MinerSettingsView {
                 + "Unknown endpoints are not guessed.")
             )
             .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-            TextField("User / worker", text: $poolUser)
-                .focused(editingFocus, equals: .poolUser)
-                .submitLabel(poolPasswordMode == .replace ? .next : .done)
-                .onSubmit { editingFocus.wrappedValue = poolPasswordMode == .replace ? .poolPassword : nil }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("settings.pools.user")
-                .id(EditingField.poolUser)
+            fieldLabel("User / worker")
+            settingsInputSurface(
+                TextField("User / worker", text: $poolUser)
+                    .focused(editingFocus, equals: .poolUser)
+                    .submitLabel(poolPasswordMode == .replace ? .next : .done)
+                    .onSubmit { editingFocus.wrappedValue = poolPasswordMode == .replace ? .poolPassword : nil }
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textFieldStyle(.plain)
+                    .accessibilityIdentifier("settings.pools.user"),
+                focused: editingFocus.wrappedValue == .poolUser
+            )
+            .id(EditingField.poolUser)
             fieldNote("user", label: "the pool worker or payout address")
             if draftPoolCoin == .dgb, poolPort == "8004" || poolPort == "7004" || poolPort == "9004" {
                 Text(
@@ -85,14 +96,17 @@ extension MinerSettingsView {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("settings.pools.passwordMode")
             if poolPasswordMode == .replace {
-                SecureField("Replacement password", text: $poolPassword)
-                    .focused(editingFocus, equals: .poolPassword)
-                    .submitLabel(.done)
-                    .onSubmit { editingFocus.wrappedValue = nil }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("settings.pools.password")
-                    .id(EditingField.poolPassword)
+                settingsInputSurface(
+                    SecureField("Replacement password", text: $poolPassword)
+                        .focused(editingFocus, equals: .poolPassword)
+                        .submitLabel(.done)
+                        .onSubmit { editingFocus.wrappedValue = nil }
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textFieldStyle(.plain)
+                        .accessibilityIdentifier("settings.pools.password"),
+                    focused: editingFocus.wrappedValue == .poolPassword
+                )
+                .id(EditingField.poolPassword)
                 fieldNote("password", label: "the replacement stratum pool password")
             } else if poolPasswordMode == .clear {
                 Label("The reviewed request will send an empty password.", systemImage: "exclamationmark.triangle")

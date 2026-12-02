@@ -76,7 +76,7 @@ extension FleetHistoryCard {
                 if showsHistoryControls { savedHistoryOptions }
             }
         } else {
-            numberFirstRangeBar(columns: min(3, visibleRecentRanges.count + 1)) {
+            numberFirstRangeBar(columns: numberFirstHasSingleRangeRow ? 4 : 3) {
                 recentRangeButtons
                 historyDisplayControl
             }
@@ -103,7 +103,7 @@ extension FleetHistoryCard {
     // When additional recent ranges need two rows, draw each capsule on its own button
     // rather than painting one tall block behind the whole grid.
     private var numberFirstUsesRangeMenu: Bool { isEssentials || (isMinerDetail && selectedMetric != .hashrate) }
-    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 3 }
+    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 4 }
     private var numberFirstRangeRailHeight: CGFloat { 24 }
 
     private func numberFirstSegment(_ title: String, selected: Bool, symbol: String? = nil,
@@ -172,7 +172,7 @@ extension FleetHistoryCard {
             Text("Saved history")
                 .fleetFont(.caption, weight: .semibold)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(HistoryWindow.allCases.filter { $0 != .daily }) { window in
+            ForEach(HistoryWindow.savedRanges) { window in
                 let selected = window == selectedWindow
                 Button { selectedWindow = window } label: {
                     Label(window.rangeTitle, systemImage: selected ? "checkmark" : "clock")
@@ -371,8 +371,7 @@ extension FleetHistoryCard {
         }
     }
 
-    /// Start with the one-minute view, then reveal longer windows as local readings or saved logs
-    /// cover them. This keeps a new session from opening on an empty 15-minute or day chart.
+    /// Keep the primary ranges available and reveal additional ranges as history accumulates.
     private var visibleRecentRanges: [FleetRecentRange] {
         let now = Date()
         let identity = FleetHistoryRangeIdentity(
@@ -408,37 +407,26 @@ extension FleetHistoryCard {
         recentRange = fallback
     }
 
-    @ViewBuilder
     var historyDisplayControl: some View {
-        if prefersHistoryPopover || dynamicTypeSize.isAccessibilitySize {
-            Button { isHistoryOptionsPresented = true } label: {
-                historyDisplayLabel
-            }
-            .buttonStyle(.plain)
-            .popover(
-                isPresented: $isHistoryOptionsPresented,
-                attachmentAnchor: .rect(.bounds),
-                arrowEdge: numberFirst ? nil : .bottom
-            ) {
-                historyOptionsPopoverContent
-                    .presentationCompactAdaptation(.popover)
-            }
-            .accessibilityLabel(historyDisplayAccessibilityLabel)
-            .accessibilityValue(historyDisplayValue)
-            .accessibilityAddTraits(numberFirst && selectedWindow != .daily ? .isSelected : [])
-            .accessibilityIdentifier("dashboard.historyDisplay")
-        } else {
-            Menu {
-                historyOptionsMenu
-            } label: {
-                historyDisplayLabel
-            }
-            .fleetDesignedMenu()
-            .accessibilityLabel(historyDisplayAccessibilityLabel)
-            .accessibilityValue(historyDisplayValue)
-            .accessibilityAddTraits(numberFirst && selectedWindow != .daily ? .isSelected : [])
-            .accessibilityIdentifier("dashboard.historyDisplay")
+        Button { isHistoryOptionsPresented = true } label: {
+            historyDisplayLabel
         }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $isHistoryOptionsPresented) {
+            historyOptionsSheet
+        }
+        .accessibilityLabel(historyDisplayAccessibilityLabel)
+        .accessibilityValue(historyDisplayValue)
+        .accessibilityAddTraits(numberFirst && selectedWindow != .daily ? .isSelected : [])
+        .accessibilityIdentifier("dashboard.historyDisplay")
+    }
+
+    var historyOptionsSheet: some View {
+        FleetHistoryOptionsSheet(
+            showsComparison: chartDevices.count > 1,
+            window: $selectedWindow,
+            displayMode: $displayMode
+        )
     }
 
     private var historyDisplayValue: String {
@@ -483,113 +471,6 @@ extension FleetHistoryCard {
             .contentShape(Rectangle())
     }
 
-    @ViewBuilder
-    private var historyOptionsMenu: some View {
-        if chartDevices.count > 1 {
-            Picker("Chart view", selection: $displayMode) {
-                ForEach(FleetHistoryDisplay.allCases, id: \.self) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-        }
-        Section("Saved history") {
-            ForEach(HistoryWindow.allCases.filter { $0 != .daily }, id: \.id) { window in
-                let selected = selectedWindow == window
-                Button { selectedWindow = window } label: {
-                    Label("\(window.heading) history", systemImage: selected ? "checkmark" : "clock")
-                }
-                .accessibilityIdentifier("dashboard.historyRange.\(window.identifier)")
-            }
-        }
-    }
-
-    @ViewBuilder
-    var historyOptionsPopoverContent: some View {
-        if numberFirst {
-            ViewThatFits(in: .vertical) {
-                historyOptionsPanel.fixedSize(horizontal: false, vertical: true)
-                ScrollView { historyOptionsPanel }
-            }
-            // The popover hosts a separate presentation. Reuse the preview's effective
-            // text size here so the same viewport can accommodate the saved ranges.
-            .environment(\.dynamicTypeSize, dynamicTypeSize)
-        } else {
-            historyOptionsPanel
-        }
-    }
-
-    var historyOptionsPanel: some View {
-        VStack(alignment: .leading, spacing: numberFirst ? 4 : 12) {
-            if chartDevices.count > 1 {
-                if numberFirst {
-                    previewHistoryDisplayChoices
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Chart view")
-                            .fleetFont(.headline)
-                        Picker("Chart view", selection: $displayMode) {
-                            ForEach(FleetHistoryDisplay.allCases, id: \.self) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                }
-                Divider()
-            }
-            VStack(alignment: .leading, spacing: numberFirst ? 2 : 6) {
-                Text("Saved history")
-                    .fleetFont(numberFirst ? .footnote : .headline, weight: .semibold)
-                ForEach(HistoryWindow.allCases.filter { $0 != .daily }, id: \.id) { window in
-                    let selected = selectedWindow == window
-                    Button {
-                        selectedWindow = window
-                        isHistoryOptionsPresented = false
-                    } label: {
-                        let title = Label("\(window.heading) history", systemImage: selected ? "checkmark" : "clock")
-                        if numberFirst {
-                            title.fleetFont(.subheadline)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                        } else {
-                            title.frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(numberFirst && selected ? .isSelected : [])
-                    .accessibilityIdentifier("dashboard.historyRange.\(window.identifier)")
-                }
-            }
-        }
-        .padding(.all, numberFirst ? 10 : nil)
-        .frame(minWidth: numberFirst ? 260 : 230)
-    }
-    var previewHistoryDisplayChoices: some View {
-        HStack(spacing: 4) {
-            ForEach(FleetHistoryDisplay.allCases, id: \.self) { mode in
-                let selected = displayMode == mode
-                Button { displayMode = mode } label: {
-                    Text(mode.title)
-                        .fleetFont(.footnote, weight: .semibold)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(selected ? chartInk : chartSecondary)
-                        .padding(.horizontal, 8)
-                        .frame(minWidth: 44, minHeight: numberFirstRangeRailHeight)
-                        .background {
-                            if selected { Capsule().fill(chartInk.opacity(0.13)) }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Chart view")
-    }
     func chartSegments(for window: HistoryWindow) -> [FleetHistorySegment]? {
         pageData(for: window).segments
     }

@@ -3,6 +3,19 @@ import Testing
 @testable import HashFleetCore
 
 struct HarloOSClientTests {
+    @Test func poolDeletionUsesExactFirmwareSlotAndRejectsOutOfRangeIndices() async {
+        let harlo = MinerFirmwareAdapter(device: MinerDevice(name: "Harlo fixture", address: "127.0.0.1",
+                                                              firmwareFamily: "HarloOS"))
+        let bitaxe = MinerFirmwareAdapter(device: MinerDevice(name: "Bitaxe fixture", address: "127.0.0.1"))
+        #expect(harlo.poolDeletionTarget(for: 0)?.slotID == 1)
+        #expect(harlo.poolDeletionTarget(for: 3)?.path == "/api/pools/4")
+        #expect(harlo.poolDeletionTarget(for: 4) == nil)
+        #expect(harlo.poolDeletionTarget(for: -1) == nil)
+        #expect(bitaxe.poolDeletionTarget(for: 4)?.path == "/api/system/pools/4")
+        #expect(bitaxe.poolDeletionTarget(for: 8) == nil)
+        await #expect(throws: MinerAPIError.self) { try await harlo.execute(.deletePool(4)) }
+    }
+
     @Test func scheduleBodyMatchesFirmwareUI() throws {
         let b = try HarloOSClient.scheduleBody(enabled: true, days: [5, 1, 1], time: "7:05",
                                                action: .tuning(frequencyMHz: 525, coreMV: 1150))

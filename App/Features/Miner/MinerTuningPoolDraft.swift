@@ -12,6 +12,8 @@ struct MinerTuningPoolDraft: Equatable, Sendable {
     var replacePassword: Bool
     var password: String
 
+    static let replacementSummary = "This replaces the entire slot. Omitted fields use firmware defaults."
+
     static let replacementNotice =
         "FULL SLOT REPLACEMENT: this PUT replaces the"
         + " entire pool slot. Advanced fields omitted from"

@@ -6,11 +6,44 @@ struct InsightsSourceCard<Value: Sendable, Content: View>: View {
     let result: MiningDataResult<Value>
     let isDemo: Bool
     let now: Date
+    var symbol: String?
+    var coin: MiningPoolCoin?
     @ViewBuilder var content: (Value) -> Content
+
+    private var hasIcon: Bool { symbol != nil || coin != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            FleetSectionLabel(title: title)
+            if hasIcon {
+                HStack(spacing: 8) {
+                    if let coin {
+                        CoinGeckoIcon(coin: coin, fallbackTicker: coin.ticker, size: 40)
+                    } else if let symbol {
+                        Image(systemName: symbol)
+                            .fleetFont(.caption, weight: .semibold)
+                            .foregroundStyle(FleetTheme.accent)
+                            .frame(width: 26, height: 26)
+                            .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                            .accessibilityHidden(true)
+                    }
+                    if let coin {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).fleetFont(.headline, weight: .semibold)
+                            Text(coin.ticker)
+                                .fleetFont(.caption, weight: .semibold)
+                                .foregroundStyle(FleetTheme.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    } else {
+                        Text(title)
+                            .fleetFont(.subheadline, weight: .semibold)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            } else {
+                FleetSectionLabel(title: title)
+            }
             if let value = result.value {
                 content(value)
             } else {
@@ -18,23 +51,31 @@ struct InsightsSourceCard<Value: Sendable, Content: View>: View {
                 Text(result.error?.localizedDescription ?? "No recognized data returned.")
                     .fleetFont(.callout).foregroundStyle(FleetTheme.secondary)
             }
+            if hasIcon {
+                Spacer(minLength: 0)
+            }
             if isDemo {
                 Text("Sample data · not live")
                     .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
             } else {
-                HStack(alignment: .firstTextBaseline) {
+                let layout = hasIcon
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
                     let statusPrefix = (result.error != nil || result.value == nil ? "Failed attempt · "
                         : (ChainObservation.isFresh(result, now: now) ? "" : "Stale · "))
                     Text("\(statusPrefix)Fetched \(result.fetchedAt.formatted(date: .abbreviated, time: .standard))")
                         .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
 
-                    Spacer(minLength: 8)
+                    if !hasIcon {
+                        Spacer(minLength: 8)
+                    }
 
                     BrowserLink(
                         label: "Source: \(result.sourceURL.host ?? "Public API")",
                         rawValue: result.sourceURL.absoluteString,
                         font: .caption,
-                        alignment: .trailing
+                        alignment: hasIcon ? .leading : .trailing
                     )
                 }
                 if let date = result.sourceTimestamp {
@@ -43,9 +84,8 @@ struct InsightsSourceCard<Value: Sendable, Content: View>: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetSectionGridCardContent()
-        .fleetCard()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: hasIcon ? 16 : 20, cornerRadius: hasIcon ? 18 : 24)
     }
 }
 
@@ -75,14 +115,13 @@ struct InsightsMetricColumns: View {
                 ForEach(metrics) { InsightsRow($0.title, value: $0.spokenValue) }
             }
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 12)], alignment: .leading, spacing: 12) {
+            FleetMinerDetailGrid(maximumColumns: 4, minimumColumnWidth: 94, spacing: 10) {
                 ForEach(metrics) { metric in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(metric.title)
                             .fleetFont(.caption)
                             .foregroundStyle(FleetTheme.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: true)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text(metric.value)
                                 .fleetFont(.title3, weight: .semibold, design: .rounded)

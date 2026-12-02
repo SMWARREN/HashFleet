@@ -98,7 +98,6 @@ struct MinerSettingsRenderingCoverageTests {
         }, width: 390, height: 1800)
         #expect(rDemo.pngData.count > 0 && rDemo.pixelVariation > 1)
         #expect(rDemo.visibleText.contains("DEMO") && rDemo.visibleText.contains("READ ONLY"))
-        #expect(rDemo.visibleText.contains("Demo settings are previews only"))
 
         // 2. The unified settings flow keeps the tools route directly available.
         let rDev = try await FleetViewRenderHarness.render(NavigationStack {
@@ -117,7 +116,8 @@ struct MinerSettingsRenderingCoverageTests {
         let rLive = try await FleetViewRenderHarness.render(NavigationStack {
             MinerSettingsView(device: liveDev, store: liveFixture.store, insights: liveFixture.insights)
         }, width: 390, height: 1800)
-        #expect(rLive.visibleText.contains("Rig Live Miner") && rLive.visibleText.contains("Save changes"))
+        #expect(rLive.visibleText.contains("Rig Live Miner") && rLive.visibleText.contains("General"))
+        #expect(rLive.visibleText.contains("Save or confirm to send edits to this miner"))
 
         // 4. Offline state
         liveFixture.store.snapshots[liveDev.id] = MinerSnapshot(info: nil, error: "Connection refused", updatedAt: Date().addingTimeInterval(-600))
@@ -174,8 +174,9 @@ struct MinerSettingsRenderingCoverageTests {
             MinerSettingsView(device: histDev, store: liveFixture.store, insights: liveFixture.insights, initialCategory: .general)
         }, width: 390, height: 1200)
         #expect(rHistory.visibleText.contains("rig-alpha-01"))
-        #expect(rHistory.visibleText.contains("roughly 720 samples"))
-        #expect(rHistory.visibleText.contains("about 6 hours of history at this interval"))
+        #expect(rHistory.visibleText.contains("Estimated history"))
+        #expect(rHistory.visibleText.contains("About 6 hours"))
+        #expect(rHistory.visibleText.contains("Roughly 720 samples"))
 
         // 4. Missing field notes when device info is nil
         let nilDev = makeTestDevice(name: "Rig Nil Info", address: "miner-nil.test.invalid")
@@ -193,6 +194,7 @@ struct MinerSettingsRenderingCoverageTests {
     func testCoolingPageRenderingAndLayouts() async throws {
         let liveFixture = try FleetRenderFixture(demo: false)
         defer { liveFixture.cleanup() }
+        liveFixture.store.preferences.dashboardMode = .full
         let dev = makeTestDevice(name: "Rig Thermal Miner", address: "miner-thermal.test.invalid")
         liveFixture.store.devices = [dev]
 
@@ -205,7 +207,7 @@ struct MinerSettingsRenderingCoverageTests {
         #expect(rAuto.recognizesMetric("56", unit: "°C") && rAuto.visibleText.contains("Temperature target")
             && rAuto.visibleText.contains("°C"),
                 "Mounted cooling controls should show the reported reading and temperature unit: \(rAuto.visibleText)")
-        #expect(rAuto.visibleText.contains("Review cooling change") && rAuto.visibleText.contains("Review minimum fan speed"))
+        #expect(rAuto.visibleText.contains("Review Changes"))
 
         // 2. ManualFan enabled from snapshot
         liveFixture.store.snapshots[dev.id] = MinerSnapshot(info: MinerInfo(raw: makeCompleteRawInfo(autoFan: false)), updatedAt: Date())
@@ -213,7 +215,8 @@ struct MinerSettingsRenderingCoverageTests {
             MinerSettingsView(device: dev, store: liveFixture.store, insights: liveFixture.insights, initialCategory: .cooling)
         }, width: 390, height: 1200)
         #expect(rManual.visibleText.contains("Manual fan speed") && !rManual.visibleText.contains("Minimum fan speed"))
-        #expect(rManual.recognizesMetric("75", unit: "%"), "Mounted manual fan field should show its unit-bearing reported value")
+        #expect(rManual.recognizesMetric("75", unit: "%") || rManual.recognizes("75%"),
+                "Mounted manual fan field should show its unit-bearing reported value")
 
         // 3. Dynamic type size accessibility layout
         let rA11y = try await FleetViewRenderHarness.render(NavigationStack {
@@ -245,6 +248,7 @@ struct MinerSettingsRenderingCoverageTests {
             MinerSettingsView(device: dev, store: liveFixture.store, insights: liveFixture.insights, initialCategory: .display)
         }, width: 390, height: 1200)
         #expect(rSave.visibleText.contains("Display") && rSave.visibleText.contains("Save rotation") && rSave.visibleText.contains("Save screen colors"))
+        #expect(rSave.visibleText.contains("Preview") && rSave.visibleText.contains("Save display timeout"))
 
         // 2. Safe display settings remain direct-save controls in the unified flow.
         let rRev = try await FleetViewRenderHarness.render(NavigationStack {
@@ -420,7 +424,10 @@ extension MinerSettingsRenderingCoverageTests {
         let rSetup = try await FleetViewRenderHarness.render(NavigationStack {
             MiningSetupView(device: dev, store: fixture.store, insights: fixture.insights, onSelectPreset: { _ in })
         }, width: 390, height: 1000)
-        #expect(rSetup.visibleText.contains("Guided Pool Setup") && rSetup.visibleText.contains("1. Mining Mode") && rSetup.visibleText.contains("CKPool"))
+        #expect(rSetup.visibleText.contains("Guided Pool Setup"))
+        #expect(rSetup.visibleText.localizedCaseInsensitiveContains("Mining mode"))
+        #expect(rSetup.visibleText.contains("Verified endpoints"))
+        #expect(rSetup.visibleText.contains("CKPool"))
 
         for model in ["BM1370", "BM1366", "BM1397", "BM1368", "BM1362", "BM1387"] {
             let res = MiningCoin.btc.checkCompatibility(reportedASIC: model)

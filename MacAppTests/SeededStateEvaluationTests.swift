@@ -151,8 +151,8 @@ struct SeededStateEvaluationTests {
     @Test func evaluateDeveloperSupportDirectDistributionSection() {
         let availability = DeveloperSupportAvailability(currentCountryCode: { nil })
         availability.directDistributionForTesting = true
-        evaluate(DeveloperSupportSection(showsUnavailableMessage: true, availability: availability))
-        evaluate(DeveloperSupportSection(showsUnavailableMessage: false, availability: availability))
+        evaluate(DeveloperSupportSection(showsUnavailableMessage: true, availability: availability, onFailure: { _ in }))
+        evaluate(DeveloperSupportSection(showsUnavailableMessage: false, availability: availability, onFailure: { _ in }))
     }
 
     // MARK: - Reviewed cooling page for xmrig devices (usesCoolingPreview == false)

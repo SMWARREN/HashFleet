@@ -82,7 +82,7 @@ struct IPhoneDuoFullGalleryCaptureTests {
     ) -> some View {
         switch destination {
         case .overview: DashboardView(store: store, insights: insights)
-        case .miner(let id): MinerDetailDestinationView(deviceID: id, store: store, insights: insights)
+        case .miner(let id): MinerDetailDestinationView(deviceID: id, store: store, insights: insights, onReturnToFleet: {})
         case .network: NetworkInsightsView(fleet: store, insights: insights)
         case .energy: FleetEnergyView(store: store)
         case .achievements:

@@ -179,10 +179,10 @@ extension FleetViewEvaluationExtendedTests {
         defer { defaults.removePersistentDomain(forName: defaults.description) }
 
         evaluate(AddMinerScanRadar(
-            probedHosts: 10, hostCount: 254, candidatesCount: 2, isScanning: true, onCancel: {}
+            probedHosts: 10, hostCount: 254, candidatesCount: 2
         ))
         evaluate(AddMinerScanRadar(
-            probedHosts: 254, hostCount: 254, candidatesCount: 5, isScanning: false, onCancel: {}
+            probedHosts: 254, hostCount: 254, candidatesCount: 5, isRescanning: true
         ))
 
         let addMiner = AddMinerView(store: store)
@@ -376,11 +376,10 @@ extension FleetViewEvaluationExtendedTests {
         let liveModel = MinerLiveModel()
         liveModel.connect(device: device, endpoint: .liveWebSocket, isDemo: true)
         liveModel.disconnect()
-        liveModel.clear()
-        liveModel.frames.append(MinerLiveFrame(text: "{\"hashrate\": 550.0}"))
-        liveModel.latestFields = ["hashrate": .number(550.0)]
+        liveModel.clear(for: .liveWebSocket)
+        liveModel.recordReceived(Data(#"{"data":{"hashrate":550.0}}"#.utf8), endpoint: .liveWebSocket)
 
         evaluate(MinerLiveView(device: device, isDemo: true, initialEndpoint: .liveWebSocket))
-        evaluate(MinerLiveView(device: device, isDemo: false, initialEndpoint: .logWebSocket))
+        evaluate(MinerLiveView(device: device, isDemo: false, model: liveModel))
     }
 }

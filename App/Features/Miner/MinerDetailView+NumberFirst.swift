@@ -1,5 +1,11 @@
 import SwiftUI
 import HashFleetCore
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+import UniformTypeIdentifiers
+#endif
 
 /// Presentation evidence, not authorization. A reachable Info endpoint and valid readings do
 /// not establish that the miner also permits settings or supports firmware updates.
@@ -43,6 +49,14 @@ struct MinerNumberFirstAvailability {
         infoStatus == .supported && MinerShapeValidator.isValidInfoShape(.object(info.raw))
     }
 
+    var offersAvalonSettings: Bool {
+        canEditSettings && ["canaan", "canaannano3"].contains(driverCapabilities.family)
+    }
+
+    var offersFirmwareSettings: Bool {
+        canEditSettings && !MinerFirmwareExtras.controls(for: driverCapabilities.family).isEmpty
+    }
+
     func settingsCategories(usesEssentialsPools: Bool = false) -> [MinerSettingsCategory] {
         guard canEditSettings else { return [] }
         let raw = info.raw
@@ -70,9 +84,7 @@ struct MinerNumberFirstAvailability {
     func showsSettingsHub(in mode: FleetPreferences.DashboardMode, usesEssentialsPools: Bool = false) -> Bool {
         !settingsCategories(usesEssentialsPools: usesEssentialsPools).isEmpty
             || quickActions.contains(.restart) || (mode == .full && rawAPI)
-            || (rawAPI && hasFreshLiveFields && ["canaan", "canaannano3"].contains(driverCapabilities.family))
-            || (rawAPI && !driverCapabilities.isReadOnly
-                && !MinerFirmwareExtras.controls(for: driverCapabilities.family).isEmpty)
+            || offersAvalonSettings || offersFirmwareSettings
     }
 
     private static func hasText(_ value: JSONValue?) -> Bool {
@@ -132,11 +144,7 @@ extension NumberFirstPreview {
             store.snapshot(for: device.id), device: device, currentDevices: store.devices, isDemo: store.isDemo
         )
         let hasDeviceIdentity = MinerInlineActionState.identity(from: info) != nil
-        let asic = store.capabilities.reports[device.id]?.asic
-        let family = device.firmwareFamily
-            ?? MinerFirmwareAdapter.detectedFamily(from: info, asic: asic)
-            ?? info.raw["firmwareFamily"]?.stringValue
-        let driverCaps = MinerDriverCapabilities.forFamily(family, info: info)
+        let driverCaps = store.minerDriverCapabilities(for: device, info: info)
         let supportedActions = Set(MinerDetailQuickAction.allCases.filter { action in
             switch action {
             case .identify: driverCaps.canIdentify
@@ -156,30 +164,69 @@ extension NumberFirstPreview {
     }
 }
 
+extension FleetStore {
+    func minerDriverCapabilities(for device: MinerDevice, info: MinerInfo?) -> MinerDriverCapabilities {
+        let asic = capabilities.reports[device.id]?.asic
+        let family = device.firmwareFamily
+            ?? MinerFirmwareAdapter.detectedFamily(from: info, asic: asic)
+            ?? info?.raw["firmwareFamily"]?.stringValue
+        return MinerDriverCapabilities.forFamily(family, info: info)
+    }
+}
+
 extension MinerDetailView {
     func numberFirstTelemetry(_ info: MinerInfo) -> some View {
         let availability = NumberFirstPreview.minerAvailability(info, device: device, store: store)
         let usesEssentialsPools = !store.isDemo && dashboardMode == .essentials
         let showsSettings = guidedEssentials || (store.isDemo ? NumberFirstPreview.settingsHub : NumberFirstPreview.usesLivePhoneLayouts)
             && availability.showsSettingsHub(in: dashboardMode, usesEssentialsPools: usesEssentialsPools)
+        let showsControls = availability.cooling || availability.tuning || !availability.quickActions.isEmpty || showsSettings
+        let showsBestShares = MiningDifficultyFormat.parse(info.raw["bestDiff"]) != nil
+            || MiningDifficultyFormat.parse(info.raw["bestSessionDiff"]) != nil
         return VStack(alignment: .leading, spacing: 10) {
-            hashrateHero(info, compact: true)
-            heroConditions(info, compact: true)
-            minerHistoryCard
+            primaryMinerReadings(info, compact: true)
             if dashboardMode == .full,
                snapshot?.history.contains(where: { $0.value.isFinite && $0.value >= 0 }) == true {
                 uptimeHeatmap.fleetCard(padding: FleetSurfaceSpacing.cardInset)
             }
-            if availability.cooling || availability.tuning || !availability.quickActions.isEmpty || showsSettings {
+            #if os(macOS)
+            if dashboardMode == .full {
+                FleetMinerDetailGrid(maximumColumns: dynamicTypeSize.isAccessibilitySize ? 1 : detailColumnCount,
+                                     minimumColumnWidth: 320, spacing: 10) {
+                    if showsControls || showsBestShares {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if showsControls { numberFirstControls(availability, showsSettings: showsSettings) }
+                            if showsBestShares { bestShares(info, compact: true) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    numberFirstDeviceReadings(info)
+                    // Keep the navigation-heavy subtree behind a type-erased layout boundary.
+                    AnyView(VStack(alignment: .leading, spacing: 10) {
+                        numberFirstTools(availability)
+                        diagnosticsLink.buttonStyle(.plain)
+                    })
+                }
+            } else {
+                if showsControls { numberFirstControls(availability, showsSettings: showsSettings) }
+                if showsBestShares { bestShares(info, compact: true) }
+                diagnosticsLink.buttonStyle(.plain)
+            }
+            #else
+            if showsControls {
                 numberFirstControls(availability, showsSettings: showsSettings)
             }
-            if MiningDifficultyFormat.parse(info.raw["bestDiff"]) != nil
-                || MiningDifficultyFormat.parse(info.raw["bestSessionDiff"]) != nil {
+            if showsBestShares {
                 bestShares(info, compact: true)
             }
             if dashboardMode == .full {
-                numberFirstFullDetails(availability)
+                numberFirstDeviceReadings(info)
+                numberFirstTools(availability)
             }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                diagnosticsLink.buttonStyle(.plain)
+            }
+            #endif
         }
     }
 
@@ -192,6 +239,7 @@ extension MinerDetailView {
         return VStack(alignment: .leading, spacing: 6) {
             Label("Control miner", systemImage: "slider.horizontal.3")
                 .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 1)
             if availability.cooling || availability.tuning {
@@ -236,7 +284,7 @@ extension MinerDetailView {
         }
         .foregroundStyle(FleetTheme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: 10, border: .clear, cornerRadius: 16)
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 18)
     }
 
     func numberFirstQuickActionResult(_ action: MinerDetailQuickAction) -> some View {
@@ -296,20 +344,28 @@ extension MinerDetailView {
         #endif
     }
 
-    @ViewBuilder private func numberFirstFullDetails(_ availability: MinerNumberFirstAvailability) -> some View {
+    @ViewBuilder private func numberFirstTools(_ availability: MinerNumberFirstAvailability) -> some View {
         let info = availability.info
-        numberFirstDeviceReadings(info)
+        NavigationLink {
+            MinerFirmwareTelemetryPage(device: currentDevice, store: store)
+        } label: {
+            toolRow("Firmware telemetry", subtitle: "ASIC hashrate and pool connection", symbol: "cpu")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("detail.firmwareTelemetryLink")
         if availability.rawAPI {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Tools")
                     .fleetFont(.subheadline, weight: .semibold)
                     .accessibilityAddTraits(.isHeader)
                 NavigationLink {
-                    MinerPreviewInfoResponse(info: info, isDemo: store.isDemo)
+                    MinerPreviewInfoResponse(info: info, deviceName: currentDevice.name, isDemo: store.isDemo)
                 } label: {
                     toolRow("Raw API", subtitle: store.isDemo ? "Inspect the stored sample" : "Inspect the last readings", symbol: "curlybraces")
                 }
                 .accessibilityIdentifier("detail.rawAPI")
+                endpointExplorerLink
+                if !availability.driverCapabilities.isReadOnly { liveConsoleLink }
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -374,33 +430,97 @@ private struct MinerPreviewReading {
 
 /// Shows the same sanitized Info response as the cards without making a request.
 struct MinerPreviewInfoResponse: View {
-    let info: MinerInfo
+    let deviceName: String
     let isDemo: Bool
+    private let json: String?
+    @State private var copied = false
+
+    init(info: MinerInfo, deviceName: String, isDemo: Bool) {
+        self.deviceName = deviceName
+        self.isDemo = isDemo
+        json = try? Self.sanitized(.object(info.raw)).prettyPrinted()
+    }
 
     var body: some View {
-        FleetSettingsForm {
-            FleetSettingsSection(isDemo ? "Stored sample · no request sent" : "Last readings · no request sent") {
-                Text((try? Self.sanitized(.object(info.raw)).prettyPrinted()) ?? "Readings could not be displayed.")
-                    .fleetFont(.caption, design: .monospaced)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("detail.previewRawInfo")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Raw API", deviceName: deviceName, symbol: "curlybraces",
+                                  identifier: "detail.rawInfo.title")
+                responseCard
             }
-            .listRowBackground(FleetTheme.surface)
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
         .navigationTitle("System info")
         .navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden)
         .background(FleetTheme.canvas)
+    }
+
+    private var responseCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MinerToolCommand {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isDemo ? "Stored sample" : "Last available readings")
+                        .fleetFont(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.rawInfo.source")
+                    Text("This view sends no request to the miner.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let json {
+                    Button(copied ? "Copied" : "Copy JSON", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                        copy(json)
+                    }
+                    .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: !FleetLayout.isMac))
+                    .accessibilityHint("Copies the displayed JSON to the clipboard.")
+                    .accessibilityIdentifier("detail.rawInfo.copy")
+                }
+            }
+
+            if let json {
+                Label("Known private fields are redacted", systemImage: "checkmark.shield")
+                    .fleetFont(.caption, weight: .medium)
+                    .foregroundStyle(FleetTheme.secondary)
+                Text(json)
+                    .fleetFont(.caption, design: .monospaced)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("detail.previewRawInfo")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fleetCard(padding: 13, fill: FleetTheme.canvas, border: FleetTheme.separator, cornerRadius: 12)
+            } else {
+                Label("Readings could not be displayed", systemImage: "exclamationmark.triangle")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.warning)
+            }
+        }
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+        .onChange(of: json) { _, _ in copied = false }
+    }
+
+    private func copy(_ json: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        copied = NSPasteboard.general.setString(json, forType: .string)
+        #else
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: json]], options: [.localOnly: true])
+        copied = true
+        #endif
     }
 
     private static func sanitized(_ value: JSONValue) -> JSONValue {
         switch value {
         case .object(let object):
-            let privateFields = ["stratumuser", "fallbackstratumuser", "ssid", "wifissid", "mac", "macaddr"]
+            let privateFields = ["stratumuser", "fallbackstratumuser", "stratumpass", "fallbackstratumpass",
+                                 "ssid", "wifissid", "mac", "macaddr", "macaddress"]
             return .object(Dictionary(uniqueKeysWithValues: object.map { key, child in
-                let lower = key.lowercased()
-                let privateValue = privateFields.contains(lower)
-                    || JSONRedactor.sensitiveKeyFragments.contains { lower.contains($0) }
+                let normalizedKey = key.lowercased().filter(\.isLetter)
+                let privateValue = privateFields.contains(normalizedKey)
+                    || JSONRedactor.sensitiveKeyFragments.contains { normalizedKey.contains($0) }
                 return (key, privateValue ? .string("[redacted]") : sanitized(child))
             }))
         case .array(let values): return .array(values.map(sanitized))

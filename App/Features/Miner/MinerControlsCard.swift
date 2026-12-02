@@ -2,9 +2,11 @@ import SwiftUI
 
 /// Shared card chrome used by Miner controls and its direct tuning editor.
 struct MinerControlsCard<Content: View>: View {
+    private let fillsHeight: Bool
     private let content: () -> Content
 
-    init(@ViewBuilder content: @escaping () -> Content) {
+    init(fillsHeight: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.fillsHeight = fillsHeight
         self.content = content
     }
 
@@ -12,7 +14,7 @@ struct MinerControlsCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             content()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .padding(FleetSurfaceSpacing.cardInset)
         .background(
             LinearGradient(

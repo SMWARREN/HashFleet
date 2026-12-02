@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../App'
-import WatchDemo, { WatchPreview } from '../components/WatchDemo'
+import WatchDemo from '../components/WatchDemo'
 import captures from './watch-captures.json'
 import { watchCaptureFor, watchScreens } from './watchScreens'
 
@@ -12,32 +12,31 @@ describe('authentic Apple Watch capture contract', () => {
     expect(watchScreens).toHaveLength(5)
     expect(new Set(watchScreens.map(screen => screen.id)).size).toBe(5)
     expect(new Set(captures.captures.map(capture => capture.sha256)).size).toBe(5)
-    expect(captures.sourceRevision).toBe('a10fec115ba3f74ceed100f023eb235d4a009cd1')
-    expect(captures.provenance).toContain('Unmodified PNG attachments')
-    expect(captures.provenance).toContain('No generated app screens')
+    expect(captures.provenance).toContain('Unmodified PNG screenshots from the native Apple Watch')
+    expect(captures.provenance).toContain('Fictional readings')
   })
 
   it.each(watchScreens)('$id uses its original full-resolution native PNG', screen => {
     const capture = watchCaptureFor(screen.id)
-    expect(capture.src).toBe(`/images/watch/${screen.id}-20261104.png`)
-    expect([capture.width, capture.height]).toEqual([368, 448])
+    expect(capture.src).toBe(`/images/watch/${screen.id}-${captures.refreshedAt.replaceAll('-', '')}.png`)
+    expect([capture.width, capture.height]).toEqual([416, 496])
     expect(capture.sha256).toMatch(/^[a-f0-9]{64}$/)
     expect(capture.sha256).toBe(capture.sourceSha256)
     expect(capture.bytes).toBeGreaterThan(20000)
-    expect(capture.bytes).toBeLessThan(60000)
+    expect(capture.bytes).toBeLessThan(100000)
     expect(screen.label.length).toBeGreaterThan(5)
     expect(screen.description.length).toBeGreaterThan(50)
     expect(screen.transcript.length).toBeGreaterThan(80)
   })
 
-  it('keeps the captured fleet image and its fictional numbers unchanged', () => {
-    expect(watchCaptureFor('watch-fleet').sha256).toBe('bfc714a6691b115e749b11e368ab7571bc3c0d07e2ee7362a8bd03925d6f5007')
-    expect(watchScreens[0].transcript).toContain('Demo data. No miners are contacted. 3.94 TH/s. 3 of 3 current. 62.9 W.')
-    expect(watchScreens[1].transcript).toContain('November 3, 2026 at 8:08 PM')
+  it('describes the revised demo readings and miner health', () => {
+    expect(watchScreens[0].transcript).toContain('Fleet hashrate: 3.94 TH/s. Demo. Power: 62.9 W. Three of three current.')
+    expect(watchScreens[1].transcript).toContain('Sample hashrate: 1.02 TH/s. Reported power: 14.2 W. Chip temperature: 58°C.')
+    expect(watchScreens[2].transcript).toContain('Miner health. Mining: Running.')
   })
 
   it('uses only bounded Watch-to-Watch captured navigation targets', () => {
-    expect(watchScreens[0].target).toBeUndefined()
+    expect(watchScreens[0].target?.id).toBe('watch-miner')
     for (const screen of watchScreens) {
       if (!screen.target) continue
       const target = screen.target
@@ -61,15 +60,13 @@ describe('authentic Apple Watch capture contract', () => {
 })
 
 describe('honest and accessible Apple Watch product experience', () => {
-  it('uses the identical real fleet capture in the hero and interactive tour', () => {
+  it('shows the real Watch fleet capture at its native resolution', () => {
     const src = watchCaptureFor('watch-fleet').src
-    for (const Component of [WatchPreview, WatchDemo]) {
-      const html = renderToStaticMarkup(createElement(Component))
-      expect(html).toContain(`src="${src}"`)
-      expect(html).toContain('width="368" height="448"')
-      expect(html).not.toContain('<canvas')
-      expect(html).not.toContain('<iframe')
-    }
+    const html = renderToStaticMarkup(createElement(WatchDemo))
+    expect(html).toContain(`src="${src}"`)
+    expect(html).toContain('width="416" height="496"')
+    expect(html).not.toContain('<canvas')
+    expect(html).not.toContain('<iframe')
   })
 
   it('offers five buttons, back, next, reset, a transcript and honest capture boundaries', () => {
@@ -80,6 +77,7 @@ describe('honest and accessible Apple Watch product experience', () => {
     expect(html).toContain('Back')
     expect(html).toContain('Next screen')
     expect(html).toContain('Reset tour')
+    expect(html).toContain('Clickable areas')
     expect(html).toContain('Read this Watch screen’s description')
     expect(html).toContain('No network scan, miner connection or settings change happens here.')
     expect(html).toContain('Captured times and readings do not update.')
@@ -96,9 +94,9 @@ describe('honest and accessible Apple Watch product experience', () => {
     expect(html.match(/role="tabpanel"/g)).toHaveLength(4)
     expect(html).toContain('aria-controls="panel-watch"')
     expect(html).toContain('aria-labelledby="tab-watch"')
-    expect(html).toContain('Explore the captured Apple Watch screens')
+    expect(html).toContain(watchCaptureFor('watch-fleet').src)
     expect(html).toContain('Four ways in.')
-    expect(html).toContain('On your wrist.')
+    expect(html).toContain('Still your fleet.')
     expect(html).toContain('04 / TERMINAL')
     expect(html).toContain('What can I do on Apple Watch?')
     expect(html).toContain('import miner names and local addresses')

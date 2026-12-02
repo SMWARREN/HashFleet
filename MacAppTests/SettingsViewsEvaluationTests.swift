@@ -215,8 +215,6 @@ final class SettingsViewsEvaluationTests {
         let store = makeStore()
         var previews: [FleetCelebration.Kind] = []
         var opened: [URL] = []
-        // The guided demo never reads system permission, so alert toggles stay disabled and
-        // the only enabled controls are Open Settings, three previews, Send test and a disclosure.
         let hosted = HostedView(NavigationStack {
             FleetNotificationSettingsView(preferences: store.preferences) { previews.append($0) }
         }
@@ -224,13 +222,16 @@ final class SettingsViewsEvaluationTests {
         .environment(\.openURL, recordingOpenURL({ opened.append($0) }, result: .discarded)))
         defer { hosted.close() }
         await hosted.settle(300)
-        #expect(hosted.controls().count >= 5)
-        for index in 1...3 { hosted.click(control: index) }
-        await hosted.settle()
-        #expect(previews == [.bestShareAllTime, .bestShareSession, .blockFound])
-        hosted.click(control: 0)
+        #expect(hosted.click(control: 0))
         await hosted.settle(300)
         #expect(opened == [FleetNotificationSettingsModel.settingsURL])
+
+        // The access and test buttons share the row above the three preview buttons.
+        for index in 2...4 {
+            #expect(hosted.click(control: index))
+        }
+        await hosted.settle()
+        #expect(previews == [.bestShareAllTime, .bestShareSession, .blockFound])
     }
 
     @Test func notificationSectionsPostPreviewWhenNoOwnerIsInstalled() async {
@@ -246,7 +247,7 @@ final class SettingsViewsEvaluationTests {
         }.environment(\.fleetGuidedDemo, true))
         defer { hosted.close() }
         await hosted.settle(300)
-        hosted.click(control: 3)
+        #expect(hosted.click(control: 4))
         await hosted.settle()
         #expect(posted == [.blockFound])
     }
@@ -406,7 +407,7 @@ final class SettingsViewsEvaluationTests {
         #expect(center.alerts.isEmpty)
     }
 
-    @Test func inAppAlertBannerDismissesFromItsButton() async {
+    @Test func inAppAlertBannerOpensAndDismissesIndependently() async throws {
         let alerts = events(device: UUID()).map(FleetInAppAlert.init)
         for alert in [alerts[0], alerts[1], alerts[6]] {
             var opened = 0
@@ -418,12 +419,18 @@ final class SettingsViewsEvaluationTests {
             )
             defer { hosted.close() }
             await hosted.settle(100)
-            #expect(hosted.click(control: 0), "Dismiss is the banner's only focusable control")
+            let controls = hosted.controls()
+            #expect(controls.count == 2)
+            let dismissIndex = try #require(controls.indices.max { controls[$0].minX < controls[$1].minX })
+            #expect(hosted.click(control: dismissIndex))
             await hosted.settle(100)
-            // Tapping the body opens the miner, but tap gestures need a key window, which a
-            // background test must not steal. The dismiss button must never trigger open.
             #expect(dismissed == 1)
             #expect(opened == 0)
+            let openIndex = try #require(controls.indices.first { $0 != dismissIndex })
+            #expect(hosted.click(control: openIndex))
+            await hosted.settle(100)
+            #expect(opened == 1)
+            #expect(dismissed == 1)
         }
     }
 

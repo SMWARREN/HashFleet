@@ -9,7 +9,7 @@ import socket
 import struct
 import threading
 import select
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from .config import Miner
 
@@ -43,32 +43,40 @@ def _bm_crc5(data: bytes) -> int:
     return crc
 
 
+def _read_varint(payload: bytes, i: int) -> tuple[int, int]:
+    value = shift = 0
+    while i < len(payload):
+        byte = payload[i]
+        i += 1
+        value |= (byte & 127) << shift
+        if byte < 128:
+            return value, i
+        shift += 7
+        if shift > 63:
+            raise ValueError("oversized protobuf varint")
+    raise ValueError("truncated protobuf varint")
+
+
 def _decode(payload: bytes) -> dict[int, object]:
     fields: dict[int, object] = {}
     i = 0
-    def varint() -> int:
-        nonlocal i
-        value = shift = 0
-        while i < len(payload):
-            byte = payload[i]; i += 1
-            value |= (byte & 127) << shift
-            if byte < 128:
-                return value
-            shift += 7
-            if shift > 63:
-                raise ValueError("oversized protobuf varint")
-        raise ValueError("truncated protobuf varint")
     while i < len(payload):
-        tag = varint(); number, wire = tag >> 3, tag & 7
+        tag, i = _read_varint(payload, i)
+        number, wire = tag >> 3, tag & 7
         if wire == 0:
-            value = varint()
+            value, i = _read_varint(payload, i)
         elif wire == 2:
-            length = varint(); value = payload[i:i + length]; i += length
-            if len(value) != length: raise ValueError("truncated protobuf field")
+            length, i = _read_varint(payload, i)
+            value = payload[i:i + length]
+            i += length
+            if len(value) != length:
+                raise ValueError("truncated protobuf field")
         elif wire == 1:
-            value = payload[i:i + 8]; i += 8
+            value = payload[i:i + 8]
+            i += 8
         elif wire == 5:
-            value = payload[i:i + 4]; i += 4
+            value = payload[i:i + 4]
+            i += 4
         else:
             raise ValueError("unsupported protobuf wire type")
         fields[number] = value
@@ -193,15 +201,57 @@ class GammaBoard:
             self.uart_baud_milestones.append(self.uart_baud)
             return b""
         if length == 5 and header == 0x52 and frame[4:6] == b"\x00\x00":
-            response = bytearray.fromhex("aa 55 13 70 00 00 00 00 00 00 00")
-            for crc in range(32):
-                response[-1] = crc
-                if _bm_crc5(bytes(response[2:])) == 0:
-                    break
-            else:
-                raise RuntimeError("BM1370 CRC5 completion not found")
-            return bytes(response)
+            return _bm1370_chip_id_reply()
         return b""
+
+
+def _bm1370_chip_id_reply() -> bytes:
+    response = bytearray.fromhex("aa 55 13 70 00 00 00 00 00 00 00")
+    for crc in range(32):
+        response[-1] = crc
+        if _bm_crc5(bytes(response[2:])) == 0:
+            return bytes(response)
+    raise RuntimeError("BM1370 CRC5 completion not found")
+
+
+def _uart_frames(pending: bytearray, *, discard_thor_jobs: bool) -> Iterator[bytes]:
+    while len(pending) >= 4:
+        if pending[:2] != b"\x55\xaa":
+            del pending[0]
+            continue
+        if discard_thor_jobs and pending[2:4] == b"\x21\xff":
+            if len(pending) < 88:
+                return
+            del pending[:88]
+            continue
+        frame_length = pending[3] + 2
+        if frame_length > 128:
+            del pending[0]
+            continue
+        if len(pending) < frame_length:
+            return
+        frame = bytes(pending[:frame_length])
+        del pending[:frame_length]
+        yield frame
+
+
+def _serve_uart(port: int, stop: threading.Event, exchange: Callable[[bytes], bytes],
+                *, discard_thor_jobs: bool = False) -> None:
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+        sock.settimeout(0.25)
+        pending = bytearray()
+        while not stop.is_set():
+            try:
+                chunk = sock.recv(256)
+            except socket.timeout:
+                continue
+            if not chunk:
+                return
+            pending.extend(chunk)
+            for frame in _uart_frames(pending, discard_thor_jobs=discard_thor_jobs):
+                response = exchange(frame)
+                if response:
+                    sock.sendall(response)
 
 
 def attach_uart1(port: int, model: Miner | GammaBoard, stop: threading.Event,
@@ -214,45 +264,55 @@ def attach_uart1(port: int, model: Miner | GammaBoard, stop: threading.Event,
     if not 1 <= port <= 65535: raise ValueError("invalid UART1 TCP port")
     board = model if isinstance(model, GammaBoard) else GammaBoard(
         model.temperature_c, power_w=model.power_w, scenario=model.scenario)
-    with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-        sock.settimeout(.25)
-        pending = bytearray()
-        while not stop.is_set():
-            try:
-                chunk = sock.recv(256)
-            except socket.timeout:
-                continue
-            if not chunk: return
-            pending.extend(chunk)
-            while len(pending) >= 4:
-                if pending[:2] != b"\x55\xaa":
-                    del pending[0]
-                    continue
-                frame_length = pending[3] + 2
-                if frame_length > 128:
-                    del pending[0]
-                    continue
-                if len(pending) < frame_length: break
-                frame = bytes(pending[:frame_length])
-                del pending[:frame_length]
-                response = board.uart(frame)
-                if on_event is not None:
-                    event: dict[str, object] = {
-                        "type": "bm1370_fast_baud" if frame[2:3] == b"\x51" and frame[5:6] == b"\x28"
-                        else "bm1370_chip_id_read" if frame[2:3] == b"\x52" and frame[5:6] == b"\x00"
-                        else "uart_frame",
-                        "rx_hex": frame[:16].hex(), "rx_length": len(frame),
-                        "tx_hex": response[:16].hex(), "tx_length": len(response),
-                        "baud": board.uart_baud,
-                    }
-                    on_event(event)
-                if response:
-                    sock.sendall(response)
+
+    def exchange(frame: bytes) -> bytes:
+        response = board.uart(frame)
+        if on_event is not None:
+            event_type = "uart_frame"
+            if frame[2:3] == b"\x51" and frame[5:6] == b"\x28":
+                event_type = "bm1370_fast_baud"
+            elif frame[2:3] == b"\x52" and frame[5:6] == b"\x00":
+                event_type = "bm1370_chip_id_read"
+            on_event({
+                "type": event_type,
+                "rx_hex": frame[:16].hex(), "rx_length": len(frame),
+                "tx_hex": response[:16].hex(), "tx_length": len(response),
+                "baud": board.uart_baud,
+            })
+        return response
+
+    _serve_uart(port, stop, exchange)
 
 
 def _claim(addr: int, scl: int, sda: int) -> bytes:
     body = _vfield(1, addr) + _vfield(2, scl) + _vfield(3, sda)
     return _bytes_field(2, body)
+
+
+def _registration_accepted(topic: bytes, payload: bytes) -> bool:
+    if not topic.startswith(b"@"):
+        return False
+    ack = _decode(payload).get(5)
+    if not isinstance(ack, bytes):
+        return False
+    if not _decode(ack).get(5, 0):
+        raise RuntimeError("esp-emu refused Gamma board registration")
+    return True
+
+
+def _i2c_reply(transfer: Callable[[int, bytes, int], tuple[bool, bytes]], payload: bytes) -> bytes | None:
+    request = _decode(payload).get(7)
+    if not isinstance(request, bytes):
+        return None
+    msg = _decode(request)
+    correlation = int(msg.get(1, 0))
+    tx = msg.get(2)
+    if not isinstance(tx, bytes):
+        return None
+    bus = _decode(tx)
+    ack, data = transfer(int(bus.get(2, 0)), bus.get(3, b""), int(bus.get(4, 0)))
+    reply = _vfield(1, correlation) + _vfield(2, int(ack)) + _bytes_field(3, data) + _vfield(4, 1)
+    return _bytes_field(8, reply)
 
 
 def attach(port: int, model: Miner | GammaBoard, stop: threading.Event,
@@ -273,24 +333,8 @@ def attach(port: int, model: Miner | GammaBoard, stop: threading.Event,
             if not readable: continue
             try: topic, payload = _recv(sock)
             except EOFError: return
-            if topic.startswith(b"@"):
-                outer = _decode(payload)
-                ack = outer.get(5)
-                if isinstance(ack, bytes):
-                    accepted = _decode(ack)
-                    if not accepted.get(5, 0):
-                        raise RuntimeError("esp-emu refused Gamma board registration")
-                    registered = True
-                    continue
-            if not registered:
+            if _registration_accepted(topic, payload):
+                registered = True
                 continue
-            outer = _decode(payload)
-            request = outer.get(7)
-            if not isinstance(request, bytes): continue
-            msg = _decode(request); correlation = int(msg.get(1, 0))
-            tx = msg.get(2)
-            if not isinstance(tx, bytes): continue
-            bus = _decode(tx)
-            ack, data = board.transfer(int(bus.get(2, 0)), bus.get(3, b""), int(bus.get(4, 0)))
-            reply = _vfield(1, correlation) + _vfield(2, int(ack)) + _bytes_field(3, data) + _vfield(4, 1)
-            _send(sock, _bytes_field(8, reply))
+            if registered and (reply := _i2c_reply(board.transfer, payload)) is not None:
+                _send(sock, reply)

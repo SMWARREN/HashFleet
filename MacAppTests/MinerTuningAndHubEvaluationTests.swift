@@ -87,7 +87,8 @@ struct MinerTuningAndHubEvaluationTests {
         let request = try #require(draft.review)
         #expect(request.changes.map(\.field) == [.frequency])
         #expect(request.payload["coreVoltage"] == nil)
-        evaluate(MinerTuningPreviewReview(request: request, canConfirm: true, isLive: false, attemptMessage: nil) {})
+        evaluate(MinerTuningPreviewReview(request: request, target: "Sample miner",
+                                         canConfirm: true, isLive: false, attemptMessage: nil) {})
     }
 
     @Test func compactHubWithControlsRestartAndDiagnostics() throws {
