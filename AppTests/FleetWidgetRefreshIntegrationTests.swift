@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import ImageIO
 import SwiftUI
 import Testing
 import WidgetKit
@@ -262,20 +263,47 @@ struct FleetWidgetRefreshIntegrationTests {
         let provider = try fixture.provider()
         let entry = provider.snapshot(at: now)
         #expect(entry.glance.updatedAt == saved.updatedAt)
+        #expect(entry.glance.hashrateGHs == 800 && entry.glance.powerWatts == 12)
         #expect(entry.presentation.badge == "STALE")
         #expect(entry.refresh?.message == "Refresh failed · saved reading")
+        #expect(entry.presentation.accessibilitySummary.contains("Refresh failed · saved reading"))
         let expiry = now.addingTimeInterval(30)
         let expired = try #require(provider.timeline(at: now).entries.first { $0.date == expiry })
         #expect(expired.refresh?.isEnabled == false)
         #expect(expired.glance.updatedAt == saved.updatedAt)
-        // Host the actual widget entry view. No test-supplied OCR words or fake accessibility text.
-        let rendered = try await FleetViewRenderHarness.render(
-            HashFleetWidgetTestSupport.FleetWidgetView(entry: entry), width: 184, height: 184)
-        #expect(rendered.visibleText.contains("Hash Fleet"))
-        #expect(rendered.visibleText.contains("Refresh failed"))
-        let hidden = try await FleetViewRenderHarness.render(
-            HashFleetWidgetTestSupport.FleetWidgetView(entry: entry).redacted(reason: .privacy), width: 184, height: 184)
-        #expect(!hidden.visibleText.contains("0.80"))
+        #expect(expired.glance.hashrateGHs == saved.hashrateGHs)
+        #expect(expired.glance.powerWatts == saved.powerWatts)
+        let calls = WidgetRefreshCalls()
+        #expect(await HashFleet.FleetWidgetRefreshRunner(storage: fixture.refresh.storage, read: { _ in
+            await calls.increment()
+            return .init(hashRateGHs: 9_999, powerW: 999)
+        }, now: { expiry }).refresh() == .needsSetup)
+        #expect(await calls.value == 0)
+
+        // WidgetKit supplies the family. A regular app host does not, so mount the same
+        // production content with an explicit small family and no phone status-bar inset.
+        let size = CGSize(width: 158, height: 158)
+        let content = homeWidget(entry, family: .systemSmall, size: size, scheme: .dark)
+        let rendered = try await FleetViewRenderHarness.render(content, width: size.width, height: size.height)
+        #expect(rendered.recognizes("Hash Fleet"))
+        #expect(rendered.recognizes("STALE"))
+        #expect(rendered.recognizes("SAVED HASHRATE"))
+        #expect(rendered.recognizes("800 GH/s") || rendered.recognizesMetric("800", unit: "GH/s"))
+        #expect(rendered.recognizes("12 W") || rendered.recognizesMetric("12", unit: "W"))
+        #expect(rendered.recognizes("Refresh failed"))
+        #expect(!rendered.recognizes("saved reading"), "The visible failure footer is concise; the full explanation is spoken")
+        let timeEnd = try #require(rendered.recognition.words.first { $0.text == "AM" || $0.text == "PM" })
+        let failure = try #require(rendered.recognition.words.first { $0.text == "failed" })
+        #expect(abs(timeEnd.bounds.midY - failure.bounds.midY) < max(timeEnd.bounds.height, failure.bounds.height),
+                "The failure and timestamp must fit in one footer row")
+        let image = try #require(CGImageSourceCreateWithData(rendered.pngData as CFData, nil))
+        let pixels = try #require(CGImageSourceCreateImageAtIndex(image, 0, nil))
+        #expect(timeEnd.bounds.maxX > CGFloat(pixels.width) * 0.79,
+                "The compact footer uses the trailing edge for the observation time")
+        let hidden = try await FleetViewRenderHarness.render(content.redacted(reason: .privacy),
+            width: size.width, height: size.height)
+        #expect(!hidden.recognizes("800"))
+        #expect(!hidden.recognizes("12 W"))
         #expect(hidden.pngData != rendered.pngData)
     }
 
@@ -284,7 +312,7 @@ struct FleetWidgetRefreshIntegrationTests {
         let family: WidgetFamily
         let size: CGSize
         switch familyName {
-        case "small": family = .systemSmall; size = CGSize(width: 184, height: 184)
+        case "small": family = .systemSmall; size = CGSize(width: 158, height: 158)
         case "medium": family = .systemMedium; size = CGSize(width: 360, height: 184)
         default: family = .systemLarge; size = CGSize(width: 360, height: 376)
         }
@@ -298,24 +326,38 @@ struct FleetWidgetRefreshIntegrationTests {
                 let entry = HashFleetWidgetTestSupport.FleetWidgetEntry(date: now,
                     glance: .init(updatedAt: now, onlineCount: 1, minerCount: 1, hashrateGHs: 1_200,
                         powerWatts: 19, isDemo: false), refresh: .init(isEnabled: true, message: message))
-                let content = HashFleetWidgetTestSupport.FleetWidgetContent(entry: entry, family: family)
-                    .background(HashFleetWidgetTestSupport.FleetWidgetTheme.canvas)
-                    .preferredColorScheme(scheme)
-                    // A widget gets its family rectangle, not the host phone's status-bar inset.
-                    // Keep the shared render harness unchanged and bound only this fixture.
-                    .frame(width: size.width, height: size.height)
-                    .ignoresSafeArea()
-                let rendered = try await FleetViewRenderHarness.render(content, width: size.width, height: size.height)
-                #expect(rendered.visibleText.contains("Hash Fleet"))
-                #expect(rendered.visibleText.contains("1.20"))
-                #expect(rendered.visibleText.contains(visibleTime), "The saved observation time must fit inside every widget family")
-                if message != nil { #expect(rendered.visibleText.contains("Refresh failed")) }
+                let content = homeWidget(entry, family: family, size: size, scheme: scheme)
+                let appearance: UIUserInterfaceStyle = scheme == .light ? .light : .dark
+                let rendered = try await FleetViewRenderHarness.render(content,
+                    width: size.width, height: size.height, appearance: appearance)
+                #expect(rendered.recognizes("Hash Fleet"))
+                #expect(rendered.recognizes("1.20 TH/s") || rendered.recognizesMetric("1.20", unit: "TH/s"))
+                #expect(rendered.recognizes("19 W") || rendered.recognizesMetric("19", unit: "W"))
+                let rateHeight = rendered.recognition.words.filter { $0.text == "1.20" }.map(\.bounds.height).max() ?? 0
+                let powerHeight = rendered.recognition.words.filter { $0.text == "19" }.map(\.bounds.height).max() ?? 0
+                #expect(powerHeight > 0 && rateHeight > powerHeight * 2,
+                        "Hashrate, not watts, must be the visual focus for \(familyName)")
+                #expect(rendered.recognizes(visibleTime), "The saved observation time must fit inside every widget family")
+                if message != nil {
+                    #expect(rendered.recognizes("Refresh failed"))
+                    #expect(!rendered.recognizes("saved reading"))
+                }
                 let hidden = try await FleetViewRenderHarness.render(content.redacted(reason: .privacy),
-                    width: size.width, height: size.height)
-                #expect(!hidden.visibleText.contains("1.20"))
+                    width: size.width, height: size.height, appearance: appearance)
+                #expect(!hidden.recognizes("1.20"))
+                #expect(!hidden.recognizes("19 W"))
                 #expect(hidden.pngData != rendered.pngData)
             }
         }
+    }
+
+    private func homeWidget(_ entry: HashFleetWidgetTestSupport.FleetWidgetEntry, family: WidgetFamily,
+                            size: CGSize, scheme: ColorScheme) -> some View {
+        HashFleetWidgetTestSupport.FleetWidgetContent(entry: entry, family: family)
+            .background(HashFleetWidgetTestSupport.FleetHomeWidgetBackground())
+            .preferredColorScheme(scheme)
+            .frame(width: size.width, height: size.height)
+            .ignoresSafeArea()
     }
 
     @Test(arguments: [false, true])

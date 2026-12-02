@@ -70,11 +70,14 @@ struct FleetWidgetBrand: View {
 struct FleetWidgetTimestamp: View {
     let date: Date
     var compact = false
+    var showsIcon = true
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "clock")
-                .accessibilityHidden(true)
+            if showsIcon {
+                Image(systemName: "clock")
+                    .accessibilityHidden(true)
+            }
             if compact {
                 Text(date, style: .time)
             } else {

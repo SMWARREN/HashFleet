@@ -205,7 +205,7 @@ struct FleetWidgetContent: View {
         .overlay(alignment: .topTrailing) {
             if [.systemSmall, .systemMedium, .systemLarge].contains(family), let refresh {
                 FleetWidgetRefreshButton(presentation: refresh)
-                    .padding(.trailing, family == .systemLarge ? 11 : 8)
+                    .padding(.trailing, family == .systemSmall ? 4 : family == .systemLarge ? 11 : 8)
                     .padding(.top, family == .systemLarge ? 8 : 4)
             }
         }
@@ -255,15 +255,22 @@ struct FleetSmallWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil)
+            FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil, compact: true)
             Spacer(minLength: 4)
             if presentation.hasMiners {
                 VStack(alignment: .leading, spacing: 3) {
-                    FleetHomeWidgetBadge(title: presentation.badge)
-                    FleetHomeWidgetRate(presentation: presentation, size: 34)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            FleetHomeWidgetBadge(title: presentation.badge)
+                            Spacer(minLength: 0)
+                            FleetHomeWidgetInlinePower(value: presentation.power)
+                        }
+                        FleetHomeWidgetBadge(title: presentation.badge)
+                    }
+                    FleetHomeWidgetRate(presentation: presentation, size: 34, compact: true)
                 }
                 Spacer(minLength: 4)
-                FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, stacked: true)
+                FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, compact: true)
             } else {
                 HStack(spacing: 4) {
                     Text("Connect a miner")
@@ -287,25 +294,29 @@ struct FleetMediumWidget: View {
     var refresh: FleetWidgetRefreshPresentation?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             FleetHomeWidgetHeader(hasMiners: presentation.hasMiners, hasRefresh: refresh != nil,
                                   badge: presentation.hasMiners ? presentation.badge : nil)
             if presentation.hasMiners {
-                Spacer(minLength: 0)
-                HStack(spacing: 13) {
-                    FleetHomeWidgetRate(presentation: presentation, size: 38)
-                    VStack(alignment: .leading, spacing: 4) {
-                        FleetHomeWidgetMetric(title: "POWER", symbol: "bolt", value: presentation.power, unit: "W")
+                Spacer(minLength: 2)
+                FleetHomeWidgetRate(presentation: presentation, size: 38)
+                Spacer(minLength: 3)
+                HStack(spacing: 8) {
+                    FleetHomeWidgetInlinePower(value: presentation.power)
+                    Circle().frame(width: 3, height: 3)
+                        .accessibilityHidden(true)
+                    if presentation.glance.isDemo {
+                        Text("\(presentation.glance.minerCount) sample miners")
+                    } else {
                         Text("\(presentation.glance.onlineCount) of \(presentation.glance.minerCount) online")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(FleetWidgetTheme.homeMuted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .privacySensitive()
                     }
-                    .frame(width: 112)
                 }
-                Spacer(minLength: 0)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(FleetWidgetTheme.homeMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .privacySensitive()
+                .padding(.bottom, 5)
                 FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, showsOnlineCount: false)
             } else {
                 Spacer(minLength: 0)
@@ -327,7 +338,7 @@ struct FleetMediumWidget: View {
                 Spacer(minLength: 0)
             }
         }
-        .fleetHomeWidgetSurface(renderingMode: renderingMode, inset: 16)
+        .fleetHomeWidgetSurface(renderingMode: renderingMode, inset: 15)
     }
 }
 
@@ -342,18 +353,18 @@ struct FleetLargeWidget: View {
                                   badge: presentation.hasMiners ? presentation.badge : nil)
             Spacer(minLength: 0)
             if presentation.hasMiners {
-                FleetHomeWidgetRate(presentation: presentation, size: 54, unitSpacing: 10)
+                FleetHomeWidgetRate(presentation: presentation, size: 60, unitSpacing: 10)
                     .padding(.bottom, 2)
-                HStack(spacing: 9) {
-                    FleetHomeWidgetMetric(title: "FLEET POWER", symbol: "bolt",
-                                          value: presentation.power, unit: "W")
+                VStack(spacing: 9) {
+                    FleetHomeWidgetDetail(title: "FLEET POWER", symbol: "bolt",
+                                          measurement: presentation.power, unit: "W")
                     if let efficiency = presentation.efficiencyJPerTH {
-                        FleetHomeWidgetMetric(title: "EFFICIENCY", symbol: "leaf", value: efficiency, unit: "J/TH")
+                        FleetHomeWidgetDetail(title: "EFFICIENCY", symbol: "leaf", measurement: efficiency, unit: "J/TH")
                     }
+                    let count = "\(presentation.glance.onlineCount) of \(presentation.glance.minerCount)"
+                    FleetHomeWidgetDetail(title: "ONLINE STATUS", symbol: "server.rack",
+                        measurement: presentation.glance.isDemo ? "\(count) sample miners" : "\(count) miners online")
                 }
-                FleetHomeWidgetMetric(title: "ONLINE STATUS", symbol: "server.rack",
-                    value: "\(presentation.glance.onlineCount) of \(presentation.glance.minerCount)",
-                    unit: presentation.glance.isDemo ? "sample miners" : "miners online", unitFont: .caption)
                 Spacer(minLength: 0)
                 FleetHomeWidgetFooter(presentation: presentation, refresh: refresh, fullDate: true, showsOnlineCount: false)
             } else {
@@ -390,24 +401,26 @@ private struct FleetHomeWidgetHeader: View {
     let hasMiners: Bool
     let hasRefresh: Bool
     var badge: String?
+    var compact = false
 
     var body: some View {
         HStack(spacing: 5) {
             if hasMiners {
-                FleetWidgetBrandMark()
-                    .foregroundStyle(FleetWidgetTheme.homeAccent)
-                    .fleetWidgetAccentable(role: .brandLogo)
+                FleetHomeWidgetArtwork(size: 18)
             }
             Text(FleetWidgetBrandAssets.displayName)
-                .font(.subheadline.weight(.bold))
+                .font((compact ? Font.caption : Font.subheadline).weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .allowsTightening(true)
+                .minimumScaleFactor(0.65)
+                .layoutPriority(1)
             Spacer(minLength: 0)
             if let badge { FleetHomeWidgetBadge(title: badge) }
-            if hasRefresh { Color.clear.frame(width: 38, height: 22).accessibilityHidden(true) }
         }
+        .padding(.trailing, hasRefresh ? (compact ? 33 : 38) : 0)
         .frame(minHeight: 22)
     }
+
 }
 
 private struct FleetHomeWidgetBadge: View {
@@ -435,11 +448,12 @@ private struct FleetHomeWidgetRate: View {
     let presentation: FleetGlancePresentation
     let size: CGFloat
     var unitSpacing: CGFloat = 4
+    var compact = false
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(presentation.rateLabel)
+            Text(label)
                 .font(.caption2.monospaced().weight(.semibold))
                 .foregroundStyle(FleetWidgetTheme.homeMuted)
                 .lineLimit(1)
@@ -459,46 +473,59 @@ private struct FleetHomeWidgetRate: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .privacySensitive()
     }
+
+    private var label: String {
+        guard compact else { return presentation.rateLabel }
+        if presentation.glance.isDemo { return "SAMPLE HASHRATE" }
+        return presentation.isStale ? "SAVED HASHRATE" : "HASHRATE"
+    }
 }
 
-private struct FleetHomeWidgetMetric: View {
-    let title: String
-    let symbol: String
+private struct FleetHomeWidgetInlinePower: View {
     let value: String
-    let unit: String
-    var unitFont: Font = .subheadline
-    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 3) {
+            Image(systemName: "bolt")
+                .accessibilityHidden(true)
+            Text("\(value) W")
+                .monospacedDigit()
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(FleetWidgetTheme.homeMuted)
+        .fixedSize(horizontal: true, vertical: false)
+        .privacySensitive()
+    }
+}
+
+private struct FleetHomeWidgetDetail: View {
+    let title: String
+    let symbol: String
+    let measurement: String
+    var unit: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .foregroundStyle(renderingMode == .fullColor ? FleetWidgetTheme.homeAccent : Color.primary)
+                    .frame(width: 15)
+                    .accessibilityHidden(true)
                 Text(title)
-                    .foregroundStyle(FleetWidgetTheme.homeMuted)
             }
             .font(.caption2.monospaced().weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .foregroundStyle(FleetWidgetTheme.homeMuted)
+            Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                Text(unit)
-                    .font(unitFont.weight(.medium))
-                    .foregroundStyle(FleetWidgetTheme.homeMuted)
+                Text(measurement).monospacedDigit()
+                if let unit {
+                    Text(unit).foregroundStyle(FleetWidgetTheme.homeMuted)
+                }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            .font(.subheadline.weight(.medium))
+            .layoutPriority(1)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(renderingMode == .fullColor ? FleetWidgetTheme.homePanel : .clear,
-                    in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(renderingMode == .fullColor ? FleetWidgetTheme.homeRule : .primary.opacity(0.22))
-        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .privacySensitive()
     }
 }
@@ -506,46 +533,49 @@ private struct FleetHomeWidgetMetric: View {
 private struct FleetHomeWidgetFooter: View {
     let presentation: FleetGlancePresentation
     let refresh: FleetWidgetRefreshPresentation?
-    var stacked = false
+    var compact = false
     var fullDate = false
     var showsOnlineCount = true
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             Rectangle()
                 .fill(renderingMode == .fullColor ? FleetWidgetTheme.homeRule : .primary.opacity(0.22))
                 .frame(height: 1)
                 .accessibilityHidden(true)
-            if stacked {
-                VStack(alignment: .leading, spacing: 3) {
-                    status
-                    timestamp
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if showsOnlineCount || refresh?.message != nil || presentation.isStale || presentation.glance.isDemo {
+                    Text(status)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    if showsOnlineCount || refresh?.message != nil || presentation.isStale || presentation.glance.isDemo {
-                        status
-                        Spacer(minLength: 0)
-                    }
-                    timestamp.fixedSize()
+                if !presentation.glance.isDemo {
+                    Spacer(minLength: 0)
+                    FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: !fullDate, showsIcon: !compact)
+                        .fixedSize()
                 }
             }
         }
         .font(.caption2.weight(.medium))
         .foregroundStyle(FleetWidgetTheme.homeMuted)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var status: some View {
-        Text(refresh?.message ?? presentation.status)
-            .lineLimit(2)
-            .minimumScaleFactor(0.8)
-    }
-
-    @ViewBuilder
-    private var timestamp: some View {
-        if !presentation.glance.isDemo {
-            FleetWidgetTimestamp(date: presentation.glance.updatedAt, compact: !fullDate)
+    private var status: String {
+        // Keep the provider's full explanation in the accessibility summary and action
+        // hint. The footer is one line: state on the left and the saved time on the right.
+        switch refresh?.message {
+        case FleetWidgetRefreshOutcome.unavailable.widgetMessage: return "Refresh failed"
+        case FleetWidgetRefreshOutcome.cancelled.widgetMessage: return "Refresh stopped"
+        case FleetWidgetRefreshOutcome.timedOut.widgetMessage: return "Timed out"
+        case FleetWidgetRefreshOutcome.needsSetup.widgetMessage: return "Set up refresh"
+        case FleetWidgetRefreshOutcome.busy.widgetMessage: return "Try again soon"
+        case "Auto refresh · waiting for iOS": return "Waiting for iOS"
+        case let message?: return message
+        case nil:
+            if presentation.glance.isDemo { return "Sample data" }
+            return presentation.isStale ? "Saved reading" : presentation.status
         }
     }
 }
@@ -557,6 +587,7 @@ private struct FleetHomeWidgetArtwork: View {
         FleetWidgetBrandMark(size: size)
             .foregroundStyle(FleetWidgetTheme.homeAccent)
             .fleetWidgetAccentable(role: .brandLogo)
+            .fixedSize()
     }
 }
 
