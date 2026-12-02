@@ -60,3 +60,14 @@ struct FleetWidgetBrandMark: View {
         }
     }
 }
+
+struct FleetHomeWidgetArtwork: View {
+    let size: CGFloat
+
+    var body: some View {
+        FleetWidgetBrandMark(size: size)
+            .foregroundStyle(FleetWidgetTheme.homeAccent)
+            .fleetWidgetAccentable(role: .brandLogo)
+            .fixedSize()
+    }
+}

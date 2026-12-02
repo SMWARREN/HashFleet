@@ -420,7 +420,6 @@ private struct FleetHomeWidgetHeader: View {
         .padding(.trailing, hasRefresh ? (compact ? 33 : 38) : 0)
         .frame(minHeight: 22)
     }
-
 }
 
 private struct FleetHomeWidgetBadge: View {
@@ -577,17 +576,6 @@ private struct FleetHomeWidgetFooter: View {
             if presentation.glance.isDemo { return "Sample data" }
             return presentation.isStale ? "Saved reading" : presentation.status
         }
-    }
-}
-
-private struct FleetHomeWidgetArtwork: View {
-    let size: CGFloat
-
-    var body: some View {
-        FleetWidgetBrandMark(size: size)
-            .foregroundStyle(FleetWidgetTheme.homeAccent)
-            .fleetWidgetAccentable(role: .brandLogo)
-            .fixedSize()
     }
 }
 
