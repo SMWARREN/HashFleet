@@ -332,16 +332,12 @@ struct FleetChainCard: View {
         let odds = problem.map { ChainObservation.OddsReading(summary: $0) }
             ?? ChainObservation.oddsReading(hashrateHPS: rate, difficulty: difficulty,
                                             fresh: fresh, duration: selectedOddsWindow.duration)
-        let price = row.usd
-            .map { $0.formatted(.currency(code: "USD").precision(.significantDigits(3))) } ?? "Unavailable"
-        let priceFresh = row.priceFresh
-        let usd = row.usd
         let miners = row.miners
         let displayedTicker = compactPreview ? ticker : (insights.coinMarkets[coin]?.ticker ?? ticker)
         let reward = row.reward.map {
             $0.formatted(.number.precision(.fractionLength(0...(coin == .xec ? 2 : 8)))) + " " + ticker
         } ?? "Unavailable"
-        let valuePerBlock = ChainObservation.blockValueUSD(reward: row.reward, priceUSD: usd, priceFresh: priceFresh)
+        let valuePerBlock = ChainObservation.blockValueUSD(reward: row.reward, priceUSD: row.usd, priceFresh: row.priceFresh)
             .map(blockValueText)
         return Group {
             if compactPreview {
@@ -352,22 +348,21 @@ struct FleetChainCard: View {
                         chainIdentity(coin: coin, ticker: displayedTicker, miners: miners)
                         Text(odds.fullLabel).fleetFont(.caption).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        chainPrice(price, usd: usd, fresh: priceFresh)
+                        standardBlockReward(reward, valuePerBlock: valuePerBlock)
                     }
                     VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                         chainIdentity(coin: coin, ticker: displayedTicker, miners: miners)
                         Text(odds.fullLabel).fleetFont(.caption).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                        chainPrice(price, usd: usd, fresh: priceFresh)
+                        standardBlockReward(reward, valuePerBlock: valuePerBlock)
                     }
                 }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            (compactPreview ? "Block reward \(reward). \(valuePerBlock ?? unavailableBlockValue). " : "") +
+            "Block reward \(reward). \(valuePerBlock ?? unavailableBlockValue). " +
                 "\(displayedTicker), \(miners) active miners, hashrate \(InsightsFormat.hashrate(rate)), " +
                 "Full-time \(selectedOddsWindow.title) scenario, rotation not applied. Chance \(odds.fullLabel). " +
-                (compactPreview ? "" : "Price \(price)\(priceFresh ? "" : ", stale or unavailable"). ") +
                 "Difficulty \(difficulty.map(InsightsFormat.compact) ?? "unavailable"), " +
                 "height \(row.height.map(FleetFormat.blockHeight) ?? "unavailable"). " +
                 "\(row.source)\(fresh ? "" : ", stale or unavailable")."
@@ -385,8 +380,7 @@ struct FleetChainCard: View {
                 Text(reward).fleetFont(.subheadline, weight: .bold).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(valuePerBlock ?? unavailableBlockValue).fleetFont(.caption, weight: .medium).monospacedDigit()
-                .foregroundStyle(valuePerBlock == nil ? cardSecondary : FleetTheme.accent)
+            blockValue(valuePerBlock)
         }
         let chance = VStack(alignment: .leading, spacing: 1) {
             Text("\(selectedOddsWindow.title) chance").fleetFont(.caption2).foregroundStyle(cardSecondary)
@@ -437,10 +431,18 @@ struct FleetChainCard: View {
         }
     }
 
-    private func chainPrice(_ price: String, usd: Double?, fresh: Bool) -> some View {
-        Text(price + (usd != nil && !fresh ? " · stale" : ""))
-            .fleetFont(.caption2)
-            .foregroundStyle(cardSecondary)
+    private func standardBlockReward(_ reward: String, valuePerBlock: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Block reward").fleetFont(.caption2).foregroundStyle(cardSecondary)
+            Text(reward).fleetFont(.caption, weight: .semibold).monospacedDigit()
+            blockValue(valuePerBlock)
+        }
+    }
+
+    private func blockValue(_ valuePerBlock: String?) -> some View {
+        Text(valuePerBlock ?? unavailableBlockValue)
+            .fleetFont(.caption, weight: .medium).monospacedDigit()
+            .foregroundStyle(valuePerBlock == nil ? cardSecondary : cardAccent)
     }
 
     private func brandMark(_ symbol: String, color: Color) -> some View {
