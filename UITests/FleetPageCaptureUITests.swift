@@ -248,6 +248,11 @@ extension FleetPageCaptureUITests {
             reveal(day, in: app)
             day.tap()
             XCTAssertTrue(day.isSelected)
+            let bitcoin = app.descendants(matching: .any)["dashboard.chain.BTC"].firstMatch
+            XCTAssertTrue(bitcoin.waitForExistence(timeout: 5))
+            XCTAssertTrue(bitcoin.label.contains("Block reward 3.125 BTC. ≈ $250,000 per block."), bitcoin.label)
+            XCTAssertFalse(bitcoin.label.contains("Price ") || bitcoin.label.contains("$80,000"), bitcoin.label)
+
             let action = app.buttons["dashboard.soloAssumptions"]
             reveal(action, in: app)
             XCTAssertTrue(action.isHittable)

@@ -73,7 +73,7 @@ extension FleetChainCard {
             rate: group.map { $0.rateHPS } ?? ChainObservation.freshFleetRateHPS(devices: fleet.devices, snapshots: fleet.snapshots, now: now, isDemo: fleet.isDemo),
             source: data.source,
             miners: group?.miners ?? 0,
-            reward: compactPreview ? blockReward(for: coin, now: now) : nil,
+            reward: blockReward(for: coin, now: now),
             oddsOverride: data.problem
         )
     }
