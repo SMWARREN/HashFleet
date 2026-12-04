@@ -38,9 +38,9 @@ describe('download channel contracts', () => {
 
   it('describes signed native direct Mac and separately installed terminal packages accurately', () => {
     const html = render()
-    expect(html).toContain('Direct download · v1.0.0')
+    expect(html).toContain('<h3 id="download-mac-title">Native Mac</h3><span>Direct download</span>')
     expect(html).toContain('macOS 14+ · native Mac app')
-    expect(html).toContain('Separate installation · v1.0.0')
+    expect(html).toContain('<h3 id="download-cli-title">Terminal CLI</h3><span>Separate installation</span>')
     expect(html).toContain('Apple Silicon · macOS 14+ · terminal only')
     expect(html.match(/Developer ID signed and Apple-notarized/g)).toHaveLength(2)
     expect(html).toContain('Installs independently of the Mac app.')
