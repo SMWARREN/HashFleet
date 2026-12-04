@@ -123,6 +123,10 @@ Starts only after a successful `HashFleet CI` run. It is never triggered by a pu
 3. **Exact commit.** The job checks out the planned SHA and confirms it is reachable from `main`. `prepare.sh` compiles unsigned packages in a step without signing secrets. Only afterwards does `build.sh` import the temporary signing key and sign/notarize the separate packages into `$RUNNER_TEMP/hashfleet-release`.
 4. **Publish.** `release.py publish` uploads only checksum-verified packages and opens a Homebrew pull request. Signing secrets are given only to the missing-secret preflight and signing step, never to compilation. These steps share a runner, so reviewed `main` code remains the trust boundary. The default token is given to the publish step only.
 
+The direct-download Mac build preserves bundle ID `app.hashfleet.mac` for existing
+installations. `prepare.sh` sets and verifies that ID before preparing the separate
+CLI. App Store builds retain the `app.hashfleet` project default.
+
 Releases run one at a time (`release-global`) and are never cancelled midway. A pending run may be replaced by a newer one, which is safe because planning is recomputed from `main`.
 
 ### Manual steps and limits
