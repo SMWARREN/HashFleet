@@ -30,7 +30,7 @@ export default function DownloadOptions({ links }: Readonly<{ links: ReleaseLink
     </section>
 
     <section className="download-options__section" aria-labelledby="download-mac-title">
-      <div className="download-options__section-heading"><h3 id="download-mac-title">Native Mac</h3><span>Direct download · v1.0.0</span></div>
+      <div className="download-options__section-heading"><h3 id="download-mac-title">Native Mac</h3><span>Direct download</span></div>
       <div className="download-options__row download-options__standalone" data-download="mac-direct">
         <Icon name="mac" size={23} />
         <div className="download-options__label"><strong>Apple Silicon</strong><span>macOS 14+ · native Mac app</span></div>
@@ -40,7 +40,7 @@ export default function DownloadOptions({ links }: Readonly<{ links: ReleaseLink
     </section>
 
     <section className="download-options__section download-options__section--terminal" aria-labelledby="download-cli-title">
-      <div className="download-options__section-heading"><h3 id="download-cli-title">Terminal CLI</h3><span>Separate installation · v1.0.0</span></div>
+      <div className="download-options__section-heading"><h3 id="download-cli-title">Terminal CLI</h3><span>Separate installation</span></div>
       <div className="download-options__row download-options__standalone" data-download="cli">
         <Icon name="terminal" size={23} />
         <div className="download-options__label"><strong>hashfleet</strong><span>Apple Silicon · macOS 14+ · terminal only</span></div>
