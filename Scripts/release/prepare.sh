@@ -11,15 +11,28 @@ done
 STAGE="$RUNNER_TEMP/hashfleet-unsigned"
 [[ ! -e "$STAGE" ]]
 mkdir -m 700 "$STAGE"
+# Preserve the published direct-download identity, not the App Store target default.
+DIRECT_MAC_BUNDLE_ID=app.hashfleet.mac
 xcodebuild -project HashFleet.xcodeproj -scheme HashFleetMac -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$STAGE/mac-derived" \
     -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM= \
+    PRODUCT_BUNDLE_IDENTIFIER="$DIRECT_MAC_BUNDLE_ID" \
     ARCHS=arm64 MACOSX_DEPLOYMENT_TARGET=14.0 MARKETING_VERSION="$RELEASE_VERSION" \
     CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" \
     SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HASHFLEET_DIRECT_DISTRIBUTION' build
-ditto "$STAGE/mac-derived/Build/Products/Release/Hash Fleet.app" "$STAGE/Hash Fleet.app"
-[[ ! -e "$STAGE/Hash Fleet.app/Contents/MacOS/hashfleet" ]]
-[[ ! -d "$STAGE/Hash Fleet.app/Contents/PlugIns" ]]
+APP="$STAGE/Hash Fleet.app"
+ditto "$STAGE/mac-derived/Build/Products/Release/Hash Fleet.app" "$APP"
+python3 -B - "$APP/Contents/Info.plist" "$DIRECT_MAC_BUNDLE_ID" <<'PY'
+import plistlib
+import sys
+
+info_path, expected = sys.argv[1:]
+with open(info_path, 'rb') as info:
+    if plistlib.load(info).get('CFBundleIdentifier') != expected:
+        raise SystemExit(f'Direct-download Mac bundle must use {expected}.')
+PY
+[[ ! -e "$APP/Contents/MacOS/hashfleet" ]]
+[[ ! -d "$APP/Contents/PlugIns" ]]
 swift build --scratch-path "$STAGE/cli-build" -c release --arch arm64 --force-resolved-versions --product hashfleet
 BIN="$(swift build --scratch-path "$STAGE/cli-build" -c release --arch arm64 --show-bin-path)"
 CLI="$STAGE/hashfleet-cli-$RELEASE_VERSION-macos-arm64"
