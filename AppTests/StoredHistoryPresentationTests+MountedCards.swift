@@ -40,12 +40,12 @@ extension StoredHistoryPresentationTests {
             height: 1_200,
             readiness: { view in
                 view.visibleText.contains("600")
-                    && view.visibleText.contains("1-minute average per-miner reading")
+                    && view.visibleText.contains("Hourly average per-miner reading")
             }
         )
 
         #expect(rendered.visibleText.contains("Recorded hashrate history"))
-        #expect(rendered.visibleText.contains("1-minute average per-miner reading"))
+        #expect(rendered.visibleText.contains("Hourly average per-miner reading"))
         #expect(rendered.visibleText.contains("600"))
         #expect(rendered.visibleText.contains("Isolated Gamma"))
         #expect(!rendered.visibleText.contains("Simulated hashrate history"))

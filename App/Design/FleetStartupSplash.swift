@@ -1,170 +1,130 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#else
-import AppKit
-#endif
-
-/// Continues the system launch artwork while the app loads underneath.
-/// Plays once per launch; the whole screen remains a skip target.
+/// Completes the launch artwork while the workspace initializes underneath.
 struct FleetStartupSplash: View {
     let holdForTesting: Bool
     let onContinue: () -> Void
     var previewReducedMotion = false
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    private var reduceMotion: Bool { systemReduceMotion || previewReducedMotion }
-    @State private var illuminated = false
-    @State private var revealsTitle = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var revealed = false
     @State private var completed = false
-    @State private var haloBreathing = false
-    @State private var pulseRing = false
 
-    private let amber = Color(red: 245 / 255, green: 172 / 255, blue: 38 / 255)
-    private let brandArtworkSize: CGFloat = 220
+    static func shouldPresent(isTesting: Bool) -> Bool {
+        !isTesting || ProcessInfo.processInfo.arguments.contains("--show-launch-splash")
+    }
 
-    private static let brandLoopData: Data? = {
-        guard let data = NSDataAsset(name: "HashFleetBrandLoop")?.data,
-              AnimatedWebPImage.isAnimated(data) else {
-            return nil
-        }
-        return data
-    }()
+    static var holdsForUITesting: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("--ui-testing") && arguments.contains("--ui-test-hold-splash")
+    }
+
+    static func reducesMotion(systemSetting: Bool) -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return systemSetting || (arguments.contains("--ui-testing") && arguments.contains("--ui-test-reduce-motion"))
+    }
+
+    private var reduceMotion: Bool { previewReducedMotion || Self.reducesMotion(systemSetting: systemReduceMotion) }
+    private var displaysBrand: Bool { holdForTesting || reduceMotion || revealed }
 
     var body: some View {
-        ZStack {
-            FleetTheme.canvas
-
-            if colorScheme == .dark {
-                Image("HashFleetAmbient")
-                    .renderingMode(.original)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 360, height: 360)
-                    .scaleEffect(haloBreathing && !reduceMotion ? 1.1 : 0.96)
-                    .opacity(haloBreathing && !reduceMotion ? 0.96 : 0.62)
-                    .blendMode(.screen)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: haloBreathing)
-
-                // Native ambient treatment keeps the splash premium without changing the approved miner artwork.
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [amber.opacity(0.24), amber.opacity(0.08), .clear],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: 190
-                        )
-                    )
-                    .frame(width: 360, height: 360)
-                    .scaleEffect(haloBreathing && !reduceMotion ? 1.14 : 0.92)
-                    .opacity(haloBreathing && !reduceMotion ? 1 : 0.62)
-                    .blur(radius: 4)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: haloBreathing)
-            }
-
-            Circle()
-                .stroke(amber.opacity(haloBreathing && !reduceMotion ? 0.24 : 0.1), lineWidth: 1)
-                .frame(width: 286, height: 286)
-                .scaleEffect(haloBreathing && !reduceMotion ? 1.08 : 0.94)
-                .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: haloBreathing)
-
-            // Begin at the exact 220-point storyboard size and center. The animation is
-            // loaded from a bundled data set; the approved launch art remains the fallback.
-            Group {
-                if let brandLoopData = Self.brandLoopData {
-                    AnimatedWebPImage(
-                        data: brandLoopData,
-                        isPlaying: !reduceMotion,
-                        displaySize: CGSize(width: brandArtworkSize, height: brandArtworkSize),
-                        posterName: "HashFleetLaunch"
-                    )
-                } else {
-                    Image("HashFleetLaunch")
-                        .renderingMode(.original)
-                        .resizable()
-                        .scaledToFit()
-                        .overlay {
-                            // Preserve the existing power-up accent on the static fallback.
-                            Capsule()
-                                .fill(amber)
-                                .frame(width: 37, height: 3)
-                                .shadow(color: amber.opacity(0.8), radius: 9)
-                                .position(x: 109, y: 46)
-                                .opacity(illuminated ? 0.9 : 0)
-                        }
-                }
-            }
-            .frame(width: brandArtworkSize, height: brandArtworkSize)
-            .scaleEffect(illuminated && !reduceMotion ? 1.12 : 1)
-            .accessibilityLabel("Hash Fleet miner")
-            .accessibilityIdentifier("launch.miner")
-
-            // Draw above the artwork so the expanding ring stays visible around the miner.
-            Circle()
-                .strokeBorder(amber.opacity(0.5), lineWidth: 2)
-                .frame(width: 300, height: 300)
-                .scaleEffect(pulseRing && !reduceMotion ? 1.22 : 0.98)
-                .opacity(pulseRing && !reduceMotion ? 0 : 0.58)
-                .animation(.easeOut(duration: 2.2).repeatForever(autoreverses: false), value: pulseRing)
-
-            VStack(spacing: 8) {
-                Text("HASH FLEET")
-                    .fleetFont(.largeTitle, weight: .semibold, design: .rounded)
-                    .tracking(4)
-                    .foregroundStyle(FleetTheme.ink)
-                Text("Your miners. One fleet.")
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            .offset(y: 150 + (revealsTitle || reduceMotion ? 0 : 8))
-            .opacity(revealsTitle ? 1 : 0)
-            .accessibilityHidden(!revealsTitle)
+        GeometryReader { viewport in
+            composition(viewport.size)
+                .padding(.horizontal, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
+        .background {
+            FleetTheme.canvas.overlay {
+                FleetWelcomeLighting(placement: .page)
+                    .opacity(displaysBrand ? 1 : 0)
+            }
+        }
         .overlay {
             Button(action: finish) {
-                Color.clear.contentShape(Rectangle())
+                Rectangle().fill(.clear).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            #if os(macOS)
+            .keyboardShortcut(.cancelAction)
+            #endif
             .accessibilityLabel("Open Hash Fleet")
             .accessibilityHint("Skip the introduction")
             .accessibilityIdentifier("launch.continue")
         }
+        .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("launch.splash")
         .task {
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                    haloBreathing = true
-                }
-                withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
-                    pulseRing = true
-                }
-            }
-            // The existing held screenshot mode retains the exact launch-screen frame.
             guard !holdForTesting else { return }
+            if !reduceMotion {
+                withAnimation(.easeOut(duration: 0.36)) { revealed = true }
+            }
             do {
-                if reduceMotion {
-                    revealsTitle = true
-                    try await Task.sleep(for: .milliseconds(450))
-                } else {
-                    withAnimation(.easeInOut(duration: 0.65)) { illuminated = true }
-                    try await Task.sleep(for: .milliseconds(250))
-                    withAnimation(.easeOut(duration: 0.45)) { revealsTitle = true }
-                    try await Task.sleep(for: .milliseconds(650))
-                    withAnimation(.easeOut(duration: 0.4)) { illuminated = false }
-                    try await Task.sleep(for: .milliseconds(500))
-                }
+                try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 1250))
                 try Task.checkCancellation()
                 finish()
             } catch {
-                // Leaving or skipping the splash cancels its sequence.
+                // Disappearing cancels the automatic continuation.
             }
         }
+    }
+
+    @ViewBuilder private func composition(_ viewport: CGSize) -> some View {
+        if viewport.width >= 720 && !dynamicTypeSize.isAccessibilitySize {
+            HStack(spacing: 78) {
+                wordmark(wide: true)
+                artwork(size: min(310, max(150, viewport.height * 0.57)))
+            }
+        } else {
+            let wordmarkGap: CGFloat = 48
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 0) {
+                    // Balance the lockup below the art to match the iPhone storyboard center.
+                    wordmark(wide: false)
+                        .padding(.bottom, wordmarkGap)
+                        .hidden()
+                        .accessibilityHidden(true)
+                    artwork(size: 220)
+                    wordmark(wide: false)
+                        .padding(.top, wordmarkGap)
+                }
+                VStack(spacing: 20) {
+                    artwork(size: min(168, max(80, viewport.height * 0.37)))
+                    wordmark(wide: false)
+                }
+            }
+        }
+    }
+
+    private func artwork(size: CGFloat) -> some View {
+        FleetSplashMinerArtwork(size: size, showsLighting: displaysBrand, animates: !reduceMotion && scenePhase == .active)
+    }
+
+    private func wordmark(wide: Bool) -> some View {
+        VStack(alignment: wide ? .leading : .center, spacing: 8) {
+            Capsule()
+                .fill(FleetWelcomeLighting.amber)
+                .frame(width: wide ? 44 : 32, height: 3)
+                .accessibilityHidden(true)
+            Text("Hash Fleet")
+                .font(.system(
+                    size: FleetTypography.pointSize(for: .largeTitle, category: dynamicTypeSize) * (wide ? 1.65 : 1.17),
+                    weight: .bold
+                ))
+                .tracking(wide ? -1.8 : -1.1)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("launch.wordmark")
+            Text("Your miners. One clear view.")
+                .fleetFont(wide ? .title3 : .body)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+        .multilineTextAlignment(wide ? .leading : .center)
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(displaysBrand ? 1 : 0)
+        .accessibilityHidden(!displaysBrand)
     }
 
     private func finish() {
@@ -174,42 +134,12 @@ struct FleetStartupSplash: View {
     }
 }
 
-private struct FleetSplashPreview: View {
-    var reducedMotion = false
-    @State private var replayID = UUID()
-    @State private var finished = false
-
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if !finished {
-                FleetStartupSplash(holdForTesting: false, onContinue: {
-                    withAnimation(reducedMotion ? nil : .easeOut(duration: 0.25)) { finished = true }
-                }, previewReducedMotion: reducedMotion)
-                .id(replayID)
-                .transition(.opacity)
-            } else {
-                Button("Replay splash") {
-                    replayID = UUID()
-                    finished = false
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-            }
-        }
-    }
-}
-
-#Preview("Splash · replay") {
-    FleetSplashPreview()
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Splash · reduced motion") {
-    FleetSplashPreview(reducedMotion: true)
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Splash · launch match") {
+#Preview("Splash · Dark") {
     FleetStartupSplash(holdForTesting: true, onContinue: {})
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Splash · Light, Reduce Motion") {
+    FleetStartupSplash(holdForTesting: true, onContinue: {}, previewReducedMotion: true)
+        .preferredColorScheme(.light)
 }

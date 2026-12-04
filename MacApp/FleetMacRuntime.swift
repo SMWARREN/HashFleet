@@ -47,6 +47,7 @@ final class FleetMacRuntime {
                          forKey: FleetPreferences.Keys.appearance)
             #if DEBUG
             FleetStore.seedLoopbackReviewFixture(defaults: defaults, arguments: arguments)
+            FleetStore.seedUnreadableStorageTestFixture(defaults: defaults, arguments: arguments)
             FleetPreferences.seedDashboardTestFixture(defaults: defaults, arguments: arguments)
             #endif
         } else {

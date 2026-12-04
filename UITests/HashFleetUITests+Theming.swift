@@ -11,34 +11,42 @@ struct DashboardRegions {
 
 /// Appearance switching and theming acceptance tests for HashFleetUITests.
 extension HashFleetUITests {
-    func testBundledBrandLoopChangesFanPixelsOnTheHeldSplash() throws {
+    func testHeldSplashAnimatesMinerAndRingsInBothAppearances() throws {
         let app = XCUIApplication()
         defer { app.terminate() }
-        app.launchArguments = ["--ui-testing", "--show-launch-splash", "--ui-test-hold-splash"]
+        for appearance in ["dark", "light"] {
+            app.launchArguments = ["--ui-testing", "--show-launch-splash", "--ui-test-hold-splash"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+
+            let miner = app.images["launch.miner"]
+            XCTAssertTrue(miner.waitForExistence(timeout: 5))
+            let first = try splashAnimationCrops(from: app.screenshot().image, app: app, miner: miner)
+            Thread.sleep(forTimeInterval: 0.30)
+            let second = try splashAnimationCrops(from: app.screenshot().image, app: app, miner: miner)
+
+            XCTAssertNotEqual(first.fan, second.fan, "The fan should spin in \(appearance) mode.")
+            XCTAssertNotEqual(first.housing, second.housing, "The miner housing should move in \(appearance) mode.")
+            XCTAssertNotEqual(first.rings, second.rings, "The rings should animate in \(appearance) mode.")
+            app.terminate()
+        }
+    }
+
+    func testHeldSplashKeepsArtworkStillWithReduceMotion() throws {
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        app.launchArguments = ["--ui-testing", "--show-launch-splash", "--ui-test-hold-splash", "--ui-test-reduce-motion"]
         app.launch()
 
-        let splash = app.descendants(matching: .any)["launch.splash"]
-        XCTAssertTrue(splash.waitForExistence(timeout: 5))
         let miner = app.images["launch.miner"]
         XCTAssertTrue(miner.waitForExistence(timeout: 5))
-
-        let firstFanCapture = try fanCrop(
-            from: app.screenshot().image,
-            app: app,
-            miner: miner
-        )
-        Thread.sleep(forTimeInterval: 0.3)
-        let secondFanCapture = try fanCrop(
-            from: app.screenshot().image,
-            app: app,
-            miner: miner
-        )
-
-        XCTAssertNotEqual(
-            firstFanCapture,
-            secondFanCapture,
-            "The bundled animated WebP should change visible fan pixels while the splash is held"
-        )
+        XCTAssertTrue(app.staticTexts["launch.wordmark"].exists)
+        let first = try splashAnimationCrops(from: app.screenshot().image, app: app, miner: miner)
+        Thread.sleep(forTimeInterval: 0.30)
+        let second = try splashAnimationCrops(from: app.screenshot().image, app: app, miner: miner)
+        XCTAssertEqual(first.fan, second.fan)
+        XCTAssertEqual(first.housing, second.housing)
+        XCTAssertEqual(first.rings, second.rings)
     }
 
     func testWelcomeBitsyWavesOnTheEmptyDashboard() throws {
@@ -128,7 +136,8 @@ extension HashFleetUITests {
             Thread.sleep(forTimeInterval: 0.23)
             let second = try elementCrop(from: app.screenshot().image, app: app, element: cluster)
             XCTAssertNotEqual(first, second, "Opening Add Miner must start the fans without tapping the picture")
-            XCTAssertTrue(app.buttons["addMiner.discoveryStart"].exists)
+            XCTAssertTrue(app.buttons["addMiner.allowLocalNetwork"].exists)
+            XCTAssertFalse(app.buttons["addMiner.discoveryStart"].exists)
             XCTAssertFalse(app.buttons["addMiner.discoveryCancel"].exists, "Artwork playback must never start network discovery")
             recordScreenshot("Add Miner three-miner picture presentation \(presentation)", app: app)
             app.buttons["addMiner.dismiss"].tap()
@@ -252,12 +261,11 @@ extension HashFleetUITests {
         }
         XCTAssertTrue(cluster.isHittable, "The three-miner art should remain reachable.")
         XCTAssertLessThanOrEqual(cluster.frame.maxX, app.frame.maxX + 1, "The miner art must not clip off screen.")
-        // The section heading must not be squeezed beside the art into one word per line.
-        let heading = app.staticTexts["Start with your local hardware"]
-        XCTAssertTrue(heading.exists)
-        XCTAssertGreaterThan(heading.frame.width, app.frame.width * 0.6, heading.debugDescription)
-        XCTAssertLessThanOrEqual(cluster.frame.maxY, heading.frame.minY + 1,
-                                 "At accessibility sizes the art remains above the heading with Bitsy.")
+        let guide = app.buttons["onboarding.hardwareGuide"]
+        XCTAssertTrue(guide.exists)
+        XCTAssertGreaterThan(guide.frame.width, app.frame.width * 0.6, guide.debugDescription)
+        XCTAssertLessThanOrEqual(cluster.frame.maxY, guide.frame.minY + 1,
+                                 "At accessibility sizes the art remains above the hardware guide.")
         recordScreenshot("Welcome at Accessibility XXXL", app: app)
     }
 
@@ -283,25 +291,22 @@ extension HashFleetUITests {
         XCTAssertFalse(banner.waitForExistence(timeout: 2))
     }
 
-    func testBitsyGuidesPopulatedDemoDashboard() {
+    func testDemoDashboardLabelsSimulatedReadingsAndKeepsMinerArtwork() {
         let app = XCUIApplication()
         defer { app.terminate() }
         app.launchArguments = ["--demo", "--ui-testing"]
         app.launch()
 
-        let bitsy = app.descendants(matching: .any)["dashboard.bitsy"]
-        XCTAssertTrue(bitsy.waitForExistence(timeout: 10))
-        for _ in 0..<12 where !bitsy.isHittable { app.swipeUp() }
-        XCTAssertTrue(bitsy.isHittable)
-        XCTAssertTrue(bitsy.label.localizedCaseInsensitiveContains("Bitsy"), bitsy.label)
-        XCTAssertTrue(bitsy.label.localizedCaseInsensitiveContains("sample miner"), bitsy.label)
-        XCTAssertTrue(bitsy.label.localizedCaseInsensitiveContains("never change your hardware"), bitsy.label)
-        recordScreenshot("Bitsy guide retained below primary fleet tools", app: app)
+        let notice = app.descendants(matching: .any)["dashboard.bitsy"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertTrue(notice.isHittable)
+        XCTAssertTrue(notice.label.localizedCaseInsensitiveContains("simulated readings"), notice.label)
+        XCTAssertTrue(app.buttons["dashboard.exitDemo"].exists)
         let miners = app.descendants(matching: .any)["dashboard.fleetArtwork"]
         XCTAssertTrue(miners.waitForExistence(timeout: 5), "The populated dashboard also shows three animated miners.")
         for _ in 0..<12 where !miners.isHittable { app.swipeDown() }
         XCTAssertTrue(miners.isHittable)
-        recordScreenshot("Compact artwork on the chart-first fleet dashboard", app: app)
+        recordScreenshot("Miner artwork and simulated readings on the demo dashboard", app: app)
     }
 
     func testPopulatedDashboardThreeMinerFansAnimateOnTap() throws {
@@ -330,14 +335,14 @@ extension HashFleetUITests {
             app.launch()
             let splash = app.descendants(matching: .any)["launch.splash"]
             XCTAssertTrue(splash.waitForExistence(timeout: 5))
-            XCTAssertFalse(app.staticTexts["launch.wordmark"].exists)
+            XCTAssertTrue(app.staticTexts["launch.wordmark"].exists)
             let miner = app.images["launch.miner"]
             XCTAssertTrue(miner.exists)
             XCTAssertEqual(miner.frame.midX, app.frame.midX, accuracy: 1)
             XCTAssertEqual(miner.frame.midY, app.frame.midY, accuracy: 1)
             XCTAssertEqual(miner.frame.width, 220, accuracy: 1)
             XCTAssertEqual(miner.frame.height, 220, accuracy: 1)
-            let splashRegion = CGRect(x: 20, y: app.frame.midY, width: 5, height: 5)
+            let splashRegion = CGRect(x: app.frame.maxX - 24, y: app.frame.height * 0.20, width: 5, height: 5)
             let background = try sampleRegionRGB(app, in: splashRegion)
             let expectedBackground = mode == "Dark"
                 ? RGBSample(r: 2.0 / 255.0, g: 9.0 / 255.0, b: 12.0 / 255.0)
@@ -345,7 +350,7 @@ extension HashFleetUITests {
             XCTAssertEqual(background.r, expectedBackground.r, accuracy: 0.03)
             XCTAssertEqual(background.g, expectedBackground.g, accuracy: 0.03)
             XCTAssertEqual(background.b, expectedBackground.b, accuracy: 0.03)
-            recordScreenshot("\(mode) mode adaptive logo-only splash", app: app)
+            recordScreenshot("Launch splash - \(mode)", app: app)
             app.buttons["launch.continue"].tap()
             XCTAssertTrue(app.buttons["dashboard.addMiner"].waitForExistence(timeout: 5))
             XCTAssertFalse(splash.exists)
@@ -357,28 +362,32 @@ extension HashFleetUITests {
         }
     }
 
-    private func fanCrop(
+    private func splashAnimationCrops(
         from screenshot: UIImage,
         app: XCUIApplication,
         miner: XCUIElement
-    ) throws -> Data {
+    ) throws -> (fan: Data, housing: Data, rings: Data) {
         let screenImage = try XCTUnwrap(screenshot.cgImage)
         let scaleX = CGFloat(screenImage.width) / app.frame.width
         let scaleY = CGFloat(screenImage.height) / app.frame.height
-        let fanRegion = CGRect(
-            x: miner.frame.midX - 54,
-            y: miner.frame.midY - 54,
-            width: 108,
-            height: 108
+        let frame = miner.frame
+
+        func crop(_ region: CGRect) throws -> Data {
+            let pixels = CGRect(
+                x: (frame.midX + region.minX) * scaleX,
+                y: (frame.midY + region.minY) * scaleY,
+                width: region.width * scaleX,
+                height: region.height * scaleY
+            ).integral
+            let image = try XCTUnwrap(screenImage.cropping(to: pixels))
+            return try XCTUnwrap(UIImage(cgImage: image).pngData())
+        }
+
+        return (
+            fan: try crop(CGRect(x: -42, y: -26, width: 88, height: 96)),
+            housing: try crop(CGRect(x: -40, y: -100, width: 80, height: 45)),
+            rings: try crop(CGRect(x: -159, y: -48, width: 50, height: 96))
         )
-        let pixels = CGRect(
-            x: fanRegion.minX * scaleX,
-            y: fanRegion.minY * scaleY,
-            width: fanRegion.width * scaleX,
-            height: fanRegion.height * scaleY
-        ).integral
-        let crop = try XCTUnwrap(screenImage.cropping(to: pixels))
-        return try XCTUnwrap(UIImage(cgImage: crop).pngData())
     }
 
     private func elementCrop(

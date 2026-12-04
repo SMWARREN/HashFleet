@@ -48,13 +48,26 @@ struct FleetWidgetBrandMark: View {
 
     var body: some View {
         let isTemplate = monochrome || renderingMode != .fullColor
-        let assetName = FleetWidgetBrandAssets.assetName(monochrome: isTemplate)
-        Image(assetName, bundle: FleetWidgetBrandAssets.bundle)
-            .renderingMode(isTemplate ? .template : .original)
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .widgetAccentable(isTemplate)
-            .accessibilityHidden(true)
+        if let thumbnail = FleetWidgetBrandAssets.thumbnail(monochrome: isTemplate,
+            colorScheme: colorScheme, pointSize: size, displayScale: displayScale) {
+            Image(uiImage: thumbnail)
+                .renderingMode(isTemplate ? .template : .original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .widgetAccentable(isTemplate)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct FleetHomeWidgetArtwork: View {
+    let size: CGFloat
+
+    var body: some View {
+        FleetWidgetBrandMark(size: size)
+            .foregroundStyle(FleetWidgetTheme.homeAccent)
+            .fleetWidgetAccentable(role: .brandLogo)
+            .fixedSize()
     }
 }

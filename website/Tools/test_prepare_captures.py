@@ -131,11 +131,9 @@ class WatchCaptureTests(unittest.TestCase):
             (root / 'Tools').mkdir()
             source = Path(tmp) / 'src'
             source.mkdir()
-            data = png(368, 448)
-            for filename in ['25841F69-45BC-4010-A1FF-C0D7D8B64942.png', '49E589CD-EAEA-4547-9358-901858745AC8.png',
-                             '1D80807F-A78A-4236-9191-C715D384502B.png', 'EE2DAA4F-4824-4BA9-BF67-53CDF11CB006.png',
-                             '242E3D7F-553F-4237-BA42-DDF1B4C954F6.png']:
-                (source / filename).write_bytes(data)
+            data = png(416, 496)
+            for capture_id in ['watch-fleet', 'watch-miner', 'watch-status', 'watch-discovery', 'watch-add']:
+                (source / f'{capture_id}.png').write_bytes(data)
             first = self.run_script(root, source)
             self.assertEqual(first['native_captures'], 5)
             # Running again reuses identical existing copies, then verify matches the manifest.

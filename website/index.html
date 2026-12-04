@@ -4,26 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#080b0c" />
-    <meta name="description" content="Free, open-source Bitaxe and Naja mining management. Monitor ESP-Miner / AxeOS hashrate, temperature and power with native Apple apps and a Mac terminal CLI." />
+    <meta name="description" content="Free, open-source miner monitoring for Bitaxe, Naja, NerdQAxe, Canaan Avalon, Hammer Thor X1, and Thor P2. Check firmware support, readings, and available controls." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="HashFleet" />
-    <meta property="og:title" content="HashFleet | Free Bitaxe Mining Management Software" />
-    <meta property="og:description" content="Free, open-source Bitaxe and Naja mining management. Monitor ESP-Miner / AxeOS hashrate, temperature and power with native Apple apps and a Mac terminal CLI." />
+    <meta property="og:title" content="HashFleet | ASIC Miner Monitoring for Bitaxe, Avalon &amp; ThorOS" />
+    <meta property="og:description" content="Free, open-source miner monitoring for Bitaxe, Naja, NerdQAxe, Canaan Avalon, Hammer Thor X1, and Thor P2. Check firmware support, readings, and available controls." />
     <meta property="og:url" content="https://hashfleet.app/" />
-    <meta property="og:image" content="https://hashfleet.app/social-card.png" />
-    <meta property="og:image:width" content="1024" />
-    <meta property="og:image:height" content="1024" />
-    <meta property="og:image:alt" content="Hash Fleet mining companion artwork" />
+    <meta property="og:image" content="https://hashfleet.app/images/social-card-hero.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hash Fleet dashboards for Mac, iPhone, and Apple Watch beside the CLI and Bitsy" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="HashFleet | Free Bitaxe Mining Management Software" />
-    <meta name="twitter:description" content="Free, open-source Bitaxe and Naja mining management. Monitor ESP-Miner / AxeOS hashrate, temperature and power with native Apple apps and a Mac terminal CLI." />
-    <meta name="twitter:image" content="https://hashfleet.app/social-card.png" />
-    <meta name="twitter:image:alt" content="Hash Fleet mining companion artwork" />
+    <meta name="twitter:title" content="HashFleet | ASIC Miner Monitoring for Bitaxe, Avalon &amp; ThorOS" />
+    <meta name="twitter:description" content="Free, open-source miner monitoring for Bitaxe, Naja, NerdQAxe, Canaan Avalon, Hammer Thor X1, and Thor P2. Check firmware support, readings, and available controls." />
+    <meta name="twitter:image" content="https://hashfleet.app/images/social-card-hero.png" />
+    <meta name="twitter:image:alt" content="Hash Fleet dashboards for Mac, iPhone, and Apple Watch beside the CLI and Bitsy" />
     <link rel="canonical" href="https://hashfleet.app/" />
     <link rel="describedby" href="https://hashfleet.app/llms.txt" type="text/plain" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>HashFleet | Free Bitaxe Mining Management Software</title>
+    <link rel="stylesheet" href="/src/site-launch.css" />
+    <title>HashFleet | ASIC Miner Monitoring for Bitaxe, Avalon &amp; ThorOS</title>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -42,13 +43,22 @@
             "name": "HashFleet",
             "alternateName": "Hash Fleet",
             "url": "https://hashfleet.app/",
-            "description": "Free, open-source mining management for Bitaxe and Naja miners running compatible ESP-Miner / AxeOS firmware. Monitor hashrate, temperatures, reported power, shares and uptime. Available readings and controls depend on hardware and firmware.",
+            "description": "Free, open-source ASIC miner monitoring and firmware-specific controls. Monitor reported hashrate, temperatures, power, shares, and uptime across supported miners.",
+            "featureList": [
+              "Bitaxe and Naja miners with ESP-Miner or AxeOS",
+              "Hammer Thor X1 and Thor P2 with ThorOS",
+              "Canaan Avalon Nano 3, Nano 3S, and compatible A10-series miners",
+              "NerdQAxe, NerdOctaxe, Bitfortun BS-1, BitForge, and NMAxe",
+              "AxeForge, Harlo OS, and WarpAxe on compatible boards",
+              "Read-only monitoring for Braiins BMM 101, supported Braiins firmware, and compatible LuxOS Antminers",
+              "Fleet status and monitoring from the terminal with the Hash Fleet CLI"
+            ],
             "applicationCategory": "UtilitiesApplication",
             "operatingSystem": ["macOS", "iOS", "iPadOS", "watchOS"],
             "isAccessibleForFree": true,
             "license": "https://github.com/SMWARREN/HashFleet/blob/main/LICENSE",
             "sameAs": "https://github.com/SMWARREN/HashFleet",
-            "image": "https://hashfleet.app/social-card.png",
+            "image": "https://hashfleet.app/images/social-card-hero.png",
             "offers": {
               "@type": "Offer",
               "price": "0",
@@ -61,7 +71,14 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div class="site-launch" id="site-launch" role="status" aria-label="Loading Hash Fleet">
+      <div class="site-launch-content" aria-hidden="true">
+        <div class="site-launch-mark"><img src="/images/launch-miner.webp" width="480" height="480" alt="" fetchpriority="high" /></div>
+        <div class="site-launch-caption"><strong>Hash Fleet</strong><span>Your miners. One clear view.</span></div>
+      </div>
+    </div>
+    <noscript><style>.site-launch { display: none; }</style><p>Enable JavaScript to open the Hash Fleet website.</p></noscript>
+    <div id="root" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

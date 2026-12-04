@@ -23,6 +23,7 @@ let package = Package(
         .target(name: "HashFleetWatchCore"),
         .testTarget(name: "HashFleetWatchCoreTests", dependencies: ["HashFleetWatchCore"]),
         .executableTarget(name: "hashfleet", dependencies: ["HashFleetCore"]),
-        .testTarget(name: "HashFleetCoreTests", dependencies: ["HashFleetCore"])
+        .testTarget(name: "HashFleetCoreTests", dependencies: ["HashFleetCore"]),
+        .testTarget(name: "HashFleetCLITests", dependencies: ["hashfleet", "HashFleetCore"])
     ]
 )

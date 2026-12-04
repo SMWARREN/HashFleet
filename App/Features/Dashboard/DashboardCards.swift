@@ -131,16 +131,63 @@ struct FleetHeroCard: View {
     var sourceTitle: String = "SHA-256"
     var compact: Bool = false
     var numberFirst: Bool = false
+    var adaptiveSurface = false
+    var fillsRow = false
     @ScaledMetric(relativeTo: .title2) private var valueSize = 38.0
     @ScaledMetric(relativeTo: .largeTitle) private var numberFirstSize = 44.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private var secondaryInk: Color { adaptiveSurface ? FleetTheme.secondary : FleetTheme.panelSecondary }
+    private var headingInk: Color { adaptiveSurface ? FleetTheme.accent : FleetTheme.panelAccent }
+
     var body: some View {
-        if numberFirst {
+        if adaptiveSurface {
+            adaptiveContent
+        } else if numberFirst {
             numberFirstContent
         } else {
             panelContent
+        }
+    }
+
+    private var adaptiveContent: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        return VStack(alignment: .leading, spacing: 10) {
+            heroHeading
+            if let note = FleetReadingCaption.hashrate(hashrate) {
+                Text(note)
+                    .fleetFont(.footnote)
+                    .foregroundStyle(secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("dashboard.fleetHashrateNote")
+            }
+            Divider().accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    fleetStatus
+                    powerStatus
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    fleetStatus
+                    powerStatus
+                }
+            }
+            .foregroundStyle(secondaryInk)
+        }
+        .foregroundStyle(FleetTheme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(compact ? 16 : 20)
+        .frame(maxHeight: fillsRow ? .infinity : nil)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(colors: [FleetWelcomeLighting.amber.opacity(0.42), FleetTheme.separator,
+                                        FleetWelcomeLighting.amber.opacity(0.20)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .allowsHitTesting(false)
         }
     }
 
@@ -217,13 +264,15 @@ struct FleetHeroCard: View {
     }
 
     private var heroHeading: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: adaptiveSurface ? .center : .top, spacing: 8) {
             headline
             if !dynamicTypeSize.isAccessibilitySize {
                 Spacer(minLength: 0)
                 FleetLoadAnimatedArt(
                     loop: .fleetCluster,
-                    size: CGSize(width: 72, height: 50),
+                    size: adaptiveSurface ? CGSize(width: compact ? 112 : 140, height: compact ? 75 : 94)
+                        : CGSize(width: 72, height: 50),
+                    verticalCrop: adaptiveSurface ? 5 : 0,
                     accessibilityIdentifier: "dashboard.fleetArtwork"
                 )
             }
@@ -232,12 +281,12 @@ struct FleetHeroCard: View {
 
     private var headline: some View {
         VStack(alignment: .leading, spacing: numberFirst ? 2 : 4) {
-            Text(isDemo && !numberFirst ? "Sample fleet hashrate" : "Fleet hashrate")
+            Text(isDemo && (adaptiveSurface || !numberFirst) ? "Sample fleet hashrate" : "Fleet hashrate")
                 .fleetFont(numberFirst ? .subheadline : .headline, weight: numberFirst ? .semibold : nil)
-                .foregroundStyle(FleetTheme.panelAccent)
+                .foregroundStyle(headingInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if !numberFirst { sourceLabel }
+            if adaptiveSurface || !numberFirst { sourceLabel }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     rateValue
@@ -257,7 +306,7 @@ struct FleetHeroCard: View {
     private var sourceLabel: some View {
         Text(sourceTitle)
             .fleetFont(numberFirst ? .caption : .footnote, weight: .medium)
-            .foregroundStyle(FleetTheme.panelSecondary)
+            .foregroundStyle(secondaryInk)
             .accessibilityIdentifier("dashboard.hashrateSource")
     }
 
@@ -288,8 +337,9 @@ struct FleetHeroCard: View {
         } else if hashrate.hasReading {
             let value = FleetFormat.hashrate(hashrate.value)
             Text(value)
-                .font(.system(size: numberFirst ? min(numberFirstSize, 48) : min(valueSize, compact ? 80 : 90),
-                              weight: numberFirst ? .bold : .semibold, design: numberFirst ? .default : .rounded))
+                .font(.system(size: rateFontSize,
+                              weight: adaptiveSurface || numberFirst ? .bold : .semibold,
+                              design: adaptiveSurface || numberFirst ? .default : .rounded))
                 .monospacedDigit()
                 .fleetHeadlineNumericUpdate(value, reduceMotion: reduceMotion)
         } else {
@@ -298,12 +348,17 @@ struct FleetHeroCard: View {
         }
     }
 
+    private var rateFontSize: CGFloat {
+        if adaptiveSurface { return min(numberFirstSize * 1.15, 76) }
+        return numberFirst ? min(numberFirstSize, 48) : min(valueSize, compact ? 80 : 90)
+    }
+
     @ViewBuilder
     private var rateUnit: some View {
         if !isInitialLoading, hashrate.hasReading {
             Text(FleetFormat.hashrateUnit(hashrate.value))
                 .fleetFont(numberFirst ? .callout : .title3, weight: .medium)
-                .foregroundStyle(FleetTheme.panelSecondary)
+                .foregroundStyle(secondaryInk)
         }
     }
 

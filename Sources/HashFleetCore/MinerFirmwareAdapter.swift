@@ -36,7 +36,8 @@ public struct MinerDetectedIdentity: Equatable, Hashable, Sendable {
 /// 2. BitForge via `deviceModel` containing `"bitforge"` or `chiptemp1` in `/api/system/info`.
 /// 3. NerdQAxe / NerdOctaxe via `deviceModel` (`nerd`/`qaxe`/`octaxe`), `fanCount > 1`, or `currentA`.
 /// 4. Bitaxe otherwise (including Bitfortun BS-1 if `deviceModel` identifies Bitfortun).
-/// 5. AxeForge via `GET /api/status` (or `board` in payload).
+/// 5. AxeForge via `GET /api/status` (or `board` in payload), Harlo-OS via `/api/telemetry`,
+///    then Hammer ThorOS via `GET /v2/miner/status` + `/v2/device/info`.
 /// 6. Port 4028 cgminer, identified by `version` response keys: LuxOS (`lux`), then Braiins (`bos`/`braiins`), otherwise Canaan (`canaan`).
 public struct MinerFirmwareAdapter: Sendable {
     public static let portHTTP = 80
@@ -64,10 +65,20 @@ public struct MinerFirmwareAdapter: Sendable {
     /// Routes directly to the saved `device.firmwareFamily` driver when known, or auto-detects
     /// across `/api/system/info`, `/api/status` (AxeForge), and port 4028 cgminer when needed.
     public func info() async throws -> MinerInfo {
+        try await info(useFlatFirmwarePayload: false)
+    }
+
+    /// The CLI's JSON contract for flat AxeOS responses predates driver normalization.
+    /// Multi-endpoint and nested drivers still need their canonical combined telemetry.
+    package func info(useFlatFirmwarePayload: Bool) async throws -> MinerInfo {
         let baseURL = try device.validatedURL()
         let host = baseURL.host ?? device.address
         let explicitPort = baseURL.port
         let family = (device.firmwareFamily ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        func httpSystemInfo() async throws -> MinerInfo {
+            try await pollHTTPSystemInfo(host: host, knownFamily: family, useFlatFirmwarePayload: useFlatFirmwarePayload)
+        }
 
         if ["luxos", "braiins", "canaan", "canaannano3", "cgminer"].contains(family) || explicitPort == Self.portCgminer {
             return try await pollCgminerInfo(host: host, port: explicitPort ?? Self.portCgminer, knownFamily: family)
@@ -77,18 +88,22 @@ public struct MinerFirmwareAdapter: Sendable {
             if let statusInfo = try? await pollAxeForgeStatus(baseURL: baseURL, host: host) {
                 return statusInfo
             }
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
+        }
+
+        if family == "thoros" {
+            return try await pollThorOS(baseURL: baseURL, host: host)
         }
 
         if family == "harloos" {
             if let harloInfo = try? await pollHarloOS(baseURL: baseURL, host: host) {
                 return harloInfo
             }
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
         }
 
         do {
-            return try await pollHTTPSystemInfo(baseURL: baseURL, host: host, knownFamily: family)
+            return try await httpSystemInfo()
         } catch let error as MinerAPIError {
             if case .http(let statusCode, _, _) = error,
                [404, 405, 501].contains(statusCode) {
@@ -98,12 +113,20 @@ public struct MinerFirmwareAdapter: Sendable {
                 if let harloInfo = try? await pollHarloOS(baseURL: baseURL, host: host) {
                     return harloInfo
                 }
+                if let thorInfo = try? await pollThorOS(baseURL: baseURL, host: host) {
+                    return thorInfo
+                }
             }
             if let cgminerInfo = await cgminerFallbackInfo(host: host, family: family, httpError: error) {
                 return cgminerInfo
             }
             throw error
         } catch {
+            // ThorOS serves its HTML console for /api/system/info, which fails JSON decoding.
+            if family.isEmpty, Self.httpFailureAllowsCgminerFallback(error),
+               let thorInfo = try? await pollThorOS(baseURL: baseURL, host: host) {
+                return thorInfo
+            }
             if let cgminerInfo = await cgminerFallbackInfo(host: host, family: family, httpError: error) {
                 return cgminerInfo
             }
@@ -113,7 +136,7 @@ public struct MinerFirmwareAdapter: Sendable {
 
     /// Families known to serve only the HTTP API. They never fall back to cgminer port 4028.
     static let httpOnlyFamilies: Set<String> = [
-        "bitaxe", "bitfortun", "nerdqaxe", "nerdoctaxe", "bitforge", "nmaxe", "warpaxe"
+        "bitaxe", "bitfortun", "nerdqaxe", "nerdoctaxe", "bitforge", "nmaxe", "warpaxe", "thoros"
     ]
 
     /// A saved miner with no known family and no HTTP miner API may be a cgminer device (Avalon
@@ -151,7 +174,9 @@ public struct MinerFirmwareAdapter: Sendable {
 
     // MARK: - HTTP Polling Helpers
 
-    private func pollHTTPSystemInfo(baseURL: URL, host: String, knownFamily: String) async throws -> MinerInfo {
+    private func pollHTTPSystemInfo(
+        host: String, knownFamily: String, useFlatFirmwarePayload: Bool
+    ) async throws -> MinerInfo {
         let client = MinerAPIClient(device: device, session: session)
         let data = try await client.execute(.info)
         let decoded = try JSONDecoder().decode(MinerInfo.self, from: data)
@@ -187,6 +212,7 @@ public struct MinerFirmwareAdapter: Sendable {
         guard MinerShapeValidator.isValidInfoShape(.object(raw)) else {
             throw MinerAPIError.unrecognizedInfo
         }
+        if useFlatFirmwarePayload { return decoded }
 
         let effectiveFamily = !knownFamily.isEmpty
             ? knownFamily

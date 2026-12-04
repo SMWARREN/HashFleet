@@ -51,6 +51,7 @@ enum FleetTheme {
     static let comparisonBorder = adaptive(light: 0xE9931E, dark: 0xFFB72E)
     static let positive = adaptive(light: 0x356447, dark: 0x25A354)
     static let warning = adaptive(light: 0x864705, dark: 0xF5AC26)
+    static let destructive = adaptive(light: 0xA3292F, dark: 0xFF979A)
     static let separator = adaptive(light: 0xCCCCCC, dark: 0x27343A)
     /// Shared sidebar layers sampled from the existing iPad workspace.
     static let sidebarSurface = adaptive(light: 0xF5F5F5, dark: 0x162228)

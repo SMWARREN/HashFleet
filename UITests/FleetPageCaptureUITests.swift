@@ -4,7 +4,7 @@ import XCTest
 /// in Hash Fleet, saving PNG files directly to the designated scratch directory.
 @MainActor
 final class FleetPageCaptureUITests: XCTestCase {
-    private var outputDir: URL {
+    var outputDir: URL {
         if let path = ProcessInfo.processInfo.environment["HASHFLEET_SCREENSHOT_DIR"], !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
@@ -49,6 +49,271 @@ final class FleetPageCaptureUITests: XCTestCase {
         app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.' AND label CONTAINS %@", name)
         ).firstMatch
+    }
+}
+
+extension FleetPageCaptureUITests {
+    func testCurrentMiningAchievementsInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        defer { app.terminate() }
+
+        for appearance in ["dark", "light"] {
+            for sampleHistory in [false, true] {
+                app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+                if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+                if sampleHistory { app.launchArguments.append("--ui-test-achievement-history") }
+                app.launch()
+                openFleetSettings(in: app)
+                let route = app.buttons["monitoring.achievements"]
+                reveal(route, in: app)
+                route.tap()
+
+                XCTAssertTrue(app.navigationBars["Mining Achievements"].waitForExistence(timeout: 5))
+                let blocks = app.descendants(matching: .any)["achievements.blocksCount"].firstMatch
+                let shares = app.descendants(matching: .any)["achievements.sharesCount"].firstMatch
+                if sampleHistory {
+                    let block = app.descendants(matching: .any)["achievements.event.1"].firstMatch
+                    let share = app.descendants(matching: .any)["achievements.event.2"].firstMatch
+                    XCTAssertTrue(block.waitForExistence(timeout: 5))
+                    XCTAssertTrue(block.label.contains("890123"), block.debugDescription)
+                    XCTAssertTrue(share.label.contains("18.40G"), share.debugDescription)
+                    XCTAssertTrue(app.staticTexts["Sample history"].exists)
+                    XCTAssertTrue(blocks.label.contains("1"))
+                    XCTAssertTrue(shares.label.contains("2"))
+                    saveScreenshot("78-iphone-\(appearance)", app: app)
+
+                    app.buttons["achievements.filter"].tap()
+                    app.buttons["Best Shares"].tap()
+                    XCTAssertTrue(block.waitForNonExistence(timeout: 5))
+                    XCTAssertTrue(share.exists)
+                    XCTAssertTrue(blocks.label.contains("1"))
+                } else {
+                    XCTAssertTrue(app.staticTexts["No achievements yet"].waitForExistence(timeout: 5))
+                    XCTAssertTrue(app.descendants(matching: .any)["achievements.bitsy"].firstMatch.exists)
+                    XCTAssertTrue(blocks.label.contains("0"))
+                    XCTAssertTrue(shares.label.contains("0"))
+                    saveScreenshot("78-iphone-\(appearance)-empty", app: app)
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    func testCurrentMinerSortAndDisplayInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        let sortIDs = ["name", "address", "hashrate", "power", "temperature", "acceptedShares", "uptime", "firmware"]
+
+        for appearance in ["light", "dark"] {
+            app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            if appearance == "dark" { app.launchArguments.append("--ui-test-dashboard-essentials") }
+            app.launch()
+
+            let display = app.buttons["dashboard.minerDisplay"]
+            reveal(display, in: app)
+            display.tap()
+            let sheet = app.scrollViews["minerDisplay.sheet"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            let title = sheet.staticTexts["minerDisplay.title"]
+            let sortButtons = sortIDs.map { sheet.buttons["minerDisplay.sort.\($0)"] }
+            let hash = sheet.buttons["minerDisplay.sort.hashrate"]
+            let ascending = sheet.buttons["minerDisplay.ascending"]
+            let descending = sheet.buttons["minerDisplay.descending"]
+            let compact = sheet.switches["minerDisplay.compact"]
+            let done = sheet.buttons["minerDisplay.done"]
+            XCTAssertEqual(title.label, "Sort and display miners")
+            XCTAssertTrue(sheet.buttons["minerDisplay.sort.name"].isSelected)
+            XCTAssertTrue(ascending.isSelected)
+            XCTAssertEqual(compact.value as? String, "1")
+            for element in [title, ascending, descending, compact, done] + sortButtons {
+                XCTAssertTrue(element.isHittable && sheet.frame.contains(element.frame), element.identifier)
+            }
+            for element in sortButtons + [ascending, descending, done] {
+                XCTAssertGreaterThanOrEqual(element.frame.height.rounded(), 44, element.identifier)
+            }
+
+            hash.tap()
+            descending.tap()
+            XCTAssertTrue(hash.isSelected)
+            XCTAssertTrue(descending.isSelected)
+            saveScreenshot("192-iphone-miner-sort-display-\(appearance)", app: app)
+
+            compact.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            XCTAssertEqual(compact.value as? String, "0")
+            done.tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            let expanded = app.buttons["Collapse Workshop Gamma card"]
+            reveal(expanded, in: app)
+            XCTAssertTrue(expanded.exists)
+            let workshop = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "dashboard.miner.", "Workshop Gamma")).firstMatch
+            let office = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                "dashboard.miner.", "Office Gamma")).firstMatch
+            XCTAssertTrue(workshop.exists && office.exists)
+            XCTAssertLessThan(workshop.frame.minY, office.frame.minY)
+
+            reveal(display, in: app, towardTop: true)
+            display.tap()
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertTrue(hash.isSelected)
+            XCTAssertTrue(descending.isSelected)
+            XCTAssertEqual(compact.value as? String, "0")
+            compact.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            done.tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            let collapsed = app.buttons["Expand Workshop Gamma card"]
+            reveal(collapsed, in: app)
+            XCTAssertTrue(collapsed.exists)
+            app.terminate()
+        }
+    }
+
+    func testCurrentSoloOddsAssumptionsInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        defer { app.terminate() }
+
+        for appearance in ["light", "dark"] {
+            app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+
+            let year = app.buttons["dashboard.soloOddsWindow.year"]
+            reveal(year, in: app)
+            year.tap()
+            XCTAssertTrue(year.isSelected)
+
+            let assumptions = app.buttons["dashboard.soloAssumptions"]
+            reveal(assumptions, in: app)
+            assumptions.tap()
+
+            let sheet = app.scrollViews["soloAssumptions.sheet"]
+            let title = app.staticTexts["soloAssumptions.title"]
+            let period = app.staticTexts["soloAssumptions.period"]
+            let demo = app.staticTexts["soloAssumptions.demo"]
+            let chance = app.staticTexts["soloAssumptions.chance"]
+            let rate = app.staticTexts["soloAssumptions.hashrate"]
+            let reward = app.staticTexts["soloAssumptions.reward"]
+            let done = app.buttons["soloAssumptions.done"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertEqual(title.label, "Solo odds assumptions")
+            XCTAssertEqual(period.label, "1-year scenario")
+            XCTAssertEqual(demo.label, "Sample fleet readings and prices")
+            XCTAssertTrue(chance.label.contains("steady hashrate and difficulty"))
+            XCTAssertTrue(rate.label.contains("Pool rotation"))
+            XCTAssertTrue(reward.label.contains("excluding transaction fees"))
+            XCTAssertGreaterThanOrEqual(done.frame.height.rounded(), 44)
+            for element in [title, period, demo, chance, rate, reward, done] {
+                XCTAssertTrue(element.isHittable && sheet.frame.contains(element.frame), element.identifier)
+            }
+            saveScreenshot("191-iphone-solo-odds-assumptions-\(appearance)", app: app)
+            done.tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(year.isSelected)
+
+            if appearance == "light" {
+                let day = app.buttons["dashboard.soloOddsWindow.day"]
+                reveal(day, in: app, towardTop: true)
+                day.tap()
+                XCTAssertTrue(day.isSelected)
+                reveal(assumptions, in: app)
+                assumptions.tap()
+                XCTAssertTrue(period.waitForExistence(timeout: 5))
+                XCTAssertEqual(period.label, "1-day scenario")
+                done.tap()
+                XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            }
+            app.terminate()
+        }
+    }
+
+    func testSoloOddsAssumptionsFromBothDashboardModes() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        defer { app.terminate() }
+
+        for essentials in [true, false] {
+            app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if essentials {
+                app.launchArguments += ["--ui-test-dashboard-essentials", "--ui-test-light-appearance"]
+            } else {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            }
+            app.launch()
+
+            let day = app.buttons["dashboard.soloOddsWindow.day"]
+            reveal(day, in: app)
+            day.tap()
+            XCTAssertTrue(day.isSelected)
+            let bitcoin = app.descendants(matching: .any)["dashboard.chain.BTC"].firstMatch
+            XCTAssertTrue(bitcoin.waitForExistence(timeout: 5))
+            XCTAssertTrue(bitcoin.label.contains("Block reward 3.125 BTC. ≈ $250,000 per block."), bitcoin.label)
+            XCTAssertFalse(bitcoin.label.contains("Price ") || bitcoin.label.contains("$80,000"), bitcoin.label)
+
+            let action = app.buttons["dashboard.soloAssumptions"]
+            reveal(action, in: app)
+            XCTAssertTrue(action.isHittable)
+            action.tap()
+
+            let period = app.staticTexts["soloAssumptions.period"]
+            XCTAssertTrue(period.waitForExistence(timeout: 5))
+            XCTAssertEqual(period.label, "1-day scenario")
+            let reward = app.staticTexts["soloAssumptions.reward"]
+            reveal(reward, in: app)
+            XCTAssertTrue(reward.label.contains("excluding transaction fees"))
+            let done = app.buttons["soloAssumptions.done"]
+            reveal(done, in: app)
+            done.tap()
+            XCTAssertTrue(period.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(day.isSelected)
+            app.terminate()
+        }
+    }
+
+    func testCurrentCoinSelectionInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        defer { app.terminate() }
+
+        for appearance in ["dark", "light"] {
+            app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+            let route = app.buttons["dashboard.coinSelection"]
+            reveal(route, in: app)
+            route.tap()
+
+            let bar = app.navigationBars["Coins to show"]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            let automatic = app.switches["coinSelection.automatic"]
+            XCTAssertEqual(automatic.value as? String, "1")
+            let summary = app.descendants(matching: .any)["coinSelection.summary"].firstMatch
+            XCTAssertTrue(summary.label.contains("1 coin shown"), summary.debugDescription)
+            XCTAssertTrue(app.staticTexts["Bitcoin"].exists)
+            XCTAssertFalse(app.switches["coinSelection.BTC"].exists)
+            saveScreenshot("79-iphone-\(appearance)-automatic", app: app)
+
+            automatic.switches.firstMatch.tap()
+            XCTAssertEqual(automatic.value as? String, "0")
+            let dgb = app.switches["coinSelection.DGB"]
+            XCTAssertEqual(dgb.value as? String, "0")
+            XCTAssertEqual(app.switches["coinSelection.BTC"].value as? String, "1")
+            saveScreenshot("79-iphone-\(appearance)", app: app)
+
+            app.buttons["coinSelection.none"].tap()
+            XCTAssertTrue(summary.label.contains("0 coins shown"))
+            dgb.switches.firstMatch.tap()
+            XCTAssertTrue(summary.label.contains("1 coin shown"))
+            app.buttons["coinSelection.all"].tap()
+            XCTAssertTrue(summary.label.contains("6 coins shown"))
+            automatic.switches.firstMatch.tap()
+            XCTAssertTrue(summary.label.contains("1 coin shown"))
+            XCTAssertFalse(dgb.exists)
+            app.terminate()
+        }
     }
 
     // MARK: - 1. Empty State & Onboarding & Add Miner Sheet
@@ -115,7 +380,7 @@ final class FleetPageCaptureUITests: XCTestCase {
         // History is now prominent, not hidden behind a disclosure.
         let chart = app.descendants(matching: .any)["dashboard.historyChart"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 5))
-        reveal(chart, in: app)
+        reveal(chart, in: app, towardTop: true)
         saveScreenshot("07_dashboard_history_visible", app: app)
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).tap()
         XCTAssertTrue(app.staticTexts["dashboard.historySelection.timestamp"].waitForExistence(timeout: 5))
@@ -147,115 +412,133 @@ final class FleetPageCaptureUITests: XCTestCase {
         }
     }
 
-    // MARK: - 4. Pool Icon Demo Gallery
-
-    func testCapture04_PoolIconDemoGallery() throws {
+    func testCurrentHashratePointInspectionInBothAppearances() {
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--pool-icon-demo"]
-        app.launch()
         defer { app.terminate() }
 
-        XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 8))
-        saveScreenshot("12_pool_icon_demo_gallery_top", app: app)
-        app.swipeUp()
-        saveScreenshot("13_pool_icon_demo_gallery_scrolled", app: app)
+        for appearance in ["light", "dark"] {
+            app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+
+            let chart = app.descendants(matching: .any)["dashboard.historyChart"].firstMatch
+            XCTAssertTrue(chart.waitForExistence(timeout: 8))
+            reveal(chart, in: app)
+            let heading = app.staticTexts["Hashrate trend"].firstMatch
+            XCTAssertTrue(heading.exists)
+            let unselectedOffset = chart.frame.minY - heading.frame.minY
+            chart.coordinate(withNormalizedOffset: CGVector(dx: 0.43, dy: 0.5)).tap()
+
+            let timestamp = app.staticTexts["dashboard.historySelection.timestamp"]
+            let rate = app.staticTexts["dashboard.historySelection.rate"]
+            let clear = app.buttons["dashboard.historySelection.clear"]
+            XCTAssertTrue(timestamp.waitForExistence(timeout: 5))
+            XCTAssertTrue(rate.label.contains("TH/s"))
+            XCTAssertEqual(chart.frame.minY - heading.frame.minY, unselectedOffset, accuracy: 2,
+                           "Inspecting a point should keep the plot in place within the trend card")
+            XCTAssertGreaterThan(timestamp.frame.minY, chart.frame.maxY)
+            XCTAssertTrue(clear.isHittable)
+            XCTAssertGreaterThanOrEqual(clear.frame.height, 44)
+            saveScreenshot("196-iphone-hashrate-reading-\(appearance)", app: app)
+
+            let initialTime = timestamp.label
+            let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.43, dy: 0.5))
+            let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            start.press(forDuration: 0.15, thenDragTo: end)
+            XCTAssertNotEqual(timestamp.label, initialTime)
+            clear.tap()
+            XCTAssertFalse(clear.exists)
+            app.terminate()
+        }
     }
 
-    // MARK: - 5. Network Insights & CKPool Lookup
-
-    func testCapture05_NetworkInsightsAndCKPoolLookup() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--demo"]
-        app.launch()
-        defer { app.terminate() }
-
-        XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 8))
-        // Scroll down to Network card
-        let networkBtn = app.buttons["dashboard.networkDetails"]
-        reveal(networkBtn, in: app)
-        if networkBtn.waitForExistence(timeout: 5) {
-            networkBtn.tap()
-        } else {
-            let netLink = app.staticTexts["Network"].firstMatch
-            reveal(netLink, in: app)
-            netLink.tap()
+    func testCurrentPopulatedSavedFleetInBothViewsAndAppearances() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let servers = try (0..<3).map { _ in try LoopbackMinerServer() }
+        defer { servers.forEach { $0.stop() } }
+        let ports = try servers.enumerated().map { index, server in
+            server.setInfoResponse(status: 200, json: """
+            {"hostname":"bench-\(index + 1)","version":"v2.13.0","macAddr":"02:00:00:00:00:0\(index + 1)",
+             "ASICModel":"BM1370","hashRate":\(980 + index * 255),"power":\(16 + index * 4),
+             "temp":\(49 + index * 3),"fanspeed":65,"fanrpm":4200,"uptimeSeconds":1200}
+            """)
+            return try XCTUnwrap(try server.start().split(separator: ":").last)
         }
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        for mode in ["full", "essentials"] {
+            for appearance in ["light", "dark"] {
+                app.launchArguments = ["--ui-testing", "--ui-test-loopback-manual-refresh", "--ui-test-reduce-motion"]
+                    + ports.map { "--ui-test-loopback-review-port=\($0)" }
+                if mode == "essentials" { app.launchArguments.append("--ui-test-dashboard-essentials") }
+                if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+                app.launch()
 
-        XCTAssertTrue(app.navigationBars["Network insights"].waitForExistence(timeout: 6))
-        saveScreenshot("14_network_insights_top", app: app)
+                let heading = app.staticTexts["dashboard.minerSectionTitle"]
+                XCTAssertTrue(heading.waitForExistence(timeout: 8))
+                XCTAssertEqual(heading.label, "Your miners")
+                XCTAssertFalse(app.buttons["dashboard.connectFirstMiner"].exists)
+                XCTAssertFalse(app.staticTexts["dashboard.demoHeading"].exists)
+                let cards = (1...3).map { minerCard(named: "Bench Miner \($0)", in: app) }
+                XCTAssertTrue(app.staticTexts["3 of 3 online"].firstMatch.waitForExistence(timeout: 8))
+                let capture = "108-iphone-saved-fleet-\(mode)-\(appearance)"
+                saveScreenshot(capture, app: app)
 
-        app.swipeUp()
-        saveScreenshot("15_network_insights_scrolled", app: app)
-
-        // Tap CKPool lookup link
-        let lookupBtn = app.buttons["insights.lookup"]
-        if lookupBtn.waitForExistence(timeout: 5) {
-            reveal(lookupBtn, in: app)
-            lookupBtn.tap()
-            XCTAssertTrue(app.navigationBars["CKPool lookup"].waitForExistence(timeout: 5))
-            saveScreenshot("16_ckpool_lookup_empty", app: app)
-
-            // Enter a sample address and lookup
-            let addrField = app.textFields["poolLookup.address"]
-            if addrField.waitForExistence(timeout: 4) {
-                addrField.tap()
-                addrField.typeText("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")
-                saveScreenshot("17_ckpool_lookup_address_entered", app: app)
+                let last = try XCTUnwrap(cards.last)
+                reveal(last, in: app)
+                XCTAssertTrue(last.isHittable)
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.78))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.60))
+                if last.frame.maxY > app.frame.maxY - 40 {
+                    start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+                }
+                for card in cards {
+                    XCTAssertTrue(card.isHittable)
+                    XCTAssertTrue(card.label.localizedCaseInsensitiveContains("online"))
+                }
+                saveScreenshot("\(capture)-miners", app: app)
+                app.terminate()
             }
-            // Go back to Network
-            app.navigationBars.buttons.firstMatch.tap()
         }
-
-        // Go back to Fleet
-        app.navigationBars.buttons.firstMatch.tap()
     }
 
-    // MARK: - 6. Miner Detail View & All Inner Subsections
-
-    func testCapture06_MinerDetailViewAndSections() throws {
+    func testCurrentDemoDashboardThroughLaunchInBothAppearances() {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--demo"]
-        app.launch()
-        assertNoLegacyModeSelector(in: app)
         defer { app.terminate() }
+        for appearance in ["dark", "light"] {
+            app.launchArguments = ["--ui-testing", "--show-launch-splash", "--ui-test-hold-splash",
+                                   "--ui-test-offline-demo", "--ui-test-reduce-motion"]
+            if appearance == "light" { app.launchArguments.append("--ui-test-light-appearance") }
+            app.launch()
+            let continueButton = app.buttons["launch.continue"]
+            XCTAssertTrue(continueButton.waitForExistence(timeout: 8))
+            continueButton.tap()
+            XCTAssertTrue(app.buttons["dashboard.connectFirstMiner"].waitForExistence(timeout: 8))
 
-        XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 8))
+            let demo = app.buttons["dashboard.exploreDemo"]
+            reveal(demo, in: app)
+            XCTAssertTrue(demo.isHittable)
+            demo.tap()
 
-        // Tap the first miner card to open Miner Detail
-        let miner = firstMinerCard(in: app)
-        XCTAssertTrue(miner.waitForExistence(timeout: 5))
-        reveal(miner, in: app)
-        miner.tap()
+            let heading = app.staticTexts["dashboard.demoHeading"]
+            XCTAssertTrue(heading.waitForExistence(timeout: 8))
+            XCTAssertTrue(heading.isHittable)
+            captureCurrentDemoOverview(app, appearance: appearance, mode: "full")
 
-        _ = app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 6)
-        saveScreenshot("18_miner_detail_top", app: app)
+            app.buttons["dashboard.addMiner"].tap()
+            XCTAssertTrue(app.staticTexts["Connect a miner"].waitForExistence(timeout: 5))
+            app.buttons["addMiner.dismiss"].tap()
+            XCTAssertTrue(heading.waitForExistence(timeout: 5))
 
-        // Scroll down to Diagnostics section
-        let diagSection = app.buttons["detail.diagnosticsDisclosure"]
-        if diagSection.waitForExistence(timeout: 4) {
-            reveal(diagSection, in: app)
-            diagSection.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            let expandedPredicate = NSPredicate(format: "value == %@", "Expanded")
-            let expanded = XCTNSPredicateExpectation(predicate: expandedPredicate, object: diagSection)
-            XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 5), .completed)
-            let electrical = app.staticTexts["ELECTRICAL & CLOCKS"]
-            reveal(electrical, in: app)
-            XCTAssertTrue(electrical.isHittable)
-            saveScreenshot("19_miner_detail_diagnostics_expanded", app: app)
+            chooseView("Essentials", in: app)
+            captureCurrentDemoOverview(app, appearance: appearance, mode: "essentials")
+
+            let exit = app.buttons["dashboard.exitDemo"]
+            reveal(exit, in: app, towardTop: true)
+            exit.tap()
+            XCTAssertTrue(app.buttons["dashboard.connectFirstMiner"].waitForExistence(timeout: 5))
+            app.terminate()
         }
-
-        // Scroll further down in detail view
-        app.swipeUp()
-        saveScreenshot("20_miner_detail_middle", app: app)
-
-        app.swipeUp()
-        saveScreenshot("21_miner_detail_tools_bottom", app: app)
-
-        // Developer tools are a direct section, not an additional disclosure. The header is a
-        // visual grouping label and is not guaranteed to remain a separate accessibility node.
-        let endpointExplorer = app.buttons["detail.endpointExplorer"]
-        reveal(endpointExplorer, in: app)
-        XCTAssertTrue(endpointExplorer.exists && endpointExplorer.isHittable)
-        saveScreenshot("22_miner_detail_developer_tools", app: app)
     }
 }

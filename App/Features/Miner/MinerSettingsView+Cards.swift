@@ -172,9 +172,35 @@ extension MinerSettingsView {
         .accessibilityIdentifier("settings.quick.change.\(change.key)")
     }
 
+    var settingsDiagnosticsOverview: some View {
+        let diagnostics = MinerDiagnosticsModel(info: info ?? MinerInfo(raw: [:]))
+
+        return VStack(alignment: .leading, spacing: 12) {
+            MinerToolMasthead(title: "Diagnostics", deviceName: device.name,
+                              symbol: "stethoscope", identifier: "settings.diagnostics.title")
+
+            reportedStateProvenance(showsContext: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
+
+            FleetMinerDetailGrid(
+                maximumColumns: FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize ? 2 : 1,
+                minimumColumnWidth: 260, spacing: 12
+            ) {
+                diagnosticsReadingCard("System & clocks", symbol: "cpu", id: "system",
+                                       readings: reportedSystemReadings(diagnostics))
+                diagnosticsReadingCard("Cooling & ASIC errors", symbol: "fan", id: "cooling",
+                                       readings: reportedCoolingReadings(diagnostics))
+            }
+
+            MinerDiagnosticsView(model: diagnostics)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.reportedState")
+    }
+
     var reportedStateCard: some View {
         let diagnostics = MinerDiagnosticsModel(info: info ?? MinerInfo(raw: [:]))
-        let freshness = MinerSnapshotFreshness(updatedAt: store.snapshot(for: device.id)?.updatedAt)
 
         return settingsHubCard {
             settingsHubHeader(
@@ -184,13 +210,47 @@ extension MinerSettingsView {
             )
             Divider().overlay(FleetTheme.separator)
 
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: store.isDemo ? "lock.fill" : "clock")
+            reportedStateProvenance(showsContext: true)
+            reportedStateRows(reportedSystemReadings(diagnostics) + reportedCoolingReadings(diagnostics))
+
+            MinerDiagnosticsView(model: diagnostics)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.reportedState")
+    }
+
+    private func diagnosticsReadingCard(
+        _ title: LocalizedStringKey, symbol: String, id: String, readings: [ReportedStateReading]
+    ) -> some View {
+        MinerControlsCard(fillsHeight: true) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
                     .foregroundStyle(FleetTheme.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(store.isDemo ? "Demo sample · read only" : reportedStateSource(freshness))
-                        .fleetFont(.caption, weight: .semibold)
-                        .foregroundStyle(FleetTheme.ink)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings.diagnostics.\(id).title")
+            }
+            .fleetFont(.headline)
+            Divider().overlay(FleetTheme.separator)
+            reportedStateRows(readings, textStyle: .subheadline)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.diagnostics.\(id)")
+    }
+
+    private func reportedStateProvenance(showsContext: Bool) -> some View {
+        let freshness = MinerSnapshotFreshness(updatedAt: store.snapshot(for: device.id)?.updatedAt)
+
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: store.isDemo ? "lock.fill" : "clock")
+                .foregroundStyle(FleetTheme.accent)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(store.isDemo ? "Demo sample · read only" : reportedStateSource(freshness))
+                    .fleetFont(.caption, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                if showsContext {
                     Text(
                         store.isDemo
                             ? "No miner was contacted for this sample."
@@ -199,73 +259,98 @@ extension MinerSettingsView {
                     .fleetFont(.caption)
                     .foregroundStyle(FleetTheme.secondary)
                 }
-                Spacer(minLength: 0)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("settings.reportedState.source")
-
-            VStack(spacing: 7) {
-                reportedStateRow(
-                    "ASIC / board",
-                    MinerCapabilityPresentation.asicDescriptor(info: info) ?? diagnostics.system.boardVersion ?? "Not reported",
-                    id: "settings.reportedState.identity"
-                )
-                reportedStateRow(
-                    "Firmware",
-                    diagnostics.system.firmwareVersion ?? diagnostics.system.axeOSVersion ?? "Not reported",
-                    id: "settings.reportedState.firmware"
-                )
-                reportedStateRow(
-                    "Frequency (configured)",
-                    MinerDiagnosticsModel.formatFrequency(diagnostics.electrical.configuredFrequencyMHz),
-                    id: "settings.reportedState.frequency.configured"
-                )
-                reportedStateRow(
-                    "Frequency (measured)",
-                    MinerDiagnosticsModel.formatFrequency(diagnostics.electrical.actualFrequencyMHz),
-                    id: "settings.reportedState.frequency.measured"
-                )
-                reportedStateRow(
-                    "Core voltage (configured)",
-                    MinerDiagnosticsModel.formatMillivolts(diagnostics.electrical.configuredCoreVoltageMV),
-                    id: "settings.reportedState.voltage.configured"
-                )
-                reportedStateRow(
-                    "Core voltage (measured)",
-                    MinerDiagnosticsModel.formatMillivolts(diagnostics.electrical.actualCoreVoltageMV),
-                    id: "settings.reportedState.voltage.measured"
-                )
-                reportedStateRow(
-                    "Primary chip temperature",
-                    MinerDiagnosticsModel.formatTemperature(diagnostics.thermal.primaryChipTempCelsius),
-                    id: "settings.reportedState.temperature.primary"
-                )
-                reportedStateRow(
-                    "VR / regulator temperature",
-                    MinerDiagnosticsModel.formatTemperature(diagnostics.thermal.vrTempCelsius),
-                    id: "settings.reportedState.temperature.vr"
-                )
-                reportedStateRow(
-                    "Fan control",
-                    MinerDiagnosticsModel.formatPercentage(diagnostics.thermal.fanSpeedPercent, decimals: 0),
-                    id: "settings.reportedState.fan.percent"
-                )
-                reportedStateRow(
-                    "Primary fan",
-                    MinerDiagnosticsModel.formatFanRPM(diagnostics.thermal.fan1RPM),
-                    id: "settings.reportedState.fan.rpm"
-                )
-                reportedStateRow(
-                    "ASIC hardware errors",
-                    MinerDiagnosticsModel.formatPercentage(diagnostics.hashrate.asicErrorPercentage),
-                    id: "settings.reportedState.hardwareErrors"
-                )
-            }
-
-            MinerDiagnosticsView(model: diagnostics)
+            Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("settings.reportedState")
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.reportedState.source")
+    }
+
+    private struct ReportedStateReading: Identifiable {
+        let title: String
+        let value: String
+        let id: String
+
+        init(_ title: String, _ value: String, id: String) {
+            self.title = title
+            self.value = value
+            self.id = id
+        }
+    }
+
+    private func reportedSystemReadings(_ diagnostics: MinerDiagnosticsModel) -> [ReportedStateReading] {
+        [
+            .init(
+                "ASIC / board",
+                MinerCapabilityPresentation.asicDescriptor(info: info) ?? diagnostics.system.boardVersion ?? "Not reported",
+                id: "settings.reportedState.identity"
+            ),
+            .init(
+                "Firmware",
+                diagnostics.system.firmwareVersion ?? diagnostics.system.axeOSVersion ?? "Not reported",
+                id: "settings.reportedState.firmware"
+            ),
+            .init(
+                "Set frequency",
+                MinerDiagnosticsModel.formatFrequency(diagnostics.electrical.configuredFrequencyMHz),
+                id: "settings.reportedState.frequency.configured"
+            ),
+            .init(
+                "Measured frequency",
+                MinerDiagnosticsModel.formatFrequency(diagnostics.electrical.actualFrequencyMHz),
+                id: "settings.reportedState.frequency.measured"
+            ),
+            .init(
+                "Set core voltage",
+                MinerDiagnosticsModel.formatMillivolts(diagnostics.electrical.configuredCoreVoltageMV),
+                id: "settings.reportedState.voltage.configured"
+            ),
+            .init(
+                "Measured core voltage",
+                MinerDiagnosticsModel.formatMillivolts(diagnostics.electrical.actualCoreVoltageMV),
+                id: "settings.reportedState.voltage.measured"
+            )
+        ]
+    }
+
+    private func reportedCoolingReadings(_ diagnostics: MinerDiagnosticsModel) -> [ReportedStateReading] {
+        [
+            .init(
+                "Chip temperature",
+                MinerDiagnosticsModel.formatTemperature(diagnostics.thermal.primaryChipTempCelsius),
+                id: "settings.reportedState.temperature.primary"
+            ),
+            .init(
+                "Regulator temperature",
+                MinerDiagnosticsModel.formatTemperature(diagnostics.thermal.vrTempCelsius),
+                id: "settings.reportedState.temperature.vr"
+            ),
+            .init(
+                "Fan control",
+                MinerDiagnosticsModel.formatPercentage(diagnostics.thermal.fanSpeedPercent, decimals: 0),
+                id: "settings.reportedState.fan.percent"
+            ),
+            .init(
+                "Primary fan",
+                MinerDiagnosticsModel.formatFanRPM(diagnostics.thermal.fan1RPM),
+                id: "settings.reportedState.fan.rpm"
+            ),
+            .init(
+                "ASIC hardware errors",
+                MinerDiagnosticsModel.formatPercentage(diagnostics.hashrate.asicErrorPercentage),
+                id: "settings.reportedState.hardwareErrors"
+            )
+        ]
+    }
+
+    private func reportedStateRows(
+        _ readings: [ReportedStateReading], textStyle: Font.TextStyle = .caption
+    ) -> some View {
+        VStack(spacing: 7) {
+            ForEach(readings) { reading in
+                reportedStateRow(reading.title, reading.value, id: reading.id, textStyle: textStyle)
+            }
+        }
     }
 
     private func reportedStateSource(_ freshness: MinerSnapshotFreshness?) -> String {
@@ -286,34 +371,31 @@ extension MinerSettingsView {
             : "Reported reading · \(freshness.summary) · read only"
     }
 
-    private func reportedStateRow(_ title: String, _ value: String, id: String) -> some View {
+    private func reportedStateRow(_ title: String, _ value: String, id: String, textStyle: Font.TextStyle) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).foregroundStyle(FleetTheme.secondary)
+            Text(title)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Text(value)
                 .foregroundStyle(FleetTheme.ink)
                 .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
-        .fleetFont(.caption)
+        .fleetFont(textStyle)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(id)
     }
 
     var controlsCard: some View {
-        settingsHubCard {
-            settingsHubHeader(
-                "Controls",
-                subtitle: "One route for each miner task. Review appears only when needed.",
-                symbol: "slider.horizontal.3"
-            )
-            Divider().overlay(FleetTheme.separator)
+        settingsHubGroup("Controls") {
             settingsHubCategory(
                 "General",
                 subtitle: "Device name and on-device statistics",
                 symbol: "gearshape",
                 id: "settings.general"
-            ) { AnyView(generalPage) }
+            ) { AnyView(generalSettingsDestination) }
             settingsHubCategory(
                 "Pools",
                 subtitle: "Manage your mining connections",
@@ -322,10 +404,10 @@ extension MinerSettingsView {
             ) { AnyView(poolsPage) }
             settingsHubCategory(
                 "Display",
-                subtitle: "Make the miner's screen your own",
+                subtitle: "Rotation, colors and timeout",
                 symbol: "display",
                 id: "settings.display"
-            ) { AnyView(displayPage) }
+            ) { AnyView(displaySettingsDestination) }
             settingsHubCategory(
                 "Cooling",
                 subtitle: "Automatic fan, speed and temperature",
@@ -344,14 +426,15 @@ extension MinerSettingsView {
                 symbol: "wrench.and.screwdriver",
                 id: "settings.advanced"
             ) { AnyView(advancedPage) }
-            NavigationLink {
+            AnyView(NavigationLink {
                 MinerEndpointView(device: device, store: store, endpoint: .restart, insights: insights)
             } label: {
-                Label("Restart miner", systemImage: "arrow.clockwise")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                settingsHubTile("Restart miner", subtitle: "Review before restarting", symbol: "arrow.clockwise")
             }
+            .buttonStyle(.plain)
+            .fleetPointerHover()
             .accessibilityIdentifier("settings.restart")
-            .accessibilityHint("Opens a review. Restart is sent only after you confirm.")
+            .accessibilityHint("Opens a review. Restart is sent only after you confirm."))
         }
     }
 
@@ -359,17 +442,10 @@ extension MinerSettingsView {
         NavigationLink {
             MinerCompatibilityView(device: device, store: store, insights: insights)
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.seal").foregroundStyle(FleetTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Check compatibility").foregroundStyle(FleetTheme.ink)
-                    Text(compatibilitySubtitle).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(FleetTheme.secondary)
-            }
+            settingsHubTile("Check compatibility", subtitle: compatibilitySubtitle, symbol: "checkmark.seal")
         }
+        .buttonStyle(.plain)
+        .fleetPointerHover()
         .accessibilityIdentifier("settings.compatibility")
-        .padding(.horizontal, 4)
     }
 }

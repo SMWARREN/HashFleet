@@ -11,14 +11,22 @@ enum FleetWidgetTheme {
     static let accent = adaptive(light: 0x8A5000, dark: 0xE9931E)
     static let orange = accent
 
-    // Live Activities intentionally use a fixed dark inset, including in light mode.
+    // The Dynamic Island and supplemental Live Activity use fixed dark surfaces.
     static let charcoal = fixed(0x21201E)
     static let raised = fixed(0x373737)
     static let panelInk = fixed(0xFFFFFF)
     static let panelSecondary = fixed(0xBDBDBD)
     static let panelAccent = fixed(0xE9931E)
-    static let islandAccent = panelAccent
+    static let islandAccent = fixed(0xFFC360)
     static let deepLink = URL(string: "hashfleet://fleet")!
+
+    static let homeCanvas = adaptive(light: 0xFFFDF8, dark: 0x10151A)
+    static let homeGlow = adaptive(light: 0xF8D797, dark: 0x45301B)
+    static let homeRule = adaptive(light: 0xE9D8BC, dark: 0x3F372D)
+    static let homePanel = adaptive(light: 0xFFF9EE, dark: 0x1E242B)
+    static let homeBadgeFill = adaptive(light: 0xFAEBCF, dark: 0x3B2C1C)
+    static let homeAccent = adaptive(light: 0x824600, dark: 0xFFC360)
+    static let homeMuted = adaptive(light: 0x62584A, dark: 0xB7BFC7)
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
@@ -62,11 +70,14 @@ struct FleetWidgetBrand: View {
 struct FleetWidgetTimestamp: View {
     let date: Date
     var compact = false
+    var showsIcon = true
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "clock")
-                .accessibilityHidden(true)
+            if showsIcon {
+                Image(systemName: "clock")
+                    .accessibilityHidden(true)
+            }
             if compact {
                 Text(date, style: .time)
             } else {

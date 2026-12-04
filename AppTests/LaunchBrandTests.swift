@@ -136,7 +136,7 @@ struct LaunchBrandTests {
                     UIStoryboard(name: "LaunchScreen", bundle: .main).instantiateInitialViewController()
                 )
                 controller.overrideUserInterfaceStyle = style
-                // Resolve the storyboard's adaptive image and system background using the target
+                // Resolve the storyboard's adaptive image and named background using the target
                 // appearance before UIKit instantiates the launch view hierarchy.
                 controller.loadViewIfNeeded()
                 controller.view.frame = CGRect(origin: .zero, size: size)
@@ -159,11 +159,17 @@ struct LaunchBrandTests {
                 #expect(miner.image?.pngData() == logo.pngData())
                 let background = try #require(controller.view.backgroundColor)
                     .resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-                var white: CGFloat = 0
+                var red: CGFloat = 0
+                var green: CGFloat = 0
+                var blue: CGFloat = 0
                 var alpha: CGFloat = 0
-                #expect(background.getWhite(&white, alpha: &alpha))
-                let expectedWhite: CGFloat = style == .light ? 1 : 0
-                #expect(abs(white - expectedWhite) < 0.01)
+                try #require(background.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
+                // Lock the intended light and tinted dark colors independently of the
+                // asset lookup. A hardcoded storyboard fallback must not pass both modes.
+                let expected: [CGFloat] = style == .light ? [1, 1, 1, 1] : [0.008, 0.035, 0.047, 1]
+                for (component, target) in zip([red, green, blue, alpha], expected) {
+                    #expect(abs(component - target) < 0.006)
+                }
             }
         }
     }

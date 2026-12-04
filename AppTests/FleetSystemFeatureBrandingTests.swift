@@ -9,6 +9,7 @@ struct FleetSystemFeatureBrandingTests {
     @Test func openingIntentKeepsItsIdentityAndBrandedVisibleTitle() {
         #expect(String(localized: OpenFleetIntent.title) == "Open Hash Fleet")
         #expect(OpenFleetIntent.openAppWhenRun)
+        #expect(OpenFleetIntent().target == .fleet)
         #expect(FleetSystemIntegration.fleetURL.absoluteString == "hashfleet://fleet")
         #expect(Bundle.main.bundleIdentifier == "app.hashfleet")
         #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String == "Hash Fleet")

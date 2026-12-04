@@ -6,6 +6,7 @@ struct FleetChainCard: View {
     let insights: MiningInsightsStore
     var compact: Bool = false
     var compactPreview: Bool = false
+    var adaptiveSurface = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showingAssumptions = false
@@ -14,8 +15,9 @@ struct FleetChainCard: View {
 
     private enum PreviewDestination: Hashable { case coins, network }
 
-    private var cardInk: Color { compactPreview ? FleetTheme.ink : FleetTheme.panelInk }
-    private var cardSecondary: Color { compactPreview ? FleetTheme.secondary : FleetTheme.panelSecondary }
+    private var cardInk: Color { compactPreview || adaptiveSurface ? FleetTheme.ink : FleetTheme.panelInk }
+    private var cardSecondary: Color { compactPreview || adaptiveSurface ? FleetTheme.secondary : FleetTheme.panelSecondary }
+    private var cardAccent: Color { adaptiveSurface ? FleetTheme.accent : FleetTheme.panelAccent }
 
     private var canLoad: Bool {
         FleetChainDataPolicy.canDisplay(isDemo: fleet.isDemo,
@@ -29,23 +31,22 @@ struct FleetChainCard: View {
                 if compactPreview {
                     previewHeader
                 } else {
-                    standardHeader(now: timeline.date)
-                    oddsWindowHeader
+                    VStack(alignment: .leading, spacing: 2) {
+                        standardHeader(now: timeline.date)
+                        oddsWindowHeader
+                    }
                 }
                 coinRows(now: timeline.date)
-                if compactPreview && showingAssumptions {
-                    previewAssumptions
-                }
             }
             .foregroundStyle(cardInk)
             .padding(.horizontal, compactPreview ? 10 : 0)
             .padding(.bottom, compactPreview ? 9 : 0)
             .fleetCard(
-                padding: compactPreview ? 0 : (compact ? 10 : 14),
-                fill: compactPreview ? FleetTheme.surface : FleetTheme.soloSurface,
-                border: compactPreview ? .clear : FleetTheme.comparisonBorder.opacity(0.25),
-                borderWidth: 0.5,
-                cornerRadius: compactPreview ? 16 : 24
+                padding: compactPreview ? 0 : (adaptiveSurface ? 16 : (compact ? 10 : 14)),
+                fill: compactPreview || adaptiveSurface ? FleetTheme.surface : FleetTheme.soloSurface,
+                border: adaptiveSurface ? FleetTheme.separator : (compactPreview ? .clear : FleetTheme.comparisonBorder.opacity(0.25)),
+                borderWidth: adaptiveSurface ? 1 : 0.5,
+                cornerRadius: adaptiveSurface ? 20 : (compactPreview ? 16 : 24)
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dashboard.chains")
@@ -55,6 +56,9 @@ struct FleetChainCard: View {
             case .coins: coinSelectionPage(now: .now)
             case .network: networkPage
             }
+        }
+        .sheet(isPresented: $showingAssumptions) {
+            FleetSoloOddsAssumptionsSheet(window: selectedOddsWindow, isDemo: fleet.isDemo)
         }
         .task(id: LoadIdentity(enabled: canLoad, demo: fleet.isDemo, phase: scenePhase)) {
             guard canLoad, scenePhase == .active else { insights.cancel(); return }
@@ -74,8 +78,8 @@ struct FleetChainCard: View {
             Spacer(minLength: 0)
             oddsWindowControls
             Menu {
-                Button(showingAssumptions ? "Hide assumptions" : "Show assumptions", systemImage: "info.circle") {
-                    showingAssumptions.toggle()
+                Button("Show assumptions", systemImage: "info.circle") {
+                    showingAssumptions = true
                 }
                 .accessibilityIdentifier("dashboard.soloAssumptions")
                 Button("Coins to show", systemImage: "line.3.horizontal.decrease") { previewDestination = .coins }
@@ -100,8 +104,8 @@ struct FleetChainCard: View {
     private func standardHeader(now: Date) -> some View {
         HStack {
             HStack(spacing: 6) {
-                brandMark("light.beacon.max.fill", color: FleetTheme.panelAccent)
-                brandMark("cpu.fill", color: FleetTheme.panelPositive)
+                brandMark("light.beacon.max.fill", color: cardAccent)
+                brandMark("cpu.fill", color: adaptiveSurface ? FleetTheme.positive : FleetTheme.panelPositive)
                 Text("Solo odds")
             }
             .fleetFont(.caption, weight: .semibold)
@@ -150,40 +154,17 @@ struct FleetChainCard: View {
     }
 
     private var standardAssumptions: some View {
-        DisclosureGroup(isExpanded: $showingAssumptions) {
-            Text(
-                fleet.isDemo
-                    ? "DEMO · Sample active coins and hashrates, not live."
-                    : "Rows with active miners use their current combined hashrate. Other rows are " +
-                        "hypothetical comparisons using the fresh fleet rate, not simultaneous mining across rows. " +
-                        "Every row assumes that rate runs on that coin continuously for 30 days at " +
-                        "unchanged difficulty. Rotation duty fractions are not applied, so these are " +
-                        "not your scheduled mining odds. This does not switch pools."
-            )
-            Text(
-                "Probability, not a countdown or promised reward. Accepted shares and past best shares " +
-                    "do not make a block due. Coin price is not mining profitability."
-            )
+        Button {
+            showingAssumptions = true
         } label: {
-            Text(fleet.isDemo ? "DEMO · assumptions" : "Continuous-rate scenarios · assumptions")
+            Label("Odds assumptions", systemImage: "info.circle")
+                .fleetFont(.caption, weight: .medium)
+                .foregroundStyle(cardSecondary)
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
         }
-        .fleetFont(.caption2).foregroundStyle(FleetTheme.panelSecondary)
-        .tint(FleetTheme.panelSecondary)
-        .environment(\.colorScheme, .dark)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("dashboard.soloAssumptions")
-    }
-
-    private var previewAssumptions: some View {
-        Text((fleet.isDemo ? "Sample readings and prices, not live. " : "") +
-             "Block reward is the base subsidy before network allocations, excluding transaction fees. " +
-             "Its estimated USD value uses a recent coin price. Neither is a promised miner payout. " +
-             "Odds assume steady hashrate and difficulty, without pool rotation. " +
-             "Coins without active miners use the fleet rate as a separate comparison.")
-            .fleetFont(.caption2)
-            .foregroundStyle(cardSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 6)
-            .accessibilityIdentifier("dashboard.soloAssumptionsDetails")
     }
 
     private var networkPage: some View {
@@ -203,7 +184,7 @@ struct FleetChainCard: View {
                 Text("Network")
                     .lineLimit(1)
             }
-            .fleetFont(.caption, weight: .semibold).frame(minHeight: 44)
+            .fleetFont(.caption, weight: .semibold).frame(minHeight: 28)
         }
         .accessibilityIdentifier("dashboard.networkDetails")
     }
@@ -220,9 +201,9 @@ struct FleetChainCard: View {
         } label: {
             Label("Coins", systemImage: "line.3.horizontal.decrease")
                 .fleetFont(.caption2, weight: .semibold)
-                .foregroundStyle(FleetTheme.panelSecondary)
+                .foregroundStyle(cardSecondary)
                 .lineLimit(1)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: 44, minHeight: 28)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Coins to show")
@@ -262,7 +243,7 @@ struct FleetChainCard: View {
     private var oddsWindowSummary: some View {
         Text("Continuous-rate chance · \(selectedOddsWindow.title)")
             .fleetFont(.caption2)
-            .foregroundStyle(FleetTheme.panelSecondary)
+            .foregroundStyle(cardSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
     }
@@ -282,18 +263,21 @@ struct FleetChainCard: View {
                             .background {
                                 if selected { Capsule().fill(cardInk.opacity(0.13)).padding(2) }
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 28)
                             .contentShape(Rectangle())
                     } else {
                         Text(window.shortLabel)
                             .fleetFont(.caption2, weight: .semibold).monospacedDigit()
-                            .foregroundStyle(selected ? FleetTheme.panelAccent : FleetTheme.panelSecondary)
-                            .fleetPillPadding()
-                            .frame(minWidth: 44, minHeight: 44)
-                            .background(
-                                selected ? FleetTheme.panelAccent.opacity(0.16) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 6)
-                            )
+                            .foregroundStyle(selected ? cardAccent : cardSecondary)
+                            .frame(minWidth: 44, minHeight: 24)
+                            .background {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(cardAccent.opacity(0.16))
+                                        .padding(2)
+                                }
+                            }
+                            .frame(minHeight: 28)
                             .contentShape(Rectangle())
                     }
                 }
@@ -303,12 +287,11 @@ struct FleetChainCard: View {
                 .accessibilityIdentifier("dashboard.soloOddsWindow.\(window.rawValue)")
             }
         }
-        .padding(compactPreview ? 0 : 4)
         .background {
             if compactPreview {
                 Capsule().fill(FleetTheme.raised).frame(height: 24)
             } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(FleetTheme.charcoal)
+                RoundedRectangle(cornerRadius: 8).fill(adaptiveSurface ? FleetTheme.raised : FleetTheme.charcoal).frame(height: 24)
             }
         }
         .accessibilityElement(children: .contain)
@@ -349,16 +332,12 @@ struct FleetChainCard: View {
         let odds = problem.map { ChainObservation.OddsReading(summary: $0) }
             ?? ChainObservation.oddsReading(hashrateHPS: rate, difficulty: difficulty,
                                             fresh: fresh, duration: selectedOddsWindow.duration)
-        let price = row.usd
-            .map { $0.formatted(.currency(code: "USD").precision(.significantDigits(3))) } ?? "Unavailable"
-        let priceFresh = row.priceFresh
-        let usd = row.usd
         let miners = row.miners
         let displayedTicker = compactPreview ? ticker : (insights.coinMarkets[coin]?.ticker ?? ticker)
         let reward = row.reward.map {
             $0.formatted(.number.precision(.fractionLength(0...(coin == .xec ? 2 : 8)))) + " " + ticker
         } ?? "Unavailable"
-        let valuePerBlock = ChainObservation.blockValueUSD(reward: row.reward, priceUSD: usd, priceFresh: priceFresh)
+        let valuePerBlock = ChainObservation.blockValueUSD(reward: row.reward, priceUSD: row.usd, priceFresh: row.priceFresh)
             .map(blockValueText)
         return Group {
             if compactPreview {
@@ -369,22 +348,21 @@ struct FleetChainCard: View {
                         chainIdentity(coin: coin, ticker: displayedTicker, miners: miners)
                         Text(odds.fullLabel).fleetFont(.caption).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        chainPrice(price, usd: usd, fresh: priceFresh)
+                        standardBlockReward(reward, valuePerBlock: valuePerBlock)
                     }
                     VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                         chainIdentity(coin: coin, ticker: displayedTicker, miners: miners)
                         Text(odds.fullLabel).fleetFont(.caption).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                        chainPrice(price, usd: usd, fresh: priceFresh)
+                        standardBlockReward(reward, valuePerBlock: valuePerBlock)
                     }
                 }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            (compactPreview ? "Block reward \(reward). \(valuePerBlock ?? unavailableBlockValue). " : "") +
+            "Block reward \(reward). \(valuePerBlock ?? unavailableBlockValue). " +
                 "\(displayedTicker), \(miners) active miners, hashrate \(InsightsFormat.hashrate(rate)), " +
                 "Full-time \(selectedOddsWindow.title) scenario, rotation not applied. Chance \(odds.fullLabel). " +
-                (compactPreview ? "" : "Price \(price)\(priceFresh ? "" : ", stale or unavailable"). ") +
                 "Difficulty \(difficulty.map(InsightsFormat.compact) ?? "unavailable"), " +
                 "height \(row.height.map(FleetFormat.blockHeight) ?? "unavailable"). " +
                 "\(row.source)\(fresh ? "" : ", stale or unavailable")."
@@ -402,8 +380,7 @@ struct FleetChainCard: View {
                 Text(reward).fleetFont(.subheadline, weight: .bold).monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(valuePerBlock ?? unavailableBlockValue).fleetFont(.caption, weight: .medium).monospacedDigit()
-                .foregroundStyle(valuePerBlock == nil ? cardSecondary : FleetTheme.accent)
+            blockValue(valuePerBlock)
         }
         let chance = VStack(alignment: .leading, spacing: 1) {
             Text("\(selectedOddsWindow.title) chance").fleetFont(.caption2).foregroundStyle(cardSecondary)
@@ -448,16 +425,24 @@ struct FleetChainCard: View {
                 Text(ticker).fleetFont(.caption, weight: .bold)
                 Text(miners > 0 ? "\(miners) miner\(miners == 1 ? "" : "s")" : "Full fleet")
                     .fleetFont(.caption2)
-                    .foregroundStyle(FleetTheme.panelInk)
+                    .foregroundStyle(cardInk)
             }
             .frame(minWidth: 30, alignment: .leading)
         }
     }
 
-    private func chainPrice(_ price: String, usd: Double?, fresh: Bool) -> some View {
-        Text(price + (usd != nil && !fresh ? " · stale" : ""))
-            .fleetFont(.caption2)
-            .foregroundStyle(FleetTheme.panelSecondary)
+    private func standardBlockReward(_ reward: String, valuePerBlock: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Block reward").fleetFont(.caption2).foregroundStyle(cardSecondary)
+            Text(reward).fleetFont(.caption, weight: .semibold).monospacedDigit()
+            blockValue(valuePerBlock)
+        }
+    }
+
+    private func blockValue(_ valuePerBlock: String?) -> some View {
+        Text(valuePerBlock ?? unavailableBlockValue)
+            .fleetFont(.caption, weight: .medium).monospacedDigit()
+            .foregroundStyle(valuePerBlock == nil ? cardSecondary : cardAccent)
     }
 
     private func brandMark(_ symbol: String, color: Color) -> some View {
@@ -472,52 +457,5 @@ struct FleetChainCard: View {
         let enabled: Bool
         let demo: Bool
         let phase: ScenePhase
-    }
-}
-
-struct FleetCoinSelectionView: View {
-    @Bindable var preferences: FleetPreferences
-    let automaticCoins: [MiningPoolCoin]
-
-    var body: some View {
-        FleetSettingsForm {
-            FleetSettingsSection(footer: "Show only actively mined coins, one row per coin. If active readings are unavailable, use configured coins. Miners on the same coin are combined.") {
-                FleetSettingsRow {
-                Toggle("Automatic selection", isOn: Binding(
-                    get: { preferences.dashboardCoins == nil },
-                    set: { preferences.dashboardCoins = $0 ? nil : Set(automaticCoins) }))
-                    .accessibilityIdentifier("coinSelection.automatic")
-                }
-            }
-            if preferences.dashboardCoins != nil {
-                FleetSettingsSection("Choose visible coins") {
-                    ForEach(FleetCoinVisibility.order, id: \.self) { coin in
-                        FleetSettingsRow {
-                        Toggle(coin.ticker, isOn: Binding(
-                            get: { preferences.dashboardCoins?.contains(coin) == true },
-                            set: { enabled in
-                                var selected = preferences.dashboardCoins ?? []
-                                if enabled { selected.insert(coin) } else { selected.remove(coin) }
-                                preferences.dashboardCoins = selected
-                            }))
-                            .accessibilityIdentifier("coinSelection.\(coin.ticker)")
-                            .fleetTourTarget("guide.coin.\(coin.ticker)")
-                        }
-                    }
-                    FleetSettingsRow {
-                    Button("Select all") { preferences.dashboardCoins = Set(FleetCoinVisibility.order) }
-                        .accessibilityIdentifier("coinSelection.all")
-                    }
-                    FleetSettingsRow(showsSeparator: false) {
-                    Button("Clear selection") { preferences.dashboardCoins = [] }
-                        .accessibilityIdentifier("coinSelection.none")
-                    }
-                }
-            }
-            FleetSettingsSection(footer: FleetDeviceCopy.current.coinSelectionFooter) {
-            }
-        }
-        .fleetAppNavigation { $0.navigationTitle("Coins to show") }
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

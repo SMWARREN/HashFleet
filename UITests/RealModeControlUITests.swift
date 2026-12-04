@@ -153,10 +153,11 @@ final class RealModeControlUITests: XCTestCase {
 
         start(pause, named: "pause")
         XCTAssertTrue(server.finishMiningAction(accept: false))
-        let error = app.alerts["Miner command not confirmed"]
+        let error = app.staticTexts["detail.commandFailure.title"]
         XCTAssertTrue(error.waitForExistence(timeout: 5))
-        XCTAssertTrue(error.staticTexts.containing(NSPredicate(format: "label CONTAINS '404'")).firstMatch.exists)
-        error.buttons["OK"].tap()
+        XCTAssertEqual(error.label, "Miner command not confirmed")
+        XCTAssertTrue(app.staticTexts["detail.commandFailure.message"].label.contains("404"))
+        app.buttons["detail.commandFailure.done"].tap()
         XCTAssertTrue(error.waitForNonExistence(timeout: 5))
         XCTAssertFalse(pause.isEnabled)
         XCTAssertTrue(resume.isEnabled)
@@ -301,10 +302,9 @@ final class RealModeControlUITests: XCTestCase {
 
         let toggle = app.switches["settings.display.inversion"]
         let save = app.buttons["settings.display.save.invertscreen"]
-        let offer = app.alerts["Display settings saved"]
-        let restart = offer.buttons["Restart Miner"]
-        let later = offer.buttons["Later"]
-        let rejected = app.alerts["Settings not saved"]
+        let result = app.staticTexts["settings.saveResult.title"]
+        let restart = app.buttons["settings.saveResult.restart"]
+        let later = app.buttons["settings.saveResult.later"]
         for (index, accept) in [false, true, true].enumerated() {
             revealTelemetryControl(toggle, in: app)
             if index != 1 { toggle.tap() }
@@ -317,27 +317,29 @@ final class RealModeControlUITests: XCTestCase {
             XCTAssertEqual(save.frame.minY, original.minY, accuracy: 1)
             XCTAssertEqual(save.frame.height, original.height, accuracy: 1)
             XCTAssertFalse(app.descendants(matching: .any)["settings.saveStatus"].firstMatch.exists)
-            XCTAssertFalse(offer.exists, "The restart offer must wait for a verified save")
+            XCTAssertFalse(result.exists, "The restart offer must wait for a verified save")
             let waiting = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in server.hasPendingDisplayWrite }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [waiting], timeout: 2), .completed)
             XCTAssertTrue(server.finishDisplayWrite(accept: accept))
             if accept {
-                XCTAssertTrue(offer.waitForExistence(timeout: 5))
+                XCTAssertTrue(result.waitForExistence(timeout: 5))
+                XCTAssertEqual(result.label, "Display settings saved")
                 XCTAssertTrue(later.isHittable && restart.isHittable)
                 XCTAssertEqual(server.writes.map(\.method), Array(repeating: "PATCH", count: index + 1))
                 if index == 1 {
                     recordScreenshot("Display save offers Restart Miner or Later", app: app)
                     later.tap()
-                    XCTAssertTrue(offer.waitForNonExistence(timeout: 5))
+                    XCTAssertTrue(result.waitForNonExistence(timeout: 5))
                     XCTAssertEqual(server.writes.map(\.method), ["PATCH", "PATCH"])
                 } else {
                     restart.tap()
                 }
             } else {
-                XCTAssertTrue(rejected.waitForExistence(timeout: 5))
-                XCTAssertFalse(rejected.buttons["Restart Miner"].exists)
-                rejected.buttons["OK"].tap()
-                XCTAssertTrue(rejected.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(result.waitForExistence(timeout: 5))
+                XCTAssertEqual(result.label, "Settings not saved")
+                XCTAssertFalse(restart.exists)
+                app.buttons["settings.saveResult.done"].tap()
+                XCTAssertTrue(result.waitForNonExistence(timeout: 5))
             }
         }
         let receipt = app.staticTexts["settings.saveStatus"]

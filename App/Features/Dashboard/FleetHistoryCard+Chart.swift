@@ -33,6 +33,8 @@ struct MinerSensorHistoryPlot: View {
     let isDemo: Bool
     let database: MinerTelemetryDatabase
     let height: CGFloat
+    var onViewHashrate: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private struct Query: Equatable {
         let deviceID: UUID
@@ -52,7 +54,7 @@ struct MinerSensorHistoryPlot: View {
         let query = Query(deviceID: deviceID, interval: interval, observationMinute: observationMinute)
         VStack(alignment: .leading, spacing: 6) {
             if isDemo {
-                empty("Sample miners don’t store temperature or power history.")
+                emptyHistory
             } else if let result, result.query.deviceID == query.deviceID, result.query.interval == query.interval {
                 let points = result.samples.compactMap { sample -> HashratePoint? in
                     metric.sensorValue(sample).map { HashratePoint(date: sample.date, value: $0) }
@@ -78,7 +80,7 @@ struct MinerSensorHistoryPlot: View {
                     Text("Points average saved readings. Times without readings are blank.")
                         .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
                 } else {
-                    empty("No saved \(metric.title.lowercased()) readings in this range.")
+                    emptyHistory
                 }
             } else {
                 ProgressView("Loading saved readings…")
@@ -95,14 +97,47 @@ struct MinerSensorHistoryPlot: View {
         }
     }
 
-    private func empty(_ message: String) -> some View {
-        Text(message)
-            .fleetFont(.subheadline)
-            .foregroundStyle(FleetTheme.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .accessibilityIdentifier("detail.sensorHistoryEmpty")
+    private var emptyHistory: some View {
+        let layout = FleetLayout.isMac && !typeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        return layout {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: metric == .temperature ? "thermometer.medium" : "bolt")
+                    .fleetFont(.headline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 38, height: 38)
+                    .background(FleetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No saved \(metric.title.lowercased()) readings")
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("detail.sensorHistoryEmpty.title")
+                    Text(isDemo
+                         ? "Sample miners don’t store temperature or power history."
+                         : "Hash Fleet builds this chart from readings saved on this device. Try another time range.")
+                        .fleetFont(.caption)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("detail.sensorHistoryEmpty.guidance")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onViewHashrate {
+                Button("View hashrate trend", systemImage: "chart.xyaxis.line", action: onViewHashrate)
+                    .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
+                                                        fullWidth: !FleetLayout.isMac || typeSize.isAccessibilitySize))
+                    .accessibilityIdentifier("detail.sensorHistoryEmpty.hashrate")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+        .foregroundStyle(FleetTheme.ink)
+        .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.accent.opacity(0.18), cornerRadius: 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.sensorHistoryEmpty")
     }
 }
 
@@ -128,6 +163,9 @@ extension FleetHistoryCard {
             .filter { $0.isFinite && $0 >= 0 }
             .max() ?? 0
         let displayUnit = FleetFormat.hashrateDisplayUnit(forGHs: maxGHs)
+        let chartScale = ChartScaleIdentity(unit: displayUnit, segments: chartSeries.map { series in
+            series.segments.map { $0.points.count == 1 }
+        })
         let plottedPoints = chartHistories.flatMap(\.points)
         let yDomain = FleetHistoryPresentation.focusedYDomain(
             for: plottedPoints.map { displayUnit.value(fromGHs: $0.value) }
@@ -144,7 +182,7 @@ extension FleetHistoryCard {
             lastDate.map { [$0] } ?? []
         }
 
-        let plot = Chart {
+        let nativePlot = Chart {
             historyMarks(chartSeries, unit: displayUnit)
             if let selection {
                 selectionMarks(selection, unit: displayUnit)
@@ -196,20 +234,12 @@ extension FleetHistoryCard {
                 window: window
             )
         }
-        .accessibilityChartDescriptor(
-            FleetAXChartDescriptorProvider(
-                series: chartHistories, windowHeading: rangeTitle, isDemo: isDemo, trendSummary: trend
-            )
-        )
-        // Swift Charts does not consistently expose a node when only a custom overlay owns
-        // selection on iPad. Keep one stable chart surface for VoiceOver and UI automation,
-        // while the overlay continues to receive the actual tap and drag gestures.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isFleetView ?
-            (isDemo ? "Simulated fleet hashrate history" : "Recorded fleet hashrate history") :
-            (isDemo ? "Simulated hashrate history by miner" : "Recorded hashrate history by miner"))
-        .accessibilityValue("\(rangeTitle). \(selection?.accessibleSummary ?? trend)")
-        .accessibilityIdentifier("dashboard.historyChart")
+        // Swift Charts may reuse an internal axis/text dictionary after a mark topology or
+        // unit transition (for example the first dot becoming a GH/s-to-TH/s line).
+        // Rebuild only the plot across those changes; ordinary point updates keep its identity.
+        // Selection and page state live on the parent card, not inside the plot.
+        .id(chartScale)
+        let plot = accessibleChart(nativePlot, series: chartHistories, trend: trend, selection: selection)
 
         if numberFirst {
             VStack(spacing: 4) {
@@ -226,6 +256,23 @@ extension FleetHistoryCard {
         } else {
             plot
         }
+    }
+
+    private func accessibleChart<Plot: View>(
+        _ plot: Plot, series: [MinerHistorySeries], trend: String, selection: FleetChartSelection?
+    ) -> some View {
+        // A custom gesture overlay can suppress automatic Charts accessibility. Keep one
+        // surface and attach the Audio Graph to that element, not to its ignored children.
+        let source = isDemo ? "Simulated" : "Recorded"
+        let label = isFleetView ? "\(source) fleet hashrate history" : "\(source) hashrate history by miner"
+        return plot
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue("\(rangeTitle). \(selection?.accessibleSummary ?? trend)")
+            .accessibilityIdentifier("dashboard.historyChart")
+            .accessibilityChartDescriptor(FleetAXChartDescriptorProvider(
+                series: series, windowHeading: rangeTitle, isDemo: isDemo, trendSummary: trend
+            ))
     }
 
     private func previewTimeLabels(leading: String, trailing: String) -> some View {
@@ -257,9 +304,20 @@ extension FleetHistoryCard {
     ) -> some ChartContent {
         ForEach(Array(series.enumerated()), id: \.element.id) { index, item in
             ForEach(item.segments) { segment in
-                segmentMarks(item.history, segment: segment, unit: unit, showsArea: series.count == 1, index: index)
+                if segment.points.count == 1, let point = segment.points.first {
+                    PointMark(x: .value("Time", point.date), y: .value("Hashrate", unit.value(fromGHs: point.value)))
+                        .foregroundStyle(FleetChartPalette.color(for: index))
+                        .symbolSize(30)
+                } else {
+                    segmentMarks(item.history, segment: segment, unit: unit, showsArea: series.count == 1, index: index)
+                }
             }
         }
+    }
+
+    private struct ChartScaleIdentity: Hashable {
+        let unit: HashrateUnit
+        let segments: [[Bool]]
     }
 
     @ChartContentBuilder
@@ -270,6 +328,7 @@ extension FleetHistoryCard {
         showsArea: Bool,
         index: Int
     ) -> some ChartContent {
+        // The chart descriptor exposes visible samples; individual mark labels would duplicate them.
         ForEach(segment.points) { point in
             let value = unit.value(fromGHs: point.value)
             let segmentID = "\(history.id.uuidString).\(segment.id)"
@@ -286,21 +345,13 @@ extension FleetHistoryCard {
             }
             LineMark(
                 x: .value("Time", point.date),
-                y: .value("Hashrate in \(unit.rawValue)", value),
+                y: .value("Hashrate", value),
                 series: .value("Recorded interval", segmentID)
             )
             .foregroundStyle(FleetChartPalette.color(for: index))
             .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round,
                                    dash: FleetChartPalette.comparisonDash(for: index)))
             .interpolationMethod(.linear)
-            // No per-mark accessibility: the chart is a single `.ignore` element with an
-            // AXChartDescriptor, so formatting a date and value string for every plotted
-            // point on every body pass was pure main-thread cost.
-            if segment.points.count == 1 {
-                PointMark(x: .value("Time", point.date), y: .value("Hashrate", value))
-                    .foregroundStyle(FleetChartPalette.color(for: index))
-                    .symbolSize(30)
-            }
         }
     }
 
@@ -311,7 +362,7 @@ extension FleetHistoryCard {
     ) -> some ChartContent {
         RuleMark(x: .value("Selected Time", selection.selectedDate))
             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            .foregroundStyle(FleetTheme.separator)
+            .foregroundStyle(chartAccent.opacity(0.65))
             .accessibilityHidden(true)
 
         ForEach(selection.seriesValues) { item in
@@ -319,7 +370,7 @@ extension FleetHistoryCard {
                 let plotValue = unit.value(fromGHs: value)
                 PointMark(
                     x: .value("Time", selection.selectedDate),
-                    y: .value("Hashrate in \(unit.rawValue)", plotValue)
+                    y: .value("Hashrate", plotValue)
                 )
                 .foregroundStyle(FleetChartPalette.color(for: item.colorIndex))
                 .symbolSize(45)

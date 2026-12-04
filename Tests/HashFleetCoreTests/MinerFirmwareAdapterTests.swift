@@ -138,6 +138,23 @@ struct MinerFirmwareAdapterTests {
         )
     }
 
+    @Test("AxeOS session best is never synthesized from its lifetime record",
+          arguments: [nil, .null, .string(""), .bool(true), .integer(0), .string("2M")] as [JSONValue?])
+    func bitaxeSessionBestPreservesMissingBooleanAndZeroValues(_ reportedSession: JSONValue?) {
+        var data: [String: JSONValue] = ["bestDiff": .string("8M")]
+        data["bestSessionDiff"] = reportedSession
+        let sample = MinerHTTPDrivers.parseBitaxe(data: data)
+        let expected: Double? = switch reportedSession {
+        case .integer(0): 0
+        case .string("2M"): 2_000_000
+        default: nil
+        }
+        #expect(sample.bestDifficultyAllTime == 8_000_000)
+        #expect(sample.bestDifficulty == expected)
+        let info = sample.toMinerInfo(preservingFlatRaw: true)
+        #expect(info.raw["bestSessionDiff"] == reportedSession)
+    }
+
     @Test("4. Bitaxe is detected otherwise and applies plausibility clamp & hottest sensor")
     func bitaxeDriverParsingAndSanityClamp() {
         // Normal multi-sensor SupraHex reading: temp2 (64°C) is hotter than temp (52°C)

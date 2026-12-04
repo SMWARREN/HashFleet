@@ -70,7 +70,7 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
         "Make sure the miner is powered on and your \(name) is on the same local network. Guest-network isolation can block local devices. You can still enter its address below."
     }
 
-    var onboardingNetworkDetail: String { "Keep your \(name) and miner on the same local network." }
+    var onboardingNetworkDetail: String { "Power on the miner and connect your \(name) to its network." }
 
     var coinSelectionFooter: String {
         "Saved on this \(name). Display only: selecting a coin never switches a miner's pool. Coins without active miners remain hypothetical full-fleet comparisons."

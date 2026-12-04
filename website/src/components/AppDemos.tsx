@@ -5,18 +5,20 @@ import type { NativePlatform } from '../lib/nativeScreens'
 
 export function StatusDot() { return <span className="status-dot" aria-hidden="true" /> }
 
-export function NativePreview({ platform }: Readonly<{ platform: NativePlatform }>) {
-  const capture = captureFor(platform === 'mac' ? 'mac-overview' : 'ios-fleet')
-  return <img className="native-preview" src={capture.src} alt={`Actual ${platform === 'mac' ? 'Mac' : 'iPhone'} app running in native demo mode`} width={capture.width} height={capture.height} />
+type HistoryEntry = { id: string, left: number, top: number, target?: string }
+type WalkthroughOutlineControls = Readonly<{ showTargets: boolean, onToggleTargets: () => void }>
+export type WalkthroughOutlineProps = Readonly<{ outlineControls?: WalkthroughOutlineControls }>
+
+export function useWalkthroughOutlineControls(outlineControls?: WalkthroughOutlineControls): WalkthroughOutlineControls {
+  const [showTargets, setShowTargets] = useState(true)
+  return outlineControls ?? { showTargets, onToggleTargets: () => setShowTargets(value => !value) }
 }
 
-type HistoryEntry = { id: string, left: number, top: number, target?: string }
-
-function NativeWalkthrough({ platform }: Readonly<{ platform: NativePlatform }>) {
+function NativeWalkthrough({ platform, outlineControls, initialScreen }: WalkthroughOutlineProps & Readonly<{ platform: NativePlatform, initialScreen?: string }>) {
+  const { showTargets, onToggleTargets } = useWalkthroughOutlineControls(outlineControls)
   const screens = screensFor(platform)
-  const [screenId, setScreenId] = useState(screens[0].id)
+  const [screenId, setScreenId] = useState(initialScreen ?? screens[0].id)
   const [history, setHistory] = useState<HistoryEntry[]>([])
-  const [showTargets, setShowTargets] = useState(true)
   const [enlarged, setEnlarged] = useState(false)
   const [failed, setFailed] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -67,11 +69,11 @@ function NativeWalkthrough({ platform }: Readonly<{ platform: NativePlatform }>)
   }
 
   return <section className={`native-walkthrough native-walkthrough--${platform}`} aria-label={`${platformName} native screen walkthrough`} data-native-platform={platform}>
-    <div className="native-capture-label"><span><Icon name="check" size={15} /> ACTUAL NATIVE APP SCREENS</span><small>CAPTURED OCT 25, 2026 · SAMPLE DATA</small></div>
+    <div className="native-capture-label"><span><Icon name="check" size={15} /> ACTUAL NATIVE APP SCREENS</span><small>REFRESHED SCREENS · SAMPLE DATA</small></div>
     <p className="native-disclosure">Explore captured screens from the real {platformName} app, not a recreated dashboard or a live app stream. Outlined areas navigate the walkthrough. Other controls are part of the image.</p>
     <div className="native-tour-toolbar">
       <label htmlFor={`${id}-screen`}>{platformName} screen<select id={`${id}-screen`} value={screen.id} onChange={event => navigate(event.target.value)}>{screens.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-      <div className="native-tour-actions"><button onClick={back} disabled={!history.length} aria-label={`Previous ${platformName} capture`}><Icon name="arrow" size={14} /> Back</button><button onClick={reset}>Reset tour</button><button aria-pressed={enlarged} onClick={() => setEnlarged(value => !value)}>{enlarged ? 'Fit screen' : 'Enlarge screen'}</button><button aria-pressed={showTargets} onClick={() => setShowTargets(value => !value)}>Clickable areas</button></div>
+      <div className="native-tour-actions"><button onClick={back} disabled={!history.length} aria-label={`Previous ${platformName} capture`}><Icon name="arrow" size={14} /> Back</button><button onClick={reset}>Reset tour</button><button aria-pressed={enlarged} onClick={() => setEnlarged(value => !value)}>{enlarged ? 'Fit screen' : 'Enlarge screen'}</button><button aria-pressed={showTargets} onClick={onToggleTargets}>Clickable areas</button></div>
     </div>
     <div className="native-screen-status" role="status"><h3 ref={heading} tabIndex={-1}>{screen.label}</h3><p>{screen.description}</p></div>
     <div ref={viewport} className={`native-viewport ${showTargets ? 'native-viewport--targets' : ''} ${enlarged ? 'native-viewport--enlarged' : ''}`} tabIndex={0} aria-label={`${platformName} capture viewport, scroll to inspect the screen`}>
@@ -86,8 +88,8 @@ function NativeWalkthrough({ platform }: Readonly<{ platform: NativePlatform }>)
   </section>
 }
 
-export function MacDemo({ compact = false }: Readonly<{ compact?: boolean }>) {
-  return compact ? <NativePreview platform="mac" /> : <NativeWalkthrough platform="mac" />
-}
+export function MacDemo(props: WalkthroughOutlineProps) { return <NativeWalkthrough platform="mac" {...props} /> }
 
-export function IPhoneDemo() { return <NativeWalkthrough platform="iphone" /> }
+export function IPhoneDemo(props: WalkthroughOutlineProps & Readonly<{ initialScreen?: string }>) {
+  return <NativeWalkthrough platform="iphone" {...props} />
+}

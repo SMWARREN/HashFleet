@@ -141,65 +141,90 @@ extension DashboardCardInteractionUITests {
     }
 
     func testCockpitConfirmsOneLoopbackWriteAndReportsReadbackMismatchHonestly() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         for matches in [true, false] {
             let server = try LoopbackMinerServer()
             server.enableTuningWrites(readbackMatches: matches)
             let address = try server.start()
+            let port = try XCTUnwrap(address.split(separator: ":").last)
             let app = XCUIApplication()
             defer { app.terminate(); server.stop() }
-            app.launchArguments = ["--ui-testing"]
+            let appearance = matches ? "light" : "dark"
+            app.launchArguments = ["--ui-testing", "--ui-test-reduce-motion",
+                                   "--ui-test-loopback-review-port=\(port)", "--ui-test-loopback-manual-refresh"]
+            if matches { app.launchArguments.append("--ui-test-light-appearance") }
             app.launch()
-            addFixture(address, in: app)
-            openCockpit(in: app, fromMinerDetail: true)
-            let frequencyStep = app.buttons["tuningSession.master.plus10"]
-            reveal(frequencyStep, in: app)
-            frequencyStep.tap()
-            let voltageStep = app.buttons["tuningSession.voltage.plusCoarse"]
-            reveal(voltageStep, in: app)
-            voltageStep.tap()
-            XCTAssertTrue(server.writes.isEmpty, "Turning dials must never write")
-            reviewCockpit(in: app)
+            let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
+            let connected = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label CONTAINS[c] 'online'"), object: miner
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 10), .completed)
+            reveal(miner, in: app)
+            miner.tap()
+            let settings = app.buttons["detail.previewControls.settings"]
+            reveal(settings, in: app)
+            settings.tap()
+            let tuning = app.buttons["settings.preview.tuning"]
+            XCTAssertTrue(tuning.waitForExistence(timeout: 5))
+            tuning.tap()
+            let advanced = app.switches["tuningSession.advancedToggle"]
+            XCTAssertTrue(advanced.waitForExistence(timeout: 5))
+            reveal(advanced, in: app)
+            advanced.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
             let risk = app.switches["tuningSession.riskAcknowledgement"]
             reveal(risk, in: app)
             if (risk.value as? String) != "1" {
                 risk.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
             }
             XCTAssertEqual(risk.value as? String, "1", "The actual hardware-risk switch must be on before Apply")
+            let frequencyStep = app.buttons["tuningSession.master.plus10"]
+            reveal(frequencyStep, in: app)
+            frequencyStep.tap()
+            let voltageStep = app.buttons["tuningSession.voltage.plusCoarse"]
+            // The compact workspace's two dials can cover the center scroll lane.
+            let gutterStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.10, dy: 0.79))
+            let gutterEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.10, dy: 0.51))
+            for _ in 0..<3 where !voltageStep.isHittable {
+                gutterStart.press(forDuration: 0.01, thenDragTo: gutterEnd)
+            }
+            XCTAssertTrue(voltageStep.isHittable)
+            voltageStep.tap()
+            XCTAssertTrue(server.writes.isEmpty, "Turning dials must never write")
+            reviewCockpit(in: app)
             let apply = app.buttons["tuningSession.apply"]
             reveal(apply, in: app)
             XCTAssertTrue(apply.isEnabled)
             apply.tap()
-            let confirmation = app.alerts["Apply tuning change?"]
+            let confirmation = app.staticTexts["tuningSession.confirmation.title"]
             XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
             XCTAssertTrue(server.writes.isEmpty, "Review must not write before explicit confirmation")
-            confirmation.buttons["Cancel"].tap()
+            let cancel = app.buttons["tuningSession.confirmation.cancel"]
+            let confirm = app.buttons["tuningSession.confirmation.apply"]
+            let addressLabel = app.staticTexts["tuningSession.confirmation.address"]
+            let changeSummary = app.staticTexts["tuningSession.confirmation.summary"]
+            let json = app.staticTexts["tuningSession.confirmation.json"]
+            XCTAssertEqual(addressLabel.label, address)
+            XCTAssertTrue(changeSummary.label.contains("500 MHz → 510 MHz"))
+            XCTAssertTrue(changeSummary.label.contains("1150 mV → 1175 mV"))
+            let reviewed = try JSONSerialization.jsonObject(with: Data(json.label.utf8)) as? [String: Int]
+            XCTAssertEqual(reviewed, ["frequency": 510, "coreVoltage": 1175])
+            for element in [confirmation, addressLabel, changeSummary, json] {
+                XCTAssertTrue(element.exists)
+                XCTAssertGreaterThan(element.frame.height, 0)
+                XCTAssertLessThanOrEqual(element.frame.maxY, confirm.frame.minY)
+            }
+            XCTAssertTrue(cancel.isHittable && confirm.isHittable)
+            XCTAssertLessThanOrEqual(max(cancel.frame.maxY, confirm.frame.maxY), app.frame.maxY)
+            XCTAssertGreaterThan(confirmation.frame.minY, app.frame.minY + app.frame.height * 0.30)
+            capture("129-iphone-apply-tuning-\(appearance)", app)
+            cancel.tap()
+            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
             XCTAssertTrue(server.writes.isEmpty)
             apply.tap()
             XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-            confirmation.buttons["Apply"].tap()
-            let outcome = app.staticTexts[matches ? "tuningSession.status" : "tuningSession.error"]
-            XCTAssertTrue(outcome.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertEqual(server.writes.count, 1)
-            let write = try XCTUnwrap(server.writes.first)
-            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: write.body) as? [String: Int])
-            XCTAssertEqual(fields, ["frequency": 510, "coreVoltage": 1175])
-            let journal = server.journal
-            let writeIndex = try XCTUnwrap(journal.firstIndex { $0.method == "PATCH" })
-            XCTAssertTrue(journal[..<writeIndex].contains { $0.path == "/api/system/info" && $0.method == "GET" })
-            XCTAssertTrue(journal.dropFirst(writeIndex + 1).contains {
-                $0.path == "/api/system/info" && $0.method == "GET"
-            }, "Verification must use an Info GET started after the actual PATCH")
-            if matches {
-                XCTAssertTrue(outcome.label.contains("Verified"), outcome.label)
-                XCTAssertFalse(app.buttons["tuningSession.reset"].isEnabled)
-                XCTAssertFalse(app.staticTexts["tuningSession.payload"].exists)
-            } else {
-                XCTAssertTrue(outcome.label.contains("do not match"), outcome.label)
-                XCTAssertTrue(app.buttons["tuningSession.reset"].isEnabled, "An unverified draft must survive")
-                XCTAssertTrue(app.staticTexts["tuningSession.payload"].exists)
-                XCTAssertFalse(app.staticTexts["Tuning applied"].exists)
-            }
-            capture(matches ? "Actual app verified loopback tuning" : "Actual app retains unverified tuning draft", app)
+            confirm.tap()
+            try verifyTuningReadback(in: app, server: server, matches: matches)
             app.terminate()
             server.stop()
         }
@@ -293,5 +318,31 @@ extension DashboardCardInteractionUITests {
         session.tap()
         XCTAssertTrue(app.navigationBars["Frequency & voltage"].waitForExistence(timeout: 5))
         XCTAssertTrue(server.writes.isEmpty, "Opening Controls and navigating must never write")
+    }
+
+    private func verifyTuningReadback(in app: XCUIApplication, server: LoopbackMinerServer, matches: Bool) throws {
+        let outcome = app.staticTexts[matches ? "tuningSession.status" : "tuningSession.error"]
+        XCTAssertTrue(outcome.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(server.writes.count, 1)
+        let write = try XCTUnwrap(server.writes.first)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: write.body) as? [String: Int])
+        XCTAssertEqual(fields, ["frequency": 510, "coreVoltage": 1175])
+        let journal = server.journal
+        let writeIndex = try XCTUnwrap(journal.firstIndex { $0.method == "PATCH" })
+        XCTAssertTrue(journal[..<writeIndex].contains { $0.path == "/api/system/info" && $0.method == "GET" })
+        XCTAssertTrue(journal.dropFirst(writeIndex + 1).contains {
+            $0.path == "/api/system/info" && $0.method == "GET"
+        }, "Verification must use an Info GET started after the actual PATCH")
+        if matches {
+            XCTAssertTrue(outcome.label.contains("Verified"), outcome.label)
+            XCTAssertFalse(app.buttons["tuningSession.reset"].isEnabled)
+            XCTAssertFalse(app.staticTexts["tuningSession.payload"].exists)
+        } else {
+            XCTAssertTrue(outcome.label.contains("do not match"), outcome.label)
+            XCTAssertTrue(app.buttons["tuningSession.reset"].isEnabled, "An unverified draft must survive")
+            XCTAssertTrue(app.staticTexts["tuningSession.payload"].exists)
+            XCTAssertFalse(app.staticTexts["Tuning applied"].exists)
+        }
+        capture(matches ? "Actual app verified loopback tuning" : "Actual app retains unverified tuning draft", app)
     }
 }

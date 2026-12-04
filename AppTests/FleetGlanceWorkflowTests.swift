@@ -85,8 +85,8 @@ struct FleetGlanceWorkflowTests {
         let hidden = try await FleetViewRenderHarness.render(
             view.redacted(reason: .privacy), width: 360, height: 220)
         #expect(visible.visibleText.contains("Hash Fleet"))
-        #expect(visible.visibleText.contains("2.40 TH/s"))
-        #expect(visible.visibleText.contains("38 W"))
+        #expect(visible.recognizesMetric("2.40", unit: "TH/s"))
+        #expect(visible.recognizesMetric("38", unit: "W"))
         #expect(!hidden.visibleText.contains("2.40 TH/s"))
         #expect(!hidden.visibleText.contains("38 W"))
         #expect(visible.pngData != hidden.pngData)

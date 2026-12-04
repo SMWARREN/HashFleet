@@ -66,7 +66,7 @@ final class MinerInlineActionState {
     private(set) var succeeded = false
     private(set) var unsupported: Set<MinerDetailQuickAction> = []
     private(set) var latestAction: MinerDetailQuickAction?
-    var showsError = false
+    var failureResult: MinerCommandResult?
     private static var inFlight: Set<UUID> = []
 
     nonisolated static func identity(from info: MinerInfo) -> Identity? {
@@ -98,7 +98,9 @@ final class MinerInlineActionState {
             Self.inFlight.remove(device.id)
             isSending = false
             if let receipt {
-                showsError = !succeeded
+                failureResult = succeeded ? nil : MinerCommandResult(
+                    command: action.endpoint.title, title: "Miner command not confirmed", message: receipt
+                )
                 AccessibilityNotification.Announcement(receipt).post()
             }
         }

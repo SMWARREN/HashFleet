@@ -7,21 +7,34 @@ import AppKit
 import UIKit
 #endif
 
+enum DeveloperSupportFailure: Identifiable {
+    case checkout
+    case copyAddress(DeveloperSupportCrypto)
+
+    var id: String {
+        switch self {
+        case .checkout: "checkout"
+        case .copyAddress(let destination): "copy-\(destination.rawValue)"
+        }
+    }
+}
+
 /// Optional PayPal checkout and copy-only public crypto addresses. No payment SDK or wallet access.
 struct DeveloperSupportSection: View {
     var showsUnavailableMessage = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     private let availability: DeveloperSupportAvailability
+    private let onFailure: (DeveloperSupportFailure) -> Void
     @State private var isOpening = false
-    @State private var showOpenError = false
     @State private var copyingDestination: DeveloperSupportCrypto?
     @State private var copiedDestination: DeveloperSupportCrypto?
-    @State private var showCopyError = false
 
-    init(showsUnavailableMessage: Bool = false, availability: DeveloperSupportAvailability = .init()) {
+    init(showsUnavailableMessage: Bool = false, availability: DeveloperSupportAvailability = .init(),
+         onFailure: @escaping (DeveloperSupportFailure) -> Void) {
         self.showsUnavailableMessage = showsUnavailableMessage
         self.availability = availability
+        self.onFailure = onFailure
     }
 
     var body: some View {
@@ -82,9 +95,8 @@ struct DeveloperSupportSection: View {
             defer { isOpening = false }
             let url = await availability.revalidatedURL()
             guard !Task.isCancelled, scenePhase == .active, let url else { return }
-            let accepted = await FleetExternalURL.open(url, using: openURL)
-            guard !Task.isCancelled else { return }
-            showOpenError = !accepted
+            let accepted = await FleetExternalURL.open(url, using: checkoutOpener)
+            if !Task.isCancelled && !accepted { onFailure(.checkout) }
         }
         .task(id: copyingDestination) {
             guard let requested = copyingDestination else { return }
@@ -92,18 +104,11 @@ struct DeveloperSupportSection: View {
             let destination = await availability.revalidatedCryptoDestination(requested)
             guard !Task.isCancelled, scenePhase == .active, let destination else { return }
             copiedDestination = nil
-#if os(macOS)
-            NSPasteboard.general.clearContents()
-            let copied = NSPasteboard.general.setString(destination.address, forType: .string)
-#else
-            UIPasteboard.general.setItems(
-                [["public.utf8-plain-text": destination.address]],
-                options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)]
-            )
-            let copied = true
-#endif
-            if copied { copiedDestination = destination }
-            showCopyError = !copied
+            if copyAddress(destination.address) {
+                copiedDestination = destination
+            } else {
+                onFailure(.copyAddress(destination))
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { copiedDestination = nil }
@@ -111,16 +116,36 @@ struct DeveloperSupportSection: View {
         .onChange(of: availability.cryptoDestinations) { _, destinations in
             if destinations.isEmpty { copiedDestination = nil }
         }
-        .alert("Couldn't open PayPal", isPresented: $showOpenError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Please try again later. No payment was made by Hash Fleet.")
+    }
+
+    private func copyAddress(_ address: String) -> Bool {
+        #if os(macOS)
+        #if DEBUG && HASHFLEET_DIRECT_DISTRIBUTION
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-testing"), arguments.contains("--ui-test-copy-address-refusal") {
+            return false
         }
-        .alert("Couldn't copy address", isPresented: $showCopyError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Please try again. No wallet was opened and no payment was made.")
+        #endif
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.setString(address, forType: .string)
+        #else
+        UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": address]],
+            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)]
+        )
+        return true
+        #endif
+    }
+
+    private var checkoutOpener: OpenURLAction {
+        #if DEBUG && os(macOS) && HASHFLEET_DIRECT_DISTRIBUTION
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-testing"), arguments.contains("--ui-test-paypal-refusal") {
+            return OpenURLAction { _ in .discarded }
         }
+        #endif
+        return openURL
     }
 
     private func cryptoRow(_ destination: DeveloperSupportCrypto) -> some View {

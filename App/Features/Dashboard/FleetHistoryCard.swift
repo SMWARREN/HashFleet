@@ -11,7 +11,8 @@ struct FleetHistoryCard: View {
     let isCompactDashboard: Bool
     let dashboardMode: FleetPreferences.DashboardMode
     let numberFirst: Bool
-    let prefersHistoryPopover: Bool
+    let adaptiveSurface: Bool
+    let fillsRow: Bool
     /// Miner detail only: a 24-hour uptime row rendered inside this card under the chart.
     var uptime: MinerUptimeHeatmap?
     /// The dashboard history card is a compact companion to the live hashrate card. Detail views
@@ -29,11 +30,11 @@ struct FleetHistoryCard: View {
     @State var selectedMetric: MinerHistoryMetric = .hashrate
 
     init(devices: [MinerDevice], snapshots: [UUID: MinerSnapshot], isDemo: Bool,
-         initialDisplay: FleetHistoryDisplay = .fleet, initialRecentRange: FleetRecentRange = .hour,
+         initialDisplay: FleetHistoryDisplay = .fleet, initialRecentRange: FleetRecentRange = .oneMinute,
          database: MinerTelemetryDatabase? = nil, isMinerDetail: Bool = false,
          isCompactDashboard: Bool = false, uptime: MinerUptimeHeatmap? = nil,
          dashboardMode: FleetPreferences.DashboardMode = .full, numberFirst: Bool = false,
-         prefersHistoryPopover: Bool = false) {
+         adaptiveSurface: Bool = false, fillsRow: Bool = false) {
         self.devices = devices
         self.snapshots = snapshots
         self.isDemo = isDemo
@@ -43,7 +44,8 @@ struct FleetHistoryCard: View {
         self.uptime = uptime
         self.dashboardMode = dashboardMode
         self.numberFirst = numberFirst
-        self.prefersHistoryPopover = prefersHistoryPopover
+        self.adaptiveSurface = adaptiveSurface
+        self.fillsRow = fillsRow
         _displayMode = State(initialValue: initialDisplay)
         _recentRange = State(initialValue: initialRecentRange)
         _isLoadingHistory = State(initialValue: !isDemo)
@@ -122,6 +124,7 @@ struct FleetHistoryCard: View {
         // The selected window's page data feeds both the header unit and its page. Resolving it
         // once per body pass avoids repeating the merge and fleet alignment for the same window.
         let selectedPage: PageData? = devices.isEmpty || showsSavedSensor ? nil : pageData(for: selectedWindow)
+        let activeSelection = selectedPage.flatMap { selection(for: $0.histories, window: selectedWindow) }
         VStack(alignment: .leading, spacing: numberFirst ? 4 : (isMinerDetail ? 8 : 5)) {
             VStack(alignment: .leading, spacing: numberFirst ? 2 : 5) {
                 if numberFirst {
@@ -186,11 +189,22 @@ struct FleetHistoryCard: View {
                     interval: selectedWindow == .daily ? recentRange.interval : selectedWindow.interval,
                     observationMinute: snapshots[device.id]?.updatedAt.map { Int($0.timeIntervalSince1970 / 60) },
                     axisFormat: selectedWindow.axisFormat(recentRange: recentRange), isDemo: isDemo,
-                    database: database ?? .shared, height: effectiveChartHeight
+                    database: database ?? .shared, height: effectiveChartHeight,
+                    onViewHashrate: {
+                        selectedMetric = .hashrate
+                        rawSelectedDate = nil
+                    }
                 )
             } else {
                 if !isEssentials || showsHistoryControls { algorithmControls }
-                windowPager(selectedPage: selectedPage)
+                windowPager(selectedPage: selectedPage, activeSelection: activeSelection)
+                if let activeSelection {
+                    selectedReading(activeSelection, window: selectedWindow)
+                        .padding(.top, 4)
+                }
+                if !isFleetView && !isSingleMinerDetail, let histories = selectedPage?.histories, !histories.isEmpty {
+                    historyLegend(for: histories, selection: activeSelection)
+                }
                 if isLoadingHistory {
                     Text("Loading saved readings…").fleetFont(.caption2).foregroundStyle(chartSecondary)
                 }
@@ -207,11 +221,12 @@ struct FleetHistoryCard: View {
                 }
             }
         }
+        .frame(maxHeight: fillsRow ? .infinity : nil, alignment: .center)
         .fleetCard(
-            padding: numberFirst ? 10 : FleetSurfaceSpacing.cardInset,
+            padding: adaptiveSurface || isMinerDetail ? 16 : (numberFirst ? 10 : FleetSurfaceSpacing.cardInset),
             fill: FleetTheme.surface,
-            border: numberFirst ? .clear : (isMinerDetail ? FleetTheme.controlBorder.opacity(0.35) : FleetTheme.separator),
-            cornerRadius: isMinerDetail && !numberFirst ? 24 : 16
+            border: numberFirst && !adaptiveSurface && !isMinerDetail ? .clear : FleetTheme.separator,
+            cornerRadius: adaptiveSurface || isMinerDetail ? 22 : 16
         )
         .padding(.horizontal, 0)
         .onChange(of: activeKind) { _, _ in
@@ -234,7 +249,9 @@ struct FleetHistoryCard: View {
             await loadHistoricalData(for: selectedWindow)
         }
     }
+}
 
+extension FleetHistoryCard {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "waveform.path")
@@ -251,28 +268,28 @@ struct FleetHistoryCard: View {
         .frame(maxWidth: .infinity, minHeight: 140)
     }
 
-    private func windowPager(selectedPage: PageData?) -> some View {
+    private func windowPager(selectedPage: PageData?, activeSelection: FleetChartSelection?) -> some View {
         Group {
             #if os(macOS)
             // Native Mac displays one page directly. Let its content determine its height,
             // rather than feeding its measured height back into its own frame. The fixed
             // height below exists only because the iOS paging TabView has no intrinsic height.
-            staticHistoryPage(selectedPage: selectedPage)
+            staticHistoryPage(selectedPage: selectedPage, activeSelection: activeSelection)
             #else
             if isEssentials || dynamicTypeSize.isAccessibilitySize {
-                staticHistoryPage(selectedPage: selectedPage)
+                staticHistoryPage(selectedPage: selectedPage, activeSelection: activeSelection)
             } else {
                 TabView(selection: $selectedWindow) {
                     ForEach(HistoryWindow.allCases) { window in
-                        periodPage(for: window, selectedPage: window == selectedWindow ? selectedPage : nil)
+                        periodPage(for: window, selectedPage: selectedPage, activeSelection: activeSelection)
                             .tag(window)
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("dashboard.historyWindow.\(window.identifier)")
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                // Limit the plot, not the page. Selection details, legends, and empty states
-                // must keep their full height even on a compact dashboard.
+                // The readout and legend sit outside the pager so inspecting a point
+                // doesn't change the height of the page that owns the gesture.
                 .frame(height: max(measuredPageHeight, effectiveBaseContentHeight))
                 .onPreferenceChange(HistoryPageHeightPreferenceKey.self) { height in
                     let rounded = height.rounded(.up)
@@ -291,8 +308,8 @@ struct FleetHistoryCard: View {
         )
     }
 
-    private func staticHistoryPage(selectedPage: PageData?) -> some View {
-        periodPage(for: selectedWindow, selectedPage: selectedPage)
+    private func staticHistoryPage(selectedPage: PageData?, activeSelection: FleetChartSelection?) -> some View {
+        periodPage(for: selectedWindow, selectedPage: selectedPage, activeSelection: activeSelection)
             .frame(minHeight: effectiveBaseContentHeight)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dashboard.historyWindow.\(selectedWindow.identifier)")
@@ -340,25 +357,24 @@ struct FleetHistoryCard: View {
     }
 
     @ViewBuilder
-    private func periodPage(for window: HistoryWindow, selectedPage: PageData?) -> some View {
+    private func periodPage(for window: HistoryWindow, selectedPage: PageData?, activeSelection: FleetChartSelection?) -> some View {
         // TabView keeps neighboring pages alive for swipe navigation. Keep those pages as empty
         // shells so their charts, stored-history merges, and fleet alignment are not rebuilt on
         // every dashboard observation update. The selected page is recomputed when the binding
-        // changes, preserving the existing swipe behavior without paying for four charts at once.
+        // changes, preserving the existing swipe behavior without building every chart at once.
         if window == selectedWindow, let selectedPage {
-            periodPageContent(for: window, page: selectedPage)
+            periodPageContent(for: window, page: selectedPage, activeSelection: activeSelection)
         } else {
             Color.clear
         }
     }
 
-    private func periodPageContent(for window: HistoryWindow, page: PageData) -> some View {
+    private func periodPageContent(for window: HistoryWindow, page: PageData, activeSelection: FleetChartSelection?) -> some View {
         let histories = page.histories
-        let activeSelection = selection(for: histories, window: window)
 
         return VStack(alignment: .leading, spacing: 8) {
-            if activeSelection != nil || (!isFleetView && !isSingleMinerDetail) {
-                periodHeader(for: window, histories: histories, selection: activeSelection)
+            if !isFleetView && !isSingleMinerDetail {
+                periodHeader(for: window, histories: histories)
             }
 
             if histories.isEmpty {
@@ -377,9 +393,6 @@ struct FleetHistoryCard: View {
                         .foregroundStyle(chartSecondary)
                 }
 
-                if !isFleetView && !isSingleMinerDetail {
-                    historyLegend(for: histories, selection: activeSelection)
-                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -397,20 +410,58 @@ struct FleetHistoryCard: View {
 
     private func emptyWindow(for window: HistoryWindow) -> some View {
         let missingAlignment = isFleetView && !minerSeries(for: window).isEmpty
-        return VStack(spacing: 10) {
-            Text(missingAlignment ? "No complete fleet samples in this window." : "No readings in this time window yet.")
-                .fleetFont(.subheadline, weight: .medium)
-            Text(
-                missingAlignment ?
-                    "Each miner needs a recorded reading within 30 seconds. Choose Individual miners to inspect available history." :
-                    "Only this app's recorded readings are shown. " +
-                    "Longer windows require stored telemetry; a range is not a retention promise."
-            )
-            .fleetFont(.caption)
-            .foregroundStyle(chartSecondary)
-            .multilineTextAlignment(.center)
+        let guidance = missingAlignment
+            ? "A fleet total needs a reading from each miner within 30 seconds."
+            : (window == .daily
+               ? "Hashrate history appears as connected miners report readings."
+               : "Longer ranges use telemetry saved on this device.")
+        let layout = FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        let buttonStyle = FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
+                                                  fullWidth: !FleetLayout.isMac || dynamicTypeSize.isAccessibilitySize)
+        return layout {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: missingAlignment ? "square.stack.3d.up" : "chart.xyaxis.line")
+                    .fleetFont(.headline, weight: .semibold)
+                    .foregroundStyle(chartAccent)
+                    .frame(width: 38, height: 38)
+                    .background(chartAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(missingAlignment ? "No complete fleet samples in this window." : "No readings in this time window yet.")
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("dashboard.historyEmpty.title")
+                    Text(guidance)
+                        .fleetFont(.caption)
+                        .foregroundStyle(chartSecondary)
+                        .accessibilityIdentifier("dashboard.historyEmpty.guidance")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if missingAlignment {
+                Button("View individual miners", systemImage: "cpu") { displayMode = .miners }
+                    .buttonStyle(buttonStyle)
+                    .accessibilityIdentifier("dashboard.historyEmpty.individual")
+            } else if window != .daily {
+                Button("Return to recent range", systemImage: "clock.arrow.circlepath") {
+                    normalizeRecentRange()
+                    selectedWindow = .daily
+                    showsHistoryControls = false
+                }
+                .buttonStyle(buttonStyle)
+                .accessibilityIdentifier("dashboard.historyEmpty.recent")
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 140)
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+        .foregroundStyle(chartInk)
+        .fleetCard(padding: 12, fill: FleetTheme.raised, border: chartAccent.opacity(0.18), cornerRadius: 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dashboard.historyEmpty")
     }
 
     private func selection(for histories: [MinerHistorySeries], window: HistoryWindow) -> FleetChartSelection? {

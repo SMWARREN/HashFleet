@@ -51,15 +51,30 @@ struct DashboardRenderingCoverageTests {
             width: 800, height: 1_200)
         let miners = try await FleetViewRenderHarness.render(
             FleetHistoryCard(devices: fixture.store.devices, snapshots: snapshots, isDemo: true,
-                             initialDisplay: .miners, initialRecentRange: .day),
+                             initialDisplay: .miners, initialRecentRange: .fiveHours),
             width: 800, height: 1_200)
         #expect(fleet.visibleText.contains("1m"))
         #expect(fleet.visibleText.localizedCaseInsensitiveContains("TH/s"))
-        #expect(!fleet.visibleText.contains("1-minute average per-miner reading"))
-        #expect(miners.visibleText.contains("1-minute average per-miner reading"))
+        #expect(!fleet.visibleText.contains("per-miner reading"))
+        #expect(miners.recognizes("5-hour average per-miner reading", allowingLineWraps: true))
         #expect(miners.visibleText.contains("Workshop Gamma"))
         #expect(!fleet.visibleText.contains("Workshop Gamma"))
         #expect(fleet.pngData != miners.pngData)
+    }
+
+    @Test func incompleteFleetTrendOffersIndividualReadings() async throws {
+        let fixture = try FleetRenderFixture()
+        defer { fixture.cleanup() }
+        let devices = fixture.store.devices
+        let missing = try #require(devices.first)
+        var snapshots = DemoFleet.snapshots(for: devices)
+        snapshots[missing.id]?.history = []
+        let card = FleetHistoryCard(devices: devices, snapshots: snapshots, isDemo: true,
+                                    initialRecentRange: .oneMinute)
+        let rendered = try await FleetViewRenderHarness.render(card, width: 390, height: 700)
+        #expect(rendered.recognizes("No complete fleet samples in this window.", allowingLineWraps: true))
+        #expect(rendered.visibleText.contains("View individual miners"))
+        #expect(!rendered.visibleText.contains("Return to recent range"))
     }
 
     @Test func historyEmptyFleetShowsNoFabricatedSeries() async throws {
@@ -123,7 +138,7 @@ struct DashboardRenderingCoverageTests {
 
     @Test func onboardingShowsBothConnectionAndSafeExploration() async throws {
         var callbacks = 0
-        // The demo action follows the full onboarding guide, below a phone-height crop.
+        // Include secondary actions below the hero when rendering the whole welcome.
         let rendered = try await FleetViewRenderHarness.render(FleetOnboardingView(
             addMiner: { callbacks += 1 }, exploreDemo: { callbacks += 1 }, forceReduceMotion: true), height: 1_600)
         #expect(rendered.visibleText.contains("Connect your first miner"))
@@ -176,7 +191,8 @@ struct DashboardRenderingCoverageTests {
             #expect(!rendered.visibleText.localizedCaseInsensitiveContains("TH/s"))
         } else {
             #expect(rendered.visibleText.contains("1.20"))
-            #expect(rendered.visibleText.localizedCaseInsensitiveContains("TH/s"))
+            #expect(rendered.recognizesMetric("1.20", unit: "TH/s")
+                    || rendered.recognizes("1.20 TH/s") || rendered.recognizes("1.20 TH/S"))
             if reporting == 1 {
                 #expect(rendered.visibleText.contains("Subtotal from 1 of 3 online miners."))
                 #expect(rendered.visibleText.contains("2 did not report a hashrate."))

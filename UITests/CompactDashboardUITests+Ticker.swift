@@ -100,7 +100,7 @@ extension CompactDashboardUITests {
 
     func testFramePacingOptInTracksScreensAndCanBeDisabled() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--demo"]
+        app.launchArguments = ["--ui-testing", "--demo", "--ui-test-offline-demo", "--ui-test-reduce-motion"]
         app.launch()
         defer { app.terminate() }
         XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 10))
@@ -111,6 +111,7 @@ extension CompactDashboardUITests {
         diagnostics.tap()
         let enabled = app.switches["performance.enabled"]
         XCTAssertTrue(enabled.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["performance.recordingStatus"].label, "Off")
         enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: enabled)
         waitForExpectations(timeout: 5)
@@ -133,14 +134,21 @@ extension CompactDashboardUITests {
         expectation(for: NSPredicate(format: "label CONTAINS 'About'"), evaluatedWith: screen)
         waitForExpectations(timeout: 5)
         Thread.sleep(forTimeInterval: 2)
+        returnToFleet(in: app)
         openFleetSettings(in: app)
+        reveal(diagnostics, app)
+        diagnostics.tap()
         XCTAssertTrue(enabled.waitForExistence(timeout: 5))
-        for name in ["Fleet", "Miner", "About"] {
+        for name in ["About", "Fleet", "Miner"] {
             let report = app.descendants(matching: .any)["performance.report.\(name)"]
             reveal(report, app)
             XCTAssertTrue(report.exists, "Expected measured session report for \(name)")
         }
         capture("Per-screen local timing reports", app)
+        let reset = app.buttons["performance.reset"]
+        reveal(reset, app)
+        reset.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["performance.report.About"].waitForNonExistence(timeout: 5))
         for _ in 0..<8 where !enabled.isHittable { app.swipeDown() }
         enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertFalse(app.descendants(matching: .any)["performance.overlay"].exists)

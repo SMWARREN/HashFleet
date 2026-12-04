@@ -78,7 +78,7 @@ extension DashboardCardInteractionUITests {
             cooling.tap()
             let reading = app.descendants(matching: .any)["settings.cooling.temperatureReading"].firstMatch
             XCTAssertTrue(reading.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Demo settings are previews only"].exists)
+            XCTAssertTrue(app.staticTexts["DEMO · NO MINER CONNECTED"].exists)
             capture("\(mode) Cooling settings", app)
             app.navigationBars.buttons.firstMatch.tap()
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import UIKit
 @testable import HashFleetWidgetTestSupport
 
 @Suite(.serialized) @MainActor
@@ -157,6 +158,60 @@ struct WidgetActivityComponentCoverageTests {
         )
     }
 
+    @Test func lockScreenActivityShowsTheSameReadingInLightAndDark() async throws {
+        let content = HashFleetWidgetTestSupport.FleetStandardLockScreenActivity(presentation: presentation())
+        let light = try await FleetViewRenderHarness.render(content, width: 375, height: 146, appearance: .light)
+        let dark = try await FleetViewRenderHarness.render(content, width: 375, height: 146, appearance: .dark)
+
+        #expect(light.pngData != dark.pngData)
+        for rendered in [light, dark] {
+            #expect(rendered.recognizes("Hash Fleet"))
+            #expect(rendered.recognizesMetric("2.40", unit: "TH/s"))
+            #expect(rendered.recognizesMetric("38", unit: "W"))
+        }
+    }
+
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func islandContentFitsExpandedAndMinimalSizes(appearance: UIUserInterfaceStyle) async throws {
+        let demo = HashFleetWidgetTestSupport.FleetGlance(
+            updatedAt: Date(), onlineCount: 3, minerCount: 3, hashrateGHs: 3_020, powerWatts: 51, isDemo: true)
+        let snapshot = HashFleetWidgetTestSupport.FleetGlancePresentation(glance: demo, isStale: false)
+        let expanded = VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                HashFleetWidgetTestSupport.FleetActivityBrand()
+                Spacer(minLength: 0)
+                HashFleetWidgetTestSupport.FleetActivityBadge(title: snapshot.badge, palette: .island)
+            }
+            HashFleetWidgetTestSupport.FleetExpandedActivity(presentation: snapshot)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .foregroundStyle(.white)
+        .frame(width: 374, height: 146)
+        .background(.black, in: RoundedRectangle(cornerRadius: 34))
+        .ignoresSafeArea()
+        let minimal = HashFleetWidgetTestSupport.FleetMinimalActivity(presentation: snapshot)
+            .frame(width: 36, height: 36)
+            .background(.black, in: Circle())
+            .frame(width: 96, height: 96)
+            .background(Color(white: 0.14))
+            .ignoresSafeArea()
+
+        let expandedRender = try await FleetViewRenderHarness.render(
+            expanded, width: 374, height: 146, appearance: appearance)
+        let minimalRender = try await FleetViewRenderHarness.render(
+            minimal, width: 96, height: 96, appearance: appearance)
+        let mode = appearance == .dark ? "dark" : "light"
+        Attachment.record(expandedRender.pngData, named: "99-iphone-\(mode)-island-expanded-hosted.png")
+        Attachment.record(minimalRender.pngData, named: "99-iphone-\(mode)-island-minimal-hosted.png")
+
+        #expect(expandedRender.recognizes("SAMPLE HASHRATE"))
+        #expect(expandedRender.recognizes("Sample data"))
+        #expect(expandedRender.recognizesMetric("3.02", unit: "TH/s"))
+        #expect(expandedRender.recognizesMetric("51", unit: "W"))
+        #expect(minimalRender.recognizes("DEMO"))
+    }
+
     @Test func rendersActualActivityMetricsWithPrivacyPair() async throws {
         let content = HashFleetWidgetTestSupport.FleetActivityMetrics(
             presentation: presentation()
@@ -242,7 +297,7 @@ struct WidgetActivityComponentCoverageTests {
         switch state {
         case .empty:
             #expect(rendered.visibleText.contains("Open app to connect"))
-            #expect(rendered.visibleText.contains("Your fleet starts in Hash Fleet."))
+            #expect(rendered.visibleText.contains("Your fleet starts here."))
             #expect(rendered.visibleText.contains("Open Hash Fleet to connect your first miner"))
             #expect(!rendered.visibleText.contains("2.40 TH/s"))
         case .stale:

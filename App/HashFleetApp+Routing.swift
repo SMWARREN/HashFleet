@@ -10,9 +10,11 @@ extension HashFleetApp {
                     celebration: current,
                     onViewMiner: { openMiner(current.deviceID, dismissCelebration: true, expectedCelebrationID: current.id) },
                     onDismiss: { dismissCelebration(expectedID: current.id) },
+                    onDismissAll: { dismissAllCelebrations(expectedID: current.id) },
                     onDisableSessionBestAlerts: sessionBestOptOutAction,
                     onSupport: celebrationSupportAction,
                     pendingCount: previewCelebration == nil ? celebrations.pendingCount : 0,
+                    queuedCelebrations: previewCelebration == nil ? ([current] + celebrations.snapshot.pending) : [current],
                     onReviewLater: previewCelebration == nil ? { pauseCelebrations(expectedID: current.id) } : nil
                 )
                 .id(current.id)
@@ -46,6 +48,7 @@ extension HashFleetApp {
         #if os(macOS)
         FleetMacNavigationTrace.record("systemNavigation.consumed", "pathCount=\(fleetPath.count)")
         #endif
+        presentationResetID = UUID()
         fleetPath = NavigationPath()
         selectedTab = 0
         sidebarSelection = .overview
@@ -214,6 +217,18 @@ extension HashFleetApp {
         }
     }
 
+    func dismissAllCelebrations(expectedID: UUID? = nil) {
+        if let expectedID, celebration?.id != expectedID { return }
+        if previewCelebration != nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { previewCelebration = nil }
+        } else if let id = celebrations.current?.id {
+            celebrations.submit(.dismissAll(id)) { result in
+                guard !result.staleAction else { return }
+                hiddenCelebrationID = result.accepted ? nil : id
+            }
+        }
+    }
+
     func disableSessionBestAlerts() {
         // The preference expresses user intent even while presentation storage is unavailable.
         store.preferences.sessionBestNotificationsEnabled = false
@@ -259,6 +274,14 @@ extension HashFleetApp {
               let flag = arguments.first(where: { $0.hasPrefix("--ui-test-celebration=") }) else { return }
         Task { @MainActor in
             await waitForUITestNotificationDelay()
+            #if DEBUG
+            if flag == "--ui-test-celebration=queue" {
+                guard isTesting, arguments.contains("--ui-testing"),
+                      !arguments.contains("--ui-test-durable-celebrations") else { return }
+                await seedUITestCelebrationQueue()
+                return
+            }
+            #endif
             let kind: FleetCelebration.Kind = flag.hasSuffix("block") ? .blockFound
                 : flag.hasSuffix("session") ? .bestShareSession : .bestShareAllTime
             #if DEBUG
@@ -271,15 +294,56 @@ extension HashFleetApp {
         }
     }
 
+    #if DEBUG
+    private func seedUITestCelebrationQueue() async {
+        store.preferences.sessionBestNotificationsEnabled = true
+        let fixtures: [FleetCelebration] = [
+            .init(kind: .blockFound, deviceID: UUID(), minerName: "Workshop Gamma", value: "912345",
+                  detail: "Sample BTC block found at this height"),
+            .init(kind: .bestShareAllTime, deviceID: UUID(), minerName: "Office Gamma", value: "18.40G",
+                  detail: "Sample all-time best share"),
+            .init(kind: .bestShareSession, deviceID: UUID(), minerName: "Little Supra", value: "9.20M",
+                  detail: "Sample session best share")
+        ]
+        for item in fixtures {
+            _ = await celebrations.submit(.present(item, sessionEnabled: true)).value
+        }
+    }
+    #endif
+
     func presentUITestInAppAlertIfRequested() {
         let arguments = ProcessInfo.processInfo.arguments
-        guard arguments.contains("--ui-testing"), arguments.contains("--ui-test-in-app-alert"),
-              let device = store.visibleDevices.first else { return }
+        var fixtures = ["--ui-test-in-app-alert", "--ui-test-in-app-alert=recovery", "--ui-test-in-app-alert=temperature"]
+        #if DEBUG
+        fixtures.append("--ui-test-in-app-alert=missing-miner")
+        #endif
+        guard arguments.contains("--ui-testing"), let fixture = arguments.first(where: fixtures.contains) else { return }
         Task { @MainActor in
             await waitForUITestNotificationDelay()
-            FleetInAppAlertCenter.shared.present(FleetInAppAlert(.stateChange(MinerStateChangeEvent(
-                deviceID: device.id, minerName: device.name, kind: .offline,
-                detail: "Sample outage for testing", occurredAt: .now))))
+            guard let device = store.visibleDevices.first else { return }
+            let event: FleetNotificationEvent
+            switch fixture {
+            case "--ui-test-in-app-alert=temperature":
+                event = .temperature(MinerTemperatureAlertEvent(
+                    deviceID: device.id, minerName: device.name,
+                    temperatureCelsius: 77, thresholdCelsius: 75, occurredAt: .now
+                ))
+            case "--ui-test-in-app-alert=recovery":
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: device.id, minerName: device.name, kind: .backOnline, occurredAt: .now
+                ))
+            #if DEBUG
+            case "--ui-test-in-app-alert=missing-miner":
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: UUID(), minerName: "Removed miner", kind: .offline, occurredAt: .now
+                ))
+            #endif
+            default:
+                event = .stateChange(MinerStateChangeEvent(
+                    deviceID: device.id, minerName: device.name, kind: .offline, occurredAt: .now
+                ))
+            }
+            FleetInAppAlertCenter.shared.present(FleetInAppAlert(event))
         }
     }
 
@@ -336,7 +400,7 @@ extension HashFleetApp {
             onPreviewCelebration: presentPreviewCelebration
         )
         #else
-        FleetAdaptiveWorkspace {
+        FleetAdaptiveWorkspace(onLayoutChange: transferSidebarMinerToCompactStack) {
             FleetSplitView(
                 store: store,
                 insights: insights,
@@ -352,12 +416,32 @@ extension HashFleetApp {
         #endif
     }
 
+    #if os(iOS)
+    private func transferSidebarMinerToCompactStack(wasRegular: Bool, isRegular: Bool) {
+        guard let route = FleetPhoneWorkspaceHandoff.compactRoute(
+            wasRegular: wasRegular,
+            isRegular: isRegular,
+            isPhone: FleetLayout.isPhoneIdiom,
+            selection: sidebarSelection,
+            pathIsEmpty: fleetPath.isEmpty
+        ) else { return }
+
+        // The compact stack now owns the route. A later Back must not reopen the
+        // old sidebar detail when the regular workspace returns.
+        sidebarSelection = .overview
+        fleetPath.append(route)
+    }
+    #endif
+
     var fleetNavigation: some View {
         NavigationStack(path: fleetNavigationPathBinding) {
             DashboardView(store: store, insights: insights, coordinator: glanceCoordinator,
                           startupReady: !showsStartup)
                 .navigationDestination(for: FleetMinerRoute.self) { route in
-                    MinerDetailDestinationView(deviceID: route.deviceID, store: store, insights: insights)
+                    MinerDetailDestinationView(deviceID: route.deviceID, store: store, insights: insights) {
+                        fleetPath = NavigationPath()
+                        sidebarSelection = .overview
+                    }
                 }
                 .navigationDestination(for: FleetSupportRoute.self) { _ in
                     DeveloperSupportView()
@@ -380,23 +464,48 @@ extension HashFleetApp {
 }
 
 #if os(iOS)
+enum FleetPhoneWorkspaceHandoff {
+    static func compactRoute(
+        wasRegular: Bool,
+        isRegular: Bool,
+        isPhone: Bool,
+        selection: FleetSidebarDestination?,
+        pathIsEmpty: Bool
+    ) -> FleetMinerRoute? {
+        guard wasRegular, !isRegular, isPhone, pathIsEmpty,
+              case let .miner(deviceID) = selection else { return nil }
+        return FleetMinerRoute(deviceID: deviceID)
+    }
+}
+
 /// Scene traits are supplied to views inside the window, not to the App value itself.
 private struct FleetAdaptiveWorkspace<Regular: View, Compact: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let onLayoutChange: (Bool, Bool) -> Void
     let regular: Regular
     let compact: Compact
 
-    init(@ViewBuilder regular: () -> Regular, @ViewBuilder compact: () -> Compact) {
+    init(
+        onLayoutChange: @escaping (Bool, Bool) -> Void,
+        @ViewBuilder regular: () -> Regular,
+        @ViewBuilder compact: () -> Compact
+    ) {
+        self.onLayoutChange = onLayoutChange
         self.regular = regular()
         self.compact = compact()
     }
 
+    private var isRegular: Bool { horizontalSizeClass == .regular || FleetLayout.isMac }
+
     var body: some View {
-        if horizontalSizeClass == .regular || FleetLayout.isMac {
-            regular
-        } else {
-            compact
+        ZStack {
+            if isRegular {
+                regular
+            } else {
+                compact
+            }
         }
+        .onChange(of: isRegular, onLayoutChange)
     }
 }
 #endif

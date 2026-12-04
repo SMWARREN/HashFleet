@@ -73,7 +73,7 @@ extension FleetChainCard {
             rate: group.map { $0.rateHPS } ?? ChainObservation.freshFleetRateHPS(devices: fleet.devices, snapshots: fleet.snapshots, now: now, isDemo: fleet.isDemo),
             source: data.source,
             miners: group?.miners ?? 0,
-            reward: compactPreview ? blockReward(for: coin, now: now) : nil,
+            reward: blockReward(for: coin, now: now),
             oddsOverride: data.problem
         )
     }
@@ -190,4 +190,141 @@ extension FleetChainCard {
         )
     }
 
+}
+
+struct FleetCoinSelectionView: View {
+    @Bindable var preferences: FleetPreferences
+    let automaticCoins: [MiningPoolCoin]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var isAutomatic: Bool { preferences.dashboardCoins == nil }
+    private var visibleCount: Int { preferences.dashboardCoins?.count ?? automaticCoins.count }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                introduction
+                automaticControl
+
+                VStack(alignment: .leading, spacing: 10) {
+                    FleetSectionLabel(
+                        title: isAutomatic ? "Automatically shown" : "Choose visible coins",
+                        subtitle: visibleCount == 1 ? "1 coin shown" : "\(visibleCount) coins shown"
+                    )
+                    .accessibilityIdentifier("coinSelection.summary")
+                    if !isAutomatic { selectionActions }
+                    if isAutomatic && automaticCoins.isEmpty {
+                        MonitoringNoteRow(symbol: "circle.dashed", message: "No active or configured coins to show.")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fleetCard(padding: 14, cornerRadius: 16)
+                    } else {
+                        FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                             minimumColumnWidth: 248, spacing: 9) {
+                            ForEach(isAutomatic ? automaticCoins : FleetCoinVisibility.order, id: \.self) { coin in
+                                coinTile(coin)
+                            }
+                        }
+                    }
+                }
+
+                MonitoringNoteRow(symbol: "info.circle", message: FleetDeviceCopy.current.coinSelectionFooter)
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth)
+        }
+        .background(FleetTheme.canvas)
+        .foregroundStyle(FleetTheme.ink)
+        .tint(FleetTheme.accent)
+        #if os(macOS)
+        .toggleStyle(FleetSettingsSwitchStyle())
+        #else
+        .toggleStyle(.switch)
+        #endif
+        .fleetAppNavigation { $0.navigationTitle("Coins to show") }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var introduction: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your Solo odds lineup")
+                    .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Choose which coins appear on your fleet dashboard.")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                .font(.system(size: FleetLayout.isMac ? 39 : 32, weight: .medium))
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: FleetLayout.isMac ? 84 : 59, height: FleetLayout.isMac ? 66 : 59)
+                .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityHidden(true)
+        }
+        .padding(FleetLayout.isMac ? 22 : 16)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+    }
+
+    private var automaticControl: some View {
+        Toggle(isOn: Binding(get: { isAutomatic }, set: {
+            preferences.dashboardCoins = $0 ? nil : Set(automaticCoins)
+        })) {
+            FleetSettingsCardHeader(title: "Automatic selection",
+                subtitle: "Use active coins first, with configured coins as a fallback.",
+                symbol: "sparkles")
+        }
+        .frame(minHeight: 44)
+        .fleetCard(padding: 13, cornerRadius: 18)
+        .accessibilityLabel("Automatic selection")
+        .accessibilityHint("Use active coins first, with configured coins as a fallback.")
+        .accessibilityIdentifier("coinSelection.automatic")
+    }
+
+    private var selectionActions: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button("Select all") { preferences.dashboardCoins = Set(FleetCoinVisibility.order) }
+                .accessibilityIdentifier("coinSelection.all")
+            Button("Clear selection") { preferences.dashboardCoins = [] }
+                .accessibilityIdentifier("coinSelection.none")
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+    }
+
+    @ViewBuilder private func coinTile(_ coin: MiningPoolCoin) -> some View {
+        if isAutomatic {
+            coinLabel(coin).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .fleetCard(padding: 8, cornerRadius: 15)
+        } else {
+            Toggle(isOn: Binding(get: { preferences.dashboardCoins?.contains(coin) == true }, set: { enabled in
+                var selected = preferences.dashboardCoins ?? []
+                if enabled { selected.insert(coin) } else { selected.remove(coin) }
+                preferences.dashboardCoins = selected
+            })) { coinLabel(coin) }
+                .frame(minHeight: 44)
+                .fleetCard(padding: 8, cornerRadius: 15)
+                .accessibilityIdentifier("coinSelection.\(coin.ticker)")
+                .fleetTourTarget("guide.coin.\(coin.ticker)")
+        }
+    }
+
+    private func coinLabel(_ coin: MiningPoolCoin) -> some View {
+        HStack(spacing: 9) {
+            CoinGeckoIcon(coin: coin, fallbackTicker: coin.ticker, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MiningCoin(rawValue: coin.ticker)?.fullName ?? coin.ticker)
+                    .fleetFont(.subheadline, weight: .semibold)
+                Text(coin.ticker).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }

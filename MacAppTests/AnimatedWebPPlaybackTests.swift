@@ -159,12 +159,12 @@ struct AnimatedWebPPlaybackTests {
         #expect(animation.frameIndex(at: .nan) == 0)
     }
 
-    private func window(containing view: NSView) -> NSWindow {
+    private func window(containing view: NSView? = nil) -> NSWindow {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: CGRect(x: -3000, y: -3000, width: 300, height: 300),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView?.addSubview(view)
+        if let view { window.contentView?.addSubview(view) }
         return window // Never order front, activate, or interact with the operator's display.
     }
 
@@ -217,12 +217,15 @@ struct AnimatedWebPPlaybackTests {
     }
 
     @Test func permanentFrameFailureStopsRetryingUntilTheGeometryChanges() async throws {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
-        let size = try #require(WebPPixelSize(displaySize: CGSize(width: 64, height: 64), scale: scale))
+        let host = window()
+        defer { host.close() }
+        // The offscreen window can have a different backing scale from the main screen.
+        let size = try #require(WebPPixelSize(displaySize: CGSize(width: 64, height: 64),
+            scale: host.backingScaleFactor, geometry: .logicalSize))
         let store = WebPFrameStore(byteLimit: size.byteCost * 2)
         let view = WebPFrameImageView(frame: CGRect(x: 0, y: 0, width: 64, height: 64), frameStore: store)
-        let host = window(containing: view)
-        defer { view.stop(); view.removeFromSuperview(); host.close() }
+        host.contentView?.addSubview(view)
+        defer { view.stop(); view.removeFromSuperview() }
         let bytes = try data()
         view.configure(data: bytes, isPlaying: false, displaySize: CGSize(width: 64, height: 64))
         try await eventually { view.currentFrameIndex == 0 }

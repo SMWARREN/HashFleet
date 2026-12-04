@@ -18,13 +18,18 @@ struct MinerCompatibilityView: View {
     let device: MinerDevice
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore?
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     /// Checks are user-driven. `.task(id:)` only acts once a tap has advanced the request counter,
     /// so appearing, returning from a child screen or a state change never triggers a request.
     @State private var checkRequest = 0
     @State private var handledRequest = 0
 
-    private var report: MinerCapabilityReport? { store.capabilities.reports[device.id] }
+    private var report: MinerCapabilityReport? {
+        guard let report = store.capabilities.reports[device.id],
+              report.infoStatus != .notChecked || report.asicStatus != .notChecked else { return nil }
+        return report
+    }
     private var isChecking: Bool { store.capabilities.checking.contains(device.id) }
     /// Demo mode never probes, so the sample telemetry is shown as a preview of the layout only.
     private var demoInfo: MinerInfo? { store.isDemo ? store.snapshot(for: device.id)?.info : nil }
@@ -41,18 +46,26 @@ struct MinerCompatibilityView: View {
     }
 
     var body: some View {
-        FleetSettingsForm {
-            summarySection
-            actionSection
-            if let report, !store.isDemo {
-                resultSection(report)
-                identitySection(info: report.info, asic: report.asic)
-                rawSection(info: report.info, asic: report.asic)
-            } else if let demoInfo {
-                identitySection(info: demoInfo, asic: nil)
-                rawSection(info: demoInfo, asic: nil)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerToolMasthead(title: "Compatibility check", deviceName: device.name,
+                                  symbol: "checkmark.seal", identifier: "compatibility.title")
+                summaryPanel
+                if let report, !store.isDemo {
+                    if !lastCheckFailed {
+                        resultSection(report)
+                    }
+                    if report.info != nil || report.asic != nil {
+                        identitySection(info: report.info, asic: report.asic)
+                        rawSection(info: report.info, asic: report.asic)
+                    }
+                } else if let demoInfo {
+                    identitySection(info: demoInfo, asic: nil)
+                    rawSection(info: demoInfo, asic: nil)
+                }
+                footerSection
             }
-            footerSection
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
         .navigationTitle("Check compatibility")
         .navigationBarTitleDisplayMode(.inline)
@@ -74,26 +87,50 @@ struct MinerCompatibilityView: View {
 
     // MARK: - Summary
 
-    private var summarySection: some View {
-        FleetSettingsSection(header: AnyView(Text(device.name))) {
-            FleetSettingsRow(showsSeparator: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label(summary.title, systemImage: summary.symbol)
-                            .fleetFont(.headline)
-                            .foregroundStyle(summary.tint)
-                        Spacer(minLength: 12)
-                        if isChecking { ProgressView() }
-                    }
-                    Text(summary.detail)
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("compatibility.status")
+    @ViewBuilder private var summaryPanel: some View {
+        if lastCheckFailed, let report {
+            VStack(alignment: .leading, spacing: 14) {
+                summaryControls
+                Divider().accessibilityHidden(true)
+                resultSection(report)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(FleetTheme.ink)
+            .fleetCard(padding: 15, border: FleetTheme.warning.opacity(0.30), cornerRadius: 18)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("compatibility.incomplete")
+        } else {
+            compatibilityPanel { summaryControls }
+        }
+    }
+
+    private var summaryControls: some View {
+        let status = summary
+        return MinerToolCommand {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: status.symbol)
+                    .fleetFont(.headline, weight: .semibold)
+                    .foregroundStyle(status.tint)
+                    .frame(width: 34, height: 34)
+                    .background(status.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(status.title).fleetFont(.headline)
+                    Text(status.detail).fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("compatibility.status")
+
+            Button { checkRequest += 1 } label: {
+                FleetPendingButtonLabel(title: buttonTitle, pendingTitle: "Checking…", isPending: isChecking)
+            }
+            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: !FleetLayout.isMac))
+            .disabled(isChecking || store.isDemo)
+            .accessibilityIdentifier(lastCheckFailed ? "compatibility.retry" : "compatibility.check")
+            .accessibilityHint("Reads system info and ASIC configuration from this miner.")
         }
     }
 
@@ -108,9 +145,7 @@ struct MinerCompatibilityView: View {
         if store.isDemo {
             return Summary(
                 title: "Demo preview",
-                detail:
-                    "Demo mode contacts no miner, so compatibility is never checked here. The fields below "
-                        + "come from the built-in sample and show what a real check would report.",
+                detail: "Checking is disabled in demo mode. The identity below comes from the built-in sample.",
                 symbol: "lock.fill",
                 tint: FleetTheme.secondary
             )
@@ -118,7 +153,7 @@ struct MinerCompatibilityView: View {
         if isChecking {
             return Summary(
                 title: "Checking…",
-                detail: "Reading system info and the ASIC configuration once. Nothing is being written.",
+                detail: "Reading firmware information and ASIC configuration.",
                 symbol: "arrow.triangle.2.circlepath",
                 tint: FleetTheme.accent
             )
@@ -126,7 +161,7 @@ struct MinerCompatibilityView: View {
         guard let report else {
             return Summary(
                 title: "Not checked yet",
-                detail: "Check system info and ASIC references. Ordinary monitoring may already refresh Info.",
+                detail: "Run a read-only check of system info and ASIC configuration.",
                 symbol: "questionmark.circle",
                 tint: FleetTheme.secondary
             )
@@ -134,49 +169,53 @@ struct MinerCompatibilityView: View {
         let info = report.infoStatus
         let asic = report.asicStatus
         if info.isFailed || asic.isFailed {
+            let detail = if info.isFailed && asic.isFailed {
+                "System info and ASIC configuration couldn’t be read. Support for both is still unknown."
+            } else if info.isFailed {
+                "System info couldn’t be read. Support for that read is still unknown."
+            } else {
+                "ASIC configuration couldn’t be read. Support for that read is still unknown."
+            }
             return Summary(
                 title: "Check incomplete",
-                detail:
-                    "A read failed, so support is still unknown. This does not mean your hardware is unsupported. " +
-                        "Try again below.",
+                detail: detail,
                 symbol: "exclamationmark.triangle",
                 tint: FleetTheme.warning
             )
         }
-        switch (info.isSupported, asic.isSupported) {
-        case (true, true):
+        switch (info, asic) {
+        case (.supported, .supported):
             return Summary(
-                title: "Detected miner-compatible API",
-                detail:
-                    "This miner answered both the system info and ASIC configuration reads. "
-                        + "The app adapts its forms to the fields it actually reported.",
-                symbol: "checkmark.seal",
+                title: "Both reads supported",
+                detail: "This miner returned system info and ASIC configuration.",
+                symbol: "checkmark.seal.fill",
                 tint: FleetTheme.positive
             )
-        case (true, false):
+        case (.supported, _):
             return Summary(
                 title: "Partly supported",
-                detail:
-                    "Detected compatible miner API for system info. The ASIC read is unavailable on this firmware, "
-                        + "but monitoring and manual settings remain usable.",
+                detail: "System info is available for monitoring. ASIC tuning references are unavailable.",
                 symbol: "checkmark.circle",
                 tint: FleetTheme.accent
             )
-        case (false, true):
+        case (_, .supported):
             return Summary(
                 title: "Partly supported",
-                detail:
-                    "The ASIC configuration read works, but this firmware does not serve system info. "
-                        + "Telemetry and adaptive forms will stay limited.",
+                detail: "ASIC configuration is available. Telemetry and adaptive forms may be limited.",
                 symbol: "checkmark.circle",
                 tint: FleetTheme.accent
             )
-        case (false, false):
+        case (.unsupported, .unsupported):
             return Summary(
                 title: "Not served by this firmware",
-                detail:
-                    "The miner replied, but neither read is implemented by its firmware. Tools & firmware and the JSON "
-                        + "editors remain available if you know what this device expects.",
+                detail: "The firmware declined both reads. Tools & firmware is still available.",
+                symbol: "slash.circle",
+                tint: FleetTheme.warning
+            )
+        default:
+            return Summary(
+                title: "Check incomplete",
+                detail: "Run the check again for results from both reads.",
                 symbol: "slash.circle",
                 tint: FleetTheme.warning
             )
@@ -185,75 +224,42 @@ struct MinerCompatibilityView: View {
 
     // MARK: - Actions
 
-    private var actionSection: some View {
-        FleetSettingsSection("Manual check") {
-            FleetSettingsRow {
-            // One button covers first check and retry so the page never shows two competing actions.
-            Button(buttonTitle) { checkRequest += 1 }
-                .disabled(isChecking || store.isDemo)
-                .accessibilityIdentifier(lastCheckFailed ? "compatibility.retry" : "compatibility.check")
-            }
-            if lastCheckFailed {
-                FleetSettingsRow {
-                    Text("The previous attempt did not finish. Retrying performs the same two reads again.")
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.warning)
-                }
-            }
-            if store.isDemo {
-                FleetSettingsRow {
-                    Label(
-                        "Checking is disabled in demo mode. No miner is contacted and no result is invented.",
-                        systemImage: "lock.fill"
-                    )
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-                }
-            }
-            FleetSettingsRow(showsSeparator: false) {
-                Text("Reads Info and ASIC once. Never changes settings.")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-        }
-    }
-
     private var lastCheckFailed: Bool {
         guard !store.isDemo, let report else { return false }
         return report.infoStatus.isFailed || report.asicStatus.isFailed
     }
 
     private var buttonTitle: String {
-        if isChecking { return "Checking…" }
         if lastCheckFailed { return "Try again" }
         return report == nil ? "Check compatibility" : "Check again"
     }
 
     private func rawSection(info: MinerInfo?, asic: JSONValue?) -> some View {
-        FleetSettingsSection(header: AnyView(Text("Details")), footer: AnyView(
-            Text("Raw responses may contain private network information or credentials. Keep them private.")
-        )) {
-            FleetSettingsRow {
-                DisclosureGroup("Raw system info response") {
-                    rawText(info.map { JSONValue.object($0.raw) })
-                }
-                .accessibilityIdentifier("compatibility.rawInfo")
+        compatibilityPanel {
+            DisclosureGroup("Raw system info response") {
+                rawText(info.map { JSONValue.object($0.raw) })
             }
-            FleetSettingsRow(showsSeparator: false) {
-                DisclosureGroup("Raw ASIC response") {
-                    rawText(asic)
-                }
-                .accessibilityIdentifier("compatibility.rawAsic")
+            .accessibilityIdentifier("compatibility.rawInfo")
+            Divider().overlay(FleetTheme.separator)
+            DisclosureGroup("Raw ASIC response") {
+                rawText(asic)
             }
+            .accessibilityIdentifier("compatibility.rawAsic")
         }
     }
 
     @ViewBuilder
     private func rawText(_ value: JSONValue?) -> some View {
         if let value, let text = try? value.prettyPrinted() {
-            Text(text)
-                .font(FleetTheme.mono(11))
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Raw responses may contain private network information or credentials.")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                Text(text)
+                    .fleetFont(.caption, design: .monospaced)
+                    .textSelection(.enabled)
+            }
+            .padding(.top, 8)
         } else {
             Text(
                 store.isDemo
@@ -261,22 +267,21 @@ struct MinerCompatibilityView: View {
             )
             .fleetFont(.caption)
             .foregroundStyle(FleetTheme.secondary)
+            .padding(.top, 8)
         }
     }
 
     private var footerSection: some View {
-        FleetSettingsSection {
-            FleetSettingsRow(showsSeparator: false) {
-                DisclosureGroup("How compatibility works") {
-                    Text(
-                        "One check reads GET /api/system/info and GET /api/system/asic. " +
-                            "It does not test other endpoints or change settings. Reported fields are not proof " +
-                            "that firmware accepts writes or that tuning is safe. Every change still requires review " +
-                            "and APPLY confirmation. Unknown models remain usable, and Tools & firmware stays available."
-                    )
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.secondary)
-                }
+        compatibilityPanel {
+            DisclosureGroup("How compatibility works") {
+                Text(
+                    "Each manual check sends two read-only requests, GET /api/system/info and GET /api/system/asic. "
+                        + "The results describe those two reads. Settings and tuning changes still require review "
+                        + "and APPLY confirmation."
+                )
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.secondary)
+                .padding(.top, 8)
             }
         }
     }

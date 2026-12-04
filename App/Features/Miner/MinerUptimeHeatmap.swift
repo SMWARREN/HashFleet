@@ -24,6 +24,8 @@ enum MinerUptimeHeatmapModel {
 
         var id: Date { start }
         var isOnline: Bool { level > 0 }
+        var isZeroHashrate: Bool { average == 0 }
+        var hasNoReadings: Bool { average == nil }
     }
 
     /// Average below this fraction of typical counts as level 1 (degraded but hashing).
@@ -130,46 +132,6 @@ enum MinerUptimeHeatmapModel {
         return "Hashing \(online) of last \(buckets.count) hours"
     }
 
-    /// Share of hours that hashed, 0...1. Empty input reads as 0, never as healthy.
-    static func onlineFraction(_ buckets: [Bucket]) -> Double {
-        guard !buckets.isEmpty else { return 0 }
-        return Double(buckets.filter(\.isOnline).count) / Double(buckets.count)
-    }
-}
-
-/// Small 24-hour uptime ring, adapted from ShipSwift `SWRingChart`. Static: it redraws only
-/// when the hourly buckets change, with no looping animation.
-struct MinerUptimeRing: View {
-    let fraction: Double
-    var size: CGFloat = 30
-    var lineWidth: CGFloat = 4
-
-    private var clamped: Double { min(max(fraction, 0), 1) }
-
-    private var tint: Color {
-        if clamped >= 0.95 { return FleetTheme.positive }
-        if clamped >= 0.5 { return FleetTheme.warning }
-        return MinerSidebarAttention.hotTint
-    }
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(FleetTheme.secondary.opacity(0.18), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: clamped)
-                .stroke(tint.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Text(clamped, format: .percent.precision(.fractionLength(0)))
-                .font(.system(size: size * 0.26, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .foregroundStyle(FleetTheme.ink)
-                .minimumScaleFactor(0.6)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
 }
 
 /// Last-24-hours uptime grid for one miner. Loads saved readings at most once per clock hour
@@ -193,15 +155,28 @@ struct MinerUptimeHeatmap: View {
     var body: some View {
         let sums = MinerUptimeHeatmapModel.merging(storedSums, recent: recentHistory, after: lastStoredReading)
         let buckets = MinerUptimeHeatmapModel.buckets(sums: sums, hours: Self.hours, now: .now)
-        VStack(alignment: .leading, spacing: 8) {
-            header(buckets)
-            grid(buckets)
-            legend
+        let zeroHours = buckets.count(where: \.isZeroHashrate)
+        let missingHours = buckets.count(where: \.hasNoReadings)
+        VStack(alignment: .leading, spacing: 12) {
+            header(hashingHours: buckets.count(where: \.isOnline), totalHours: buckets.count)
+            VStack(spacing: 5) {
+                grid(buckets)
+                if let start = buckets.first?.start {
+                    HStack {
+                        Text(start.formatted(.dateTime.weekday(.abbreviated).hour()))
+                        Spacer(minLength: 8)
+                        Text("Now")
+                    }
+                    .fleetFont(.caption2)
+                    .foregroundStyle(FleetTheme.secondary)
+                }
+            }
+            legend(zeroHours: zeroHours, missingHours: missingHours)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Uptime, last 24 hours")
-        .accessibilityValue(MinerUptimeHeatmapModel.summary(buckets))
+        .accessibilityLabel("Mining activity, last 24 hours")
+        .accessibilityValue("\(MinerUptimeHeatmapModel.summary(buckets)). \(zeroHours) with zero hashrate. \(missingHours) with no readings.")
         .accessibilityIdentifier("detail.uptimeHeatmap")
         .task(id: LoadKey(deviceID: deviceID, hour: currentHourKey)) {
             await loadStoredReadings()
@@ -213,65 +188,100 @@ struct MinerUptimeHeatmap: View {
         let hour: Date
     }
 
-    private func header(_ buckets: [MinerUptimeHeatmapModel.Bucket]) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            MinerUptimeRing(fraction: MinerUptimeHeatmapModel.onlineFraction(buckets))
-            Text("LAST 24 HOURS")
-                .fleetFont(.caption2, weight: .semibold, design: .monospaced)
-                .tracking(0.6)
+    private func header(hashingHours: Int, totalHours: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                heading.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                hashingMetric(hashingHours, totalHours: totalHours, alignment: .trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                hashingMetric(hashingHours, totalHours: totalHours, alignment: .leading)
+            }
+        }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label("Mining activity", systemImage: "clock")
+                .fleetFont(.headline, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+            Text("Last 24 hours")
+                .fleetFont(.caption)
                 .foregroundStyle(FleetTheme.secondary)
-            Spacer(minLength: 8)
-            Text(MinerUptimeHeatmapModel.summary(buckets))
-                .fleetFont(.caption2, design: .monospaced)
+        }
+    }
+
+    private func hashingMetric(_ count: Int, totalHours: Int, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text("\(count) / \(totalHours)")
+                .fleetFont(.title2, weight: .semibold, design: .monospaced)
+                .foregroundStyle(FleetTheme.ink)
+            Text("Hours hashing")
+                .fleetFont(.caption2)
                 .foregroundStyle(FleetTheme.secondary)
-                .multilineTextAlignment(.trailing)
         }
     }
 
     private func grid(_ buckets: [MinerUptimeHeatmapModel.Bucket]) -> some View {
-        // 24 equal cells across the card width, so the grid scales with Mac and phone layouts.
         HStack(spacing: 3) {
             ForEach(buckets) { bucket in
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(Self.color(for: bucket.level))
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
+                hourMark(level: bucket.level, hasReading: !bucket.hasNoReadings)
+                    .frame(height: 19)
                     .help(Self.tooltip(bucket))
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    private var legend: some View {
-        HStack(spacing: 4) {
-            Text(hourLabel(hoursAgo: Self.hours - 1))
-            Spacer(minLength: 8)
-            Text("Less")
-            ForEach(0...4, id: \.self) { level in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Self.color(for: level))
-                    .frame(width: 10, height: 10)
+    private func legend(zeroHours: Int, missingHours: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                legendItems(zeroHours: zeroHours, missingHours: missingHours)
             }
-            Text("More")
-            Spacer(minLength: 8)
-            Text("Now")
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 6) {
+                legendItems(zeroHours: zeroHours, missingHours: missingHours)
+            }
         }
-        .fleetFont(.caption2, design: .monospaced)
+        .fleetFont(.caption2)
         .foregroundStyle(FleetTheme.secondary)
     }
 
-    private func hourLabel(hoursAgo: Int) -> String {
-        let date = Calendar.current.date(byAdding: .hour, value: -hoursAgo, to: currentHourKey) ?? currentHourKey
-        return date.formatted(.dateTime.hour())
+    @ViewBuilder private func legendItems(zeroHours: Int, missingHours: Int) -> some View {
+        legendItem("Hashing", level: 4, hasReading: true)
+        legendItem("Zero hashrate · \(zeroHours)", level: 0, hasReading: true)
+        legendItem("No readings · \(missingHours)", level: 0, hasReading: false)
     }
 
-    static func color(for level: Int) -> Color {
+    private func legendItem(_ title: String, level: Int, hasReading: Bool) -> some View {
+        HStack(spacing: 5) {
+            hourMark(level: level, hasReading: hasReading).frame(width: 11, height: 11)
+            Text(title).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func hourMark(level: Int, hasReading: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 3)
+        let color = hasReading ? Self.color(for: level) : FleetTheme.surface
+        return shape.fill(color)
+            .overlay { shape.strokeBorder(hasReading ? color : FleetTheme.separator) }
+            .overlay {
+                if hasReading && level == 0 {
+                    Capsule().fill(FleetTheme.warning).frame(width: 5, height: 2)
+                }
+            }
+    }
+
+    private static func color(for level: Int) -> Color {
         switch level {
         case 1: FleetTheme.positive.opacity(0.3)
         case 2: FleetTheme.positive.opacity(0.5)
         case 3: FleetTheme.positive.opacity(0.75)
         case 4: FleetTheme.positive
-        default: FleetTheme.separator.opacity(0.6)
+        default: FleetTheme.warning.opacity(0.20)
         }
     }
 

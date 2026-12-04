@@ -21,7 +21,7 @@ Aggregate hashrate, power and fleet size can still reveal private operational in
 
 ## Home Screen and Lock Screen widgets
 
-The widget named **Fleet at a glance** supports small and medium Home Screen families and inline, circular and rectangular Lock Screen accessory families, subject to the device and iOS surface available.
+The widget named **Fleet at a glance** supports small, medium and large Home Screen families and inline, circular and rectangular Lock Screen accessory families, subject to the device and iOS surface available. The Home Screen layouts lead with the saved hashrate. Power is secondary, and the small widget can give that space to the status badge when needed.
 
 1. Open HashFleet, connect to your fleet and refresh it in the foreground.
 2. Open Settings → Widgets and enable widget sharing. This copies only the aggregate snapshot to the shared App Group container.

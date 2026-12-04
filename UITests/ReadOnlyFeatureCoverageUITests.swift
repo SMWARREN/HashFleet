@@ -33,7 +33,7 @@ final class ReadOnlyFeatureCoverageUITests: XCTestCase {
         }
 
         XCTAssertTrue(element("tour.view", app).waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["App settings"].waitForExistence(timeout: 5))
         // Reopening creates a fresh sandbox, not the DGB practice state left at completion.
         openTour(app)
         assertLesson(lessons[0], position: 1, app: app)
@@ -75,6 +75,39 @@ final class ReadOnlyFeatureCoverageUITests: XCTestCase {
         XCTAssertTrue(element("tour.view", app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(tourEntry.waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["App settings"].exists)
+    }
+
+    func testGuidedCoinSelectionHighlightsAndAppliesDigiByte() {
+        let app = launchSampleFleet()
+        defer { app.terminate() }
+        openFleetSettings(in: app)
+        let tourEntry = app.buttons["monitoring.featureTour"]
+        reveal(tourEntry, app)
+        tap(tourEntry)
+
+        jump(to: "chooseDGB", app: app)
+        XCTAssertFalse(sampleSummary(app).contains("DGB"))
+        tap(app.buttons["tour.tapTarget"])
+        XCTAssertTrue(app.staticTexts["tour.step.coinResult"].waitForExistence(timeout: 5))
+        XCTAssertTrue(sampleSummary(app).contains("DGB"))
+    }
+
+    func testGuidedSnapshotPDFKeepsReaderControlsReadOnly() {
+        let app = launchSampleFleet()
+        defer { app.terminate() }
+        openFleetSettings(in: app)
+        let tourEntry = app.buttons["monitoring.featureTour"]
+        reveal(tourEntry, app)
+        tap(tourEntry)
+        jump(to: "pdf", app: app)
+
+        let root = element("tour.view", app)
+        for identifier in ["fleetReport.pdfFit", "fleetReport.pdf.zoomIn", "fleetReport.pdf.nextPage"] {
+            assertUnderlyingControlIsProtected(identifier, root: root)
+        }
+        XCTAssertFalse(app.navigationBars["Snapshot PDF"].buttons["Done"].isHittable)
+        tap(app.buttons["tour.close"])
+        XCTAssertTrue(root.waitForNonExistence(timeout: 5))
     }
 
     func testReportCapturesStoredSampleAndPreviewsPDFWithoutExport() {
@@ -192,7 +225,7 @@ final class ReadOnlyFeatureCoverageUITests: XCTestCase {
                    hiddenControl: "dashboard.networkDetails"),
             Lesson(id: "chooseDGB", title: "Try a display choice", instruction: "Nothing changes outside this demo.", action: "Turn on DigiByte in the demo", hiddenControl: "coinSelection.DGB"),
             Lesson(id: "coinResult", title: "See your choice take effect", instruction: "DGB now shows up once", action: nil, hiddenControl: "dashboard.networkDetails"),
-            Lesson(id: "openPreferences", title: "Find display settings", instruction: "switch between light and dark mode", action: "Open Preferences", hiddenControl: "monitoring.fleet"),
+            Lesson(id: "openPreferences", title: "Find display settings", instruction: "switch between light and dark mode", action: "Open Fleet preferences", hiddenControl: "monitoring.fleet"),
             Lesson(id: "appearance", title: "Choose your appearance", instruction: "Light, Dark, or System", action: nil, hiddenControl: "preferences.appearance"),
             Lesson(id: "openEnergy", title: "Find your fleet tools", instruction: "running-cost tool", action: "Open Electricity estimates", hiddenControl: "monitoring.energy"),
             Lesson(id: "energy", title: "Understand the estimate", instruction: "0.15 USD per kWh", action: nil, hiddenControl: "energy.save"),
@@ -201,7 +234,7 @@ final class ReadOnlyFeatureCoverageUITests: XCTestCase {
             Lesson(id: "pdf", title: "Here's the actual report", instruction: "anonymous sample readings", action: nil, hiddenControl: "fleetReport.pdfPreview"),
             Lesson(id: "openAlerts", title: "Set up alerts from Settings",
                    instruction: "demo won't ask for permission", action: "Expand Notifications and banners", hiddenControl: "monitoring.notifications"),
-            Lesson(id: "alerts", title: "Know where to test delivery", instruction: "iOS permission and background timing", action: nil, hiddenControl: "preferences.sendTestNotification"),
+            Lesson(id: "alerts", title: "Know where to test delivery", instruction: "System permission and background timing", action: nil, hiddenControl: "preferences.sendTestNotification"),
             Lesson(id: "complete", title: "Ready for your own fleet", instruction: "fleet you left", action: nil, hiddenControl: "dashboard.networkDetails")
         ]
     }
@@ -215,8 +248,10 @@ final class ReadOnlyFeatureCoverageUITests: XCTestCase {
     }
 
     private func openTour(_ app: XCUIApplication) {
-        tap(app.buttons["dashboard.settingsMenu"])
-        tap(app.buttons["dashboard.featureTour"])
+        if !app.navigationBars["App settings"].exists { openFleetSettings(in: app) }
+        let tourEntry = app.buttons["monitoring.featureTour"]
+        reveal(tourEntry, app)
+        tap(tourEntry)
         XCTAssertTrue(element("tour.view", app).waitForExistence(timeout: 5))
     }
 

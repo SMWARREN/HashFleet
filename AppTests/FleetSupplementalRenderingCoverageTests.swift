@@ -43,7 +43,7 @@ struct FleetInformationPageViewportTests {
             readiness: { $0.recognizes("Your hash. Your hardware.") },
             inspection: { view in
                 let first = try await FleetViewRenderHarness.capture(view, named: "about-\(dimensions)-initial.png")
-                #expect(first.recognizes("devices running ESP-Miner.", allowingLineWraps: true))
+                #expect(first.recognizes("miners on your network.", allowingLineWraps: true))
                 try await Task.sleep(for: .seconds(3.2))
                 let idle = try await FleetViewRenderHarness.capture(view, named: "about-\(dimensions)-idle.png")
                 // iOS glass chrome can change its edge dithering even when geometry is static.
@@ -53,10 +53,10 @@ struct FleetInformationPageViewportTests {
                 let contentTop = bar.convert(bar.bounds, to: view).maxY + 8
                 #expect(try contentPixels(first, below: contentTop) == contentPixels(idle, below: contentTop),
                         "Informational page content must not animate while idle")
-                let scroll = try #require(verticalScrollView(in: view))
+                let scroll = try #require(informationPageScroll(in: view))
                 let initialOffset = scroll.contentOffset
                 for _ in 0..<3 {
-                    scroll.setContentOffset(CGPoint(x: 0, y: maximumOffset(scroll)), animated: false)
+                    scroll.setContentOffset(CGPoint(x: 0, y: informationPageMaximumOffset(scroll)), animated: false)
                     view.layoutIfNeeded()
                     await Task.yield()
                 }
@@ -70,18 +70,18 @@ struct FleetInformationPageViewportTests {
                 let after = try #require(returned.recognition.words.first { $0.text == "Your" })
                 #expect(abs(before.bounds.minY - after.bounds.minY) <= 2)
                 #expect(abs(before.bounds.minX - after.bounds.minX) <= 2)
-                #expect(returned.recognizes("devices running ESP-Miner.", allowingLineWraps: true))
+                #expect(returned.recognizes("miners on your network.", allowingLineWraps: true))
             }
         )
     }
 
-    @Test("Support currency controls remain readable through normal scrolling",
+    @Test("Direct-distribution currency controls remain readable through normal scrolling",
           arguments: ["375x812", "430x932", "932x430", "768x1024"])
     func supportViewport(_ dimensions: String) async throws {
         try await inspectSupport(dimensions, category: .large)
     }
 
-    @Test("Large text grows naturally without compressing address rows")
+    @Test("Large text grows naturally without compressing direct-distribution address rows")
     func supportAccessibilityViewport() async throws {
         try await inspectSupport("390x844", category: .accessibility3)
     }
@@ -98,21 +98,26 @@ struct FleetInformationPageViewportTests {
                 .environment(\.scenePhase, .active)
                 .dynamicTypeSize(.accessibility3),
             width: 375, height: 430,
-            readiness: { $0.recognizes("Independent.") },
+            readiness: { $0.recognizes("Support independent development", allowingLineWraps: true) },
             inspection: { _ in
                 for _ in 0..<50 where !availability.isResolved {
                     try await Task.sleep(for: .milliseconds(20))
                 }
                 #expect(lookups == 1)
                 #expect(availability.isResolved)
-                #expect(availability.cryptoDestinations.count == 3)
+                #expect(availability.storefrontCountryCode == "USA")
+                #expect(availability.usesNativeTipJar)
+                #expect(availability.checkoutURL == nil)
+                #expect(availability.cryptoDestinations.isEmpty)
             }
         )
     }
 
     private func inspectSupport(_ dimensions: String, category: DynamicTypeSize) async throws {
         let size = viewport(dimensions)
-        let availability = DeveloperSupportAvailability(currentCountryCode: { "USA" })
+        let availability = DeveloperSupportAvailability(currentCountryCode: { nil })
+        // Exercise the external-support layout only for the distribution that exposes it.
+        availability.directDistributionForTesting = true
         _ = try await FleetViewRenderHarness.render(
             NavigationStack { DeveloperSupportView(availability: availability) }
                 .environment(\.scenePhase, .active)
@@ -120,9 +125,9 @@ struct FleetInformationPageViewportTests {
             width: size.width, height: size.height,
             // Capture the actual initial viewport before scrolling to each currency.
             // A separate regression verifies page-owned lookup before the lazy section mounts.
-            readiness: { $0.recognizes("Independent.") },
+            readiness: { $0.recognizes("Support independent development", allowingLineWraps: true) },
             inspection: { view in
-                let scroll = try #require(verticalScrollView(in: view))
+                let scroll = try #require(informationPageScroll(in: view))
                 var observed: Set<String> = []
                 var reachedBottom = false
                 for page in 0..<16 {
@@ -135,7 +140,7 @@ struct FleetInformationPageViewportTests {
                         let hasControl = capture.recognizes("\(currency) address", allowingLineWraps: true)
                         if hasControl { observed.insert(currency) }
                     }
-                    let maximum = maximumOffset(scroll)
+                    let maximum = informationPageMaximumOffset(scroll)
                     if scroll.contentOffset.y >= maximum - 1 {
                         reachedBottom = true
                         if observed == Set(["BTC", "ETH", "SOL"]) { break }
@@ -157,13 +162,6 @@ struct FleetInformationPageViewportTests {
         return CGSize(width: values[0], height: values[1])
     }
 
-    private func verticalScrollView(in view: UIView) -> UIScrollView? {
-        if let scroll = view as? UIScrollView {
-            return scroll
-        }
-        return view.subviews.lazy.compactMap { verticalScrollView(in: $0) }.first
-    }
-
     private func navigationBar(in view: UIView) -> UINavigationBar? {
         if let bar = view as? UINavigationBar { return bar }
         return view.subviews.lazy.compactMap { navigationBar(in: $0) }.first
@@ -177,9 +175,15 @@ struct FleetInformationPageViewportTests {
         return try #require(crop.dataProvider?.data) as Data
     }
 
-    private func maximumOffset(_ scroll: UIScrollView) -> CGFloat {
-        max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
-    }
+}
+
+@MainActor private func informationPageScroll(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView { return scroll }
+    return view.subviews.lazy.compactMap { informationPageScroll(in: $0) }.first
+}
+
+@MainActor private func informationPageMaximumOffset(_ scroll: UIScrollView) -> CGFloat {
+    max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
 }
 
 @MainActor
@@ -262,22 +266,24 @@ struct FleetSupplementalRenderingCoverageTests {
 
         #expect(rendered.pngData.count > 0 && rendered.pixelVariation > 1)
         #expect(rendered.visibleText.contains("About Hash Fleet"))
-        #expect(rendered.visibleText.contains("Your hash. Your hardware."))
+        #expect(rendered.recognizes("miners on your network.", allowingLineWraps: true))
         #expect(rendered.visibleText.contains("No Hash Fleet account or analytics"))
-        #expect(rendered.visibleText.contains("Never expose its API directly to the internet."))
+        #expect(rendered.recognizes("trusted VPN"))
+        #expect(rendered.recognizes("off the public internet.", allowingLineWraps: true))
         #expect(rendered.recognizes("Support Hash Fleet"))
         #expect(!rendered.recognizes("Copy BTC address"))
         #expect(!rendered.recognizes("Leave an optional tip via PayPal"))
     }
 
-    @Test("Support keeps separate readable currency rows on phone and tablet", arguments: [375, 430, 768])
+    @Test("Direct-distribution Support keeps separate readable currency rows", arguments: [375, 430, 768])
     func supportCurrencyRows(width: Int) async throws {
-        let availability = DeveloperSupportAvailability(currentCountryCode: { "USA" })
+        let availability = DeveloperSupportAvailability(currentCountryCode: { nil })
+        availability.directDistributionForTesting = true
         let rendered = try await FleetViewRenderHarness.render(
             NavigationStack { DeveloperSupportView(availability: availability) }
                 .environment(\.scenePhase, .active),
             width: CGFloat(width), height: 1800,
-            readiness: { $0.recognizes("Copy SOL address") }
+            readiness: { $0.recognizes("SOL address", allowingLineWraps: true) }
         )
 
         #expect(rendered.pixelVariation > 1)
@@ -305,18 +311,40 @@ struct FleetSupplementalRenderingCoverageTests {
         }
     }
 
-    @Test("Support unavailable message remains readable without payment controls")
-    func supportUnavailableLayout() async throws {
-        let availability = DeveloperSupportAvailability(currentCountryCode: { "CAN" })
-        let rendered = try await FleetViewRenderHarness.render(
+    @Test("App Store Support shows native tips without external payment controls", arguments: ["CAN", "USA"])
+    func supportAppStoreLayout(storefront: String) async throws {
+        let availability = DeveloperSupportAvailability(currentCountryCode: { storefront })
+        _ = try await FleetViewRenderHarness.render(
             NavigationStack { DeveloperSupportView(availability: availability) }
                 .environment(\.scenePhase, .active),
             width: 375, height: 1000,
-            readiness: { $0.recognizes("Thank you for being here") }
+            readiness: { $0.recognizes("Support independent development", allowingLineWraps: true) },
+            inspection: { view in
+                let scroll = try #require(informationPageScroll(in: view))
+                var observed: Set<String> = []
+                let required: Set = ["Developer Tip Jar", "One-time tips through the App Store.", "Other ways to help"]
+                for page in 0..<8 {
+                    let frame = try await FleetViewRenderHarness.capture(view, named: "app-store-\(storefront)-\(page).png")
+                    if page == 0 {
+                        #expect(frame.recognizes("Every feature is available to everyone.", allowingLineWraps: true))
+                    }
+                    for phrase in required where frame.recognizes(phrase, allowingLineWraps: true) { observed.insert(phrase) }
+                    for external in ["Copy BTC address", "Copy ETH address", "Copy SOL address", "Leave an optional tip via PayPal"] {
+                        #expect(!frame.recognizes(external, allowingLineWraps: true))
+                    }
+                    let maximum = informationPageMaximumOffset(scroll)
+                    if scroll.contentOffset.y >= maximum - 1 && observed == required { break }
+                    scroll.setContentOffset(CGPoint(x: 0, y: min(maximum, scroll.contentOffset.y + scroll.bounds.height * 0.65)),
+                                            animated: false)
+                    view.layoutIfNeeded()
+                    await Task.yield()
+                }
+                #expect(observed == required)
+            }
         )
-        #expect(rendered.recognizes("External tipping isn't available for your current storefront."))
-        #expect(!rendered.recognizes("Copy BTC address"))
-        #expect(!rendered.recognizes("Leave an optional tip via PayPal"))
+        #expect(availability.usesNativeTipJar)
+        #expect(availability.checkoutURL == nil)
+        #expect(availability.cryptoDestinations.isEmpty)
     }
 
     @Test("Backup page renders privacy boundary and demo export restriction")

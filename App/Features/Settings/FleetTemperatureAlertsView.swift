@@ -7,61 +7,63 @@ struct FleetTemperatureAlertsView: View {
     var isDemo = false
 
     var body: some View {
-        FleetSettingsForm {
+        FleetSettingsForm(minimumRows: 1) {
+            FleetMinerAlertHero(
+                title: "Temperature alerts",
+                message: "Set an optional warning for the primary chip on each saved miner.",
+                identifier: "temperatureAlerts.fleetHero",
+                symbol: "thermometer.high"
+            )
             if isDemo {
                 FleetSettingsSection {
-                    FleetSettingsRow(showsSeparator: false) {
-                        Text("Demo telemetry never triggers temperature alerts. Configure your saved real miners here.")
-                            .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                    }
+                    MonitoringNoteRow(symbol: "flask", title: "Demo fleet",
+                        message: "Temperature alerts apply to saved miners. Demo telemetry never triggers them.",
+                        tint: FleetTheme.accent)
                 }
+                .fleetSectionFullWidth()
             }
-            FleetSettingsSection(content: {
-                if devices.isEmpty {
-                    FleetSettingsRow(showsSeparator: false) {
-                        ContentUnavailableView("No miners yet", systemImage: "thermometer.medium",
-                            description: Text("Add a miner to configure its temperature alert."))
-                    }
-                }
-                ForEach(devices) { device in
-                    FleetSettingsRow {
-                        NavigationLink {
-                            MinerTemperatureAlertSettingsView(device: device, preferences: preferences)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(device.name).foregroundStyle(FleetTheme.ink)
-                                Text(summary(for: device.id))
-                                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .accessibilityIdentifier("temperatureAlerts.miner.\(device.id.uuidString)")
-                    }
-                }
-            }, header: {
-                Text("Per-miner alerts")
-            }, footer: {
-                Text("Every miner starts with alerts off. Thresholds are local app preferences, "
-                    + "not firmware controls. Temperature checks and notification delivery are best effort, "
-                    + "not continuous protection.")
-            })
             if let error = preferences.persistenceError {
-                FleetSettingsSection {
-                    FleetSettingsRow(showsSeparator: false) {
-                        Text(error).foregroundStyle(FleetTheme.warning).fleetFont(.footnote)
-                    }
-                }
+                FleetMinerAlertStorageNotice(message: error, identifierPrefix: "temperatureAlerts")
             }
+            FleetMinerAlertRoster(
+                devices: devices,
+                symbol: "thermometer.medium",
+                unit: "°C",
+                emptyMessage: "Add a miner to configure its temperature alert.",
+                identifierPrefix: "temperatureAlerts",
+                policy: { deviceID in
+                    let policy = preferences.policy(for: deviceID)
+                    return (policy.isEnabled, policy.thresholdCelsius)
+                },
+                destination: { device in
+                    MinerTemperatureAlertSettingsView(device: device, preferences: preferences)
+                }
+            )
+            guidanceSection
         }
+        .scrollContentBackground(.hidden)
+        .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .navigationTitle("Temperature alerts")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("temperatureAlerts.fleetPage")
     }
 
-    private func summary(for deviceID: UUID) -> String {
-        let policy = preferences.policy(for: deviceID)
-        guard policy.isEnabled else { return "Off" }
-        return "On · \(policy.thresholdCelsius.formatted(.number.precision(.fractionLength(0...1)))) °C"
+    private var guidanceSection: some View {
+        FleetSettingsSection("About these alerts") {
+            VStack(alignment: .leading, spacing: 10) {
+                MonitoringNoteRow(
+                    symbol: "slider.horizontal.3", title: "Opt in per miner",
+                    message: "Alerts start off. Each miner’s threshold is saved in Hash Fleet.",
+                    tint: FleetTheme.accent
+                )
+                Divider().accessibilityHidden(true)
+                MonitoringNoteRow(
+                    symbol: "shield.lefthalf.filled", title: "Best-effort warnings",
+                    message: "Checks depend on fresh readings and notification delivery. Keep your miner’s own thermal protections enabled.",
+                    tint: FleetTheme.warning
+                )
+            }
+        }
     }
 }

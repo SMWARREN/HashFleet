@@ -123,6 +123,7 @@ enum FleetHashrateShare {
 /// only re-lay out a few shapes once per second.
 struct FleetHashrateShareStrip: View {
     let slices: [FleetHashrateShare.Slice]
+    var adaptiveSurface = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// This card is charcoal in both light and dark mode, so use bright fixed colors
@@ -137,11 +138,18 @@ struct FleetHashrateShareStrip: View {
 
     static func panelColor(_ index: Int) -> Color { panelColors[index % panelColors.count] }
 
+    private static let adaptiveColors = [FleetTheme.accent, FleetTheme.positive, FleetTheme.chartThird,
+                                         FleetTheme.chartFourth, FleetTheme.warning]
+
+    private func sliceColor(_ index: Int) -> Color {
+        adaptiveSurface ? Self.adaptiveColors[index % Self.adaptiveColors.count] : Self.panelColor(index)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Share by miner")
                 .fleetFont(.headline)
-                .foregroundStyle(FleetTheme.panelInk)
+                .foregroundStyle(adaptiveSurface ? FleetTheme.ink : FleetTheme.panelInk)
             bar
             legend
         }
@@ -158,7 +166,7 @@ struct FleetHashrateShareStrip: View {
             HStack(spacing: spacing) {
                 ForEach(slices) { slice in
                     Rectangle()
-                        .fill(Self.panelColor(slice.colorIndex))
+                        .fill(sliceColor(slice.colorIndex))
                         .frame(width: max(2, usable * slice.fraction))
                         .help("\(slice.name): \(slice.percentageString) · \(slice.formattedHashrate)")
                 }
@@ -176,10 +184,10 @@ struct FleetHashrateShareStrip: View {
             ForEach(slices) { slice in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("●")
-                        .foregroundStyle(Self.panelColor(slice.colorIndex))
+                        .foregroundStyle(sliceColor(slice.colorIndex))
                         .accessibilityHidden(true)
                     Text("\(slice.name) \(slice.percentageString)")
-                        .foregroundStyle(FleetTheme.panelSecondary)
+                        .foregroundStyle(adaptiveSurface ? FleetTheme.secondary : FleetTheme.panelSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .fleetFont(.footnote)

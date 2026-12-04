@@ -207,6 +207,8 @@ targets:
           - FleetTextRecognitionTests.swift
           - FleetTypographyTests.swift
           - FleetViewRenderHarness.swift
+          - iPhoneDuoFullGalleryCaptureTests.swift
+          - iPhoneDuoScreenshotCaptureTests.swift
           - FleetWatchSetupSelectionTests.swift
           - FleetWidgetBrandingTests.swift
           - FleetWidgetRefreshIntegrationTests+Loading.swift
@@ -214,6 +216,7 @@ targets:
           - FleetWidgetRefreshLifecycleTests.swift
           - LaunchBrandTests.swift
           - MinerDetailRenderingCoverageTests.swift
+          - MinerNumberFirstAvailabilityTests.swift
           - MinerLiveAndXMRigIsolationCoverageTests.swift
           - MinerOperationAuthorizationTests.swift
           - MinerSettingsRenderingCoverageTests.swift
@@ -228,6 +231,7 @@ targets:
           - WidgetActivityComponentCoverageTests.swift
           - WidgetRenderingCoverageTests.swift
       - path: UITests/LoopbackMinerServer.swift
+      - path: UITests/LoopbackMinerHTTP.swift
     dependencies:
       - target: HashFleetMac
       - package: HashFleetCore
@@ -424,6 +428,7 @@ targets:
     sources:
       - AppTests
       - path: UITests/LoopbackMinerServer.swift
+      - path: UITests/LoopbackMinerHTTP.swift
     resources:
       - path: AppTests/Fixtures/animated-webp-2frames.webp
     dependencies:

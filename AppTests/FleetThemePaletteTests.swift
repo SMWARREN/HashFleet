@@ -44,6 +44,7 @@ struct FleetThemePaletteTests {
         case .accent: (FleetTheme.buttonInk, FleetTheme.accent)
         case .darkPanel: (FleetTheme.charcoal, FleetTheme.panelAccent)
         case .secondary: (FleetTheme.ink, FleetTheme.raised)
+        case .destructive: (FleetTheme.buttonInk, FleetTheme.destructive)
         }
         for isEnabled in [true, false] {
             let palette = FleetPrimaryButtonStyle.Palette.resolve(tone, isEnabled: isEnabled)

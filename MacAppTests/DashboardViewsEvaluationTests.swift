@@ -309,8 +309,8 @@ struct DashboardViewsEvaluationTests {
         }
         evaluate(detail.numberFirstControl("Test Cooling", symbol: "fan", category: .cooling))
         evaluate(detail.numberFirstControl("Test Settings", symbol: "gearshape", category: nil))
-        evaluate(MinerPreviewInfoResponse(info: info, isDemo: false))
-        evaluate(MinerPreviewInfoResponse(info: info, isDemo: true))
+        evaluate(MinerPreviewInfoResponse(info: info, deviceName: device.name, isDemo: false))
+        evaluate(MinerPreviewInfoResponse(info: info, deviceName: device.name, isDemo: true))
     }
 
     // MARK: - MinerEssentialsPoolsView
@@ -350,7 +350,8 @@ struct DashboardViewsEvaluationTests {
             evaluate(editor)
             editor.buildReview()
             if let change = try? baseline.plan(for: MinerPoolConnection(server: "stratum.ckpool.org", port: "3333", worker: "new.worker"), password: "pwd") {
-                _ = editor.reviewMessage(change)
+                evaluate(MinerPoolChangeReview(device: device, change: change, canSave: true, isSaving: false,
+                                               failure: nil, onCancel: {}, onSave: {}))
                 editor.save(change)
             }
         }

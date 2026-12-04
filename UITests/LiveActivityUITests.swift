@@ -14,7 +14,7 @@ final class LiveActivityUITests: XCTestCase {
         XCTAssertFalse(app.switches["monitoring.widgetSharing"].exists,
                        "Settings root should offer focused destinations, not every control.")
         let widgets = app.buttons["monitoring.widgets"]
-        XCTAssertTrue(widgets.waitForExistence(timeout: 5))
+        revealFleetControl(widgets, in: app)
         widgets.tap()
         XCTAssertTrue(app.navigationBars["Widgets"].waitForExistence(timeout: 5))
         let sharing = app.switches["monitoring.widgetSharing"]
@@ -23,7 +23,7 @@ final class LiveActivityUITests: XCTestCase {
         app.navigationBars["Widgets"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["App settings"].waitForExistence(timeout: 5))
         let activity = app.buttons["monitoring.liveActivity"]
-        XCTAssertTrue(activity.waitForExistence(timeout: 5))
+        revealFleetControl(activity, in: app)
         activity.tap()
         XCTAssertTrue(app.navigationBars["Live Activity"].waitForExistence(timeout: 5))
         let stop = app.buttons["monitoring.stopActivity"]
@@ -33,6 +33,7 @@ final class LiveActivityUITests: XCTestCase {
         start.tap()
         XCTAssertTrue(stop.waitForExistence(timeout: 10),
                       "ActivityKit must report a started activity, not merely a successful button tap.")
+        XCTAssertEqual(app.staticTexts["liveActivitySettings.status"].label, "Running")
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Sample Live Activity started"
         attachment.lifetime = .keepAlways
@@ -49,7 +50,7 @@ final class LiveActivityUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         XCTAssertFalse(stop.exists)
         app.navigationBars["Live Activity"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(widgets.waitForExistence(timeout: 5))
+        revealFleetControl(widgets, in: app)
         widgets.tap()
         XCTAssertTrue(sharing.waitForExistence(timeout: 5))
         XCTAssertEqual(sharing.value as? String, "0",

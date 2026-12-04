@@ -18,12 +18,11 @@ extension MinerProbeStatus {
         case .notChecked:
             "This read has not been performed by a compatibility check."
         case .supported:
-            "The miner returned a readable response."
+            nil
         case .unsupported(let statusCode):
-            "This firmware answered HTTP \(statusCode) for this path, "
-                + "so the operation is not implemented on this device."
+            "Firmware returned HTTP \(statusCode)."
         case .failed(let message):
-            "Support is still unknown, so nothing here says the feature is missing: \(message)"
+            message
         }
     }
 

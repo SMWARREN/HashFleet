@@ -1,0 +1,66 @@
+.site-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f4f6f7;
+  background: #02090c;
+  text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  transition: opacity 160ms ease-out;
+}
+
+.site-launch::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -22% -18%;
+  border: 1px solid transparent;
+  border-top-color: #f5ac2699;
+  border-bottom-color: #f5ac2699;
+  border-radius: 50%;
+  transform: rotate(-24deg);
+  box-shadow: 0 0 40px #c379211a;
+}
+
+.site-launch--ready { opacity: 0; pointer-events: none; }
+.site-launch-content { position: absolute; top: 50%; left: 50%; width: clamp(190px, 50vw, 310px); transform: translate(-50%, -50%); }
+.site-launch-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f5ac2627, transparent 69%);
+}
+
+.site-launch-mark::before, .site-launch-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #f5ac262d;
+  border-top-color: #f5ac26;
+  border-radius: 50%;
+  animation: site-launch-orbit 2.4s linear infinite;
+}
+
+.site-launch-mark::after { inset: 12%; border-top-color: #f5ac2644; border-bottom-color: #f5ac2688; animation-direction: reverse; }
+.site-launch-mark img { display: block; width: 82%; height: auto; filter: drop-shadow(0 0 17px #f29b2566); }
+.site-launch-caption { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: max-content; }
+.site-launch-caption strong { color: inherit; font-size: clamp(33px, 6vw, 52px); letter-spacing: -.045em; }
+.site-launch-caption strong::before { content: ''; display: block; width: 24px; height: 2px; margin: 0 auto 10px; border-radius: 2px; background: #f5ac26; }
+.site-launch-caption span { font-size: 16px; color: #bfc6cc; }
+
+@keyframes site-launch-orbit { to { transform: rotate(1turn); } }
+@media (max-height: 460px) {
+  .site-launch-content { width: clamp(110px, 44svh, 190px); }
+  .site-launch-caption strong { font-size: 31px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-launch { transition: none; }
+  .site-launch-mark::before, .site-launch-mark::after { animation: none; }
+}

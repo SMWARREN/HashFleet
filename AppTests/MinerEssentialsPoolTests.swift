@@ -17,7 +17,7 @@ struct MinerEssentialsPoolTests {
         expected["stratumPort"] = .integer(4444)
         expected["stratumPassword"] = .string("*****")
         #expect(records.first?.objectValue == expected)
-        #expect(change.address == "primary.example.invalid:4444")
+        #expect(change.requested.address == "primary.example.invalid:4444")
         #expect(!baseline.matches(change, raw: raw))
         var readback = raw
         readback["pools"] = .array([.object(fallbackRecord), .object(expected)])
@@ -42,6 +42,8 @@ struct MinerEssentialsPoolTests {
         draft.worker = "test-worker"
         #expect(throws: MinerEssentialsPoolBaseline.FormError.newPassword) { try baseline.plan(for: draft, password: "") }
         let change = try #require(try baseline.plan(for: draft, password: "new-fixture"))
+        #expect(change.requested == draft)
+        #expect(change.changesPassword)
         #expect(change.payload == .object([
             "fallbackStratumURL": .string("backup.example.invalid"), "fallbackStratumUser": .string("test-worker"),
             "fallbackStratumPassword": .string("new-fixture")

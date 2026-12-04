@@ -50,13 +50,15 @@ final class NativeOverviewUITests: XCTestCase {
         let display = app.buttons["dashboard.minerDisplay"]
         reveal(display, app: app)
         display.tap()
-        let sort = app.buttons["Hashrate"].firstMatch
+        let sort = app.buttons["minerDisplay.sort.hashrate"]
         XCTAssertTrue(sort.waitForExistence(timeout: 5))
         sort.tap()
-        display.tap()
-        let compact = app.buttons["Compact cards"].firstMatch
+        let compact = app.switches["minerDisplay.compact"]
         XCTAssertTrue(compact.waitForExistence(timeout: 5))
-        compact.tap()
+        if compact.value as? String == "0" {
+            compact.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        }
+        app.buttons["minerDisplay.done"].tap()
         XCTAssertTrue(app.buttons["Expand Workshop Gamma card"].waitForExistence(timeout: 5))
         reveal(miner, app: app)
         let listY = miner.frame.minY

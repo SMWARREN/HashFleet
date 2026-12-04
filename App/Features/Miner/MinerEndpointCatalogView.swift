@@ -5,7 +5,16 @@ struct MinerEndpointCatalogView: View {
     let device: MinerDevice
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore?
+
     @State private var search = ""
+    @State private var scope: Scope = .all
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private enum Scope: String, CaseIterable {
+        case all = "All"
+        case reads = "Reads"
+        case writes = "Writes"
+    }
 
     private var navigationIdentity: MinerNavigationIdentity {
         let context = MinerMiningContext.resolve(info: store.snapshot(for: device.id)?.info)
@@ -18,65 +27,55 @@ struct MinerEndpointCatalogView: View {
         )
     }
 
-    private var endpoints: [MinerEndpoint] {
-        MinerEndpoint.catalog.filter {
-            search.isEmpty || "\($0.title) \($0.path) \($0.method)".localizedCaseInsensitiveContains(search)
+    private var report: MinerCapabilityReport? {
+        store.isDemo ? nil : store.capabilities.reports[device.id]
+    }
+
+    private var usesReadOnlyDriver: Bool {
+        let info = store.snapshot(for: device.id)?.info
+        return !store.isDemo && store.minerDriverCapabilities(for: device, info: info).isReadOnly
+    }
+
+    private var matchingEndpoints: [MinerEndpoint] {
+        let terms = search.split(whereSeparator: \.isWhitespace)
+        let endpoints: [MinerEndpoint] = usesReadOnlyDriver ? [.info] : MinerEndpoint.catalog
+        return endpoints.filter { endpoint in
+            let text = usesReadOnlyDriver ? "TCP cgminer \(endpoint.title)"
+                : "\(endpoint.method) \(endpoint.path) \(endpoint.title)"
+            return terms.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }
     }
 
     var body: some View {
-        FleetSettingsList {
-            FleetSettingsSection {
-                Label("Firmware-dependent capabilities", systemImage: "info.circle")
-                Text(
-                    "This catalog includes the upstream API and source-registered extensions. "
-                        + "Listing an endpoint does not mean your firmware supports it. "
-                        + "HTTP errors are shown without substituting another operation."
-                )
-                .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                if store.isDemo {
-                    Label("Demo mode never contacts a miner or executes writes.", systemImage: "lock.fill")
-                        .fleetFont(.footnote)
+        let matches = matchingEndpoints
+        let reads = scope == .writes && !usesReadOnlyDriver ? [] : matches.filter { !$0.isDestructive }
+        let writes = scope == .reads || usesReadOnlyDriver ? [] : matches.filter(\.isDestructive)
+
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    MinerToolMasthead(title: "Endpoint explorer", deviceName: device.name,
+                                      symbol: "terminal", identifier: "endpointCatalog.title")
+                        .id("endpointCatalog.top")
+                    filterPanel(count: reads.count + writes.count)
+                    if reads.isEmpty && writes.isEmpty {
+                        emptyState
+                    } else {
+                        FleetMinerDetailGrid(maximumColumns: FleetLayout.isMac && !textSize.isAccessibilitySize ? 2 : 1,
+                                             minimumColumnWidth: 330, spacing: 12) {
+                            if !reads.isEmpty { operations(reads, writes: false) }
+                            if !writes.isEmpty { operations(writes, writes: true) }
+                        }
+                    }
                 }
+                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
             }
-            .listRowBackground(FleetTheme.surface)
-            if !writeEndpoints.isEmpty {
-                FleetSettingsSection(surface: FleetTheme.accent.opacity(0.10)) {
-                    Label("Writes always require exact review.", systemImage: "exclamationmark.triangle.fill")
-                        .fleetFont(.headline)
-                        .foregroundStyle(FleetTheme.accent)
-                    Text("Use with care. Incorrect requests can change miner settings.")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                }
-                .listRowBackground(FleetTheme.accent.opacity(0.10))
-            }
-            // Reads and writes are separated so a destructive operation is never one row
-            // away from a harmless one. Every endpoint in the catalog is still listed.
-            if !readEndpoints.isEmpty {
-                FleetSettingsSection("Read endpoints · \(readEndpoints.count)") {
-                    ForEach(readEndpoints) { endpointRow($0) }
-                }
-                .listRowBackground(FleetTheme.surface)
-            }
-            if !writeEndpoints.isEmpty {
-                FleetSettingsSection("Write endpoints · \(writeEndpoints.count)") {
-                    ForEach(writeEndpoints) { endpointRow($0) }
-                }
-                .listRowBackground(FleetTheme.surface)
-            }
-            FleetSettingsSection(surface: nil) {
-                Text("\(endpoints.count) operations")
-                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-            }
-            .listRowBackground(Color.clear)
+            .fleetEditingScroll()
+            .onChange(of: search) { _, _ in scroll.scrollTo("endpointCatalog.top", anchor: .top) }
         }
         .navigationTitle("Endpoint explorer")
-        .searchable(
-            text: $search,
-            placement: FleetToolbarLocation.search,
-            prompt: "Find path or operation"
-        )
-        .scrollContentBackground(.hidden)
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, placement: FleetToolbarLocation.search, prompt: "Find path, method, or operation")
         .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .toolbar {
@@ -87,65 +86,206 @@ struct MinerEndpointCatalogView: View {
         .environment(\.minerNavigationIdentity, navigationIdentity)
     }
 
-    private var readEndpoints: [MinerEndpoint] { endpoints.filter { !$0.isDestructive } }
-    private var writeEndpoints: [MinerEndpoint] { endpoints.filter(\.isDestructive) }
+    private func filterPanel(count: Int) -> some View {
+        MinerToolCommand {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Firmware-dependent capabilities")
+                    .fleetFont(.headline)
+                    .foregroundStyle(FleetTheme.ink)
+                Text("Open an operation to inspect its request.")
+                    .fleetFont(.subheadline)
+                    .foregroundStyle(FleetTheme.secondary)
+                if store.isDemo {
+                    Label("Demo mode previews operations without sending requests.", systemImage: "lock.fill")
+                        .fleetFont(.caption)
+                        .foregroundStyle(FleetTheme.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-    @ViewBuilder
-    private func endpointRow(_ endpoint: MinerEndpoint) -> some View {
-        if endpoint.isWebSocket {
-            NavigationLink {
-                MinerLiveView(
-                    device: device,
-                    isDemo: store.isDemo,
-                    initialEndpoint: endpoint,
-                    navigationIdentity: navigationIdentity
-                )
-            } label: {
-                endpointLabel(endpoint)
+            VStack(alignment: .trailing, spacing: 4) {
+                if !usesReadOnlyDriver {
+                    Picker("Endpoint category", selection: $scope) {
+                        ForEach(Scope.allCases, id: \.self) { choice in
+                            Text(choice.rawValue).tag(choice)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize(horizontal: FleetLayout.isMac, vertical: false)
+                    .accessibilityIdentifier("endpointCatalog.scope")
+                }
+
+                Text(count == 1 ? "1 operation" : "\(count) operations")
+                    .fleetFont(.caption)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityIdentifier("endpointCatalog.count")
+            }
+            .frame(maxWidth: FleetLayout.isMac ? 300 : .infinity, alignment: .trailing)
+        }
+        .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+    }
+
+    private var emptyState: some View {
+        MinerToolCommand {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .fleetFont(.title3, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("No matching endpoints")
+                        .fleetFont(.title3, weight: .semibold)
+                        .foregroundStyle(FleetTheme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("endpointCatalog.empty.title")
+                    Text("Try a different method, path, or operation name.")
+                        .fleetFont(.subheadline)
+                        .foregroundStyle(FleetTheme.secondary)
+                        .accessibilityIdentifier("endpointCatalog.empty.guidance")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Clear search") { search = "" }
+                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: !FleetLayout.isMac))
+                .accessibilityIdentifier("endpointCatalog.clear")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 16, fill: FleetTheme.surface, border: FleetTheme.accent.opacity(0.24), cornerRadius: 18)
+    }
+
+    private func operations(_ endpoints: [MinerEndpoint], writes: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(writes ? "Write endpoints" : "Read endpoints",
+                          systemImage: writes ? "square.and.pencil" : "arrow.down.to.line")
+                        .fleetFont(.headline)
+                        .foregroundStyle(FleetTheme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    if !usesReadOnlyDriver {
+                        Text(writes ? "Writes always require exact review." : "Read requests and live streams.")
+                            .fleetFont(.caption)
+                            .foregroundStyle(writes ? FleetTheme.accent : FleetTheme.secondary)
+                    }
+                }
+                Spacer(minLength: 4)
+                Text(endpoints.count.formatted())
+                    .fleetFont(.caption, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(FleetTheme.secondary)
+                    .accessibilityLabel("\(endpoints.count) endpoints")
+            }
+            .padding(.bottom, 10)
+
+            ForEach(endpoints) { endpoint in
+                Divider().overlay(FleetTheme.separator)
+                endpointLink(endpoint)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(writes ? "endpointCatalog.writes" : "endpointCatalog.reads")
+    }
+
+    private func endpointLink(_ endpoint: MinerEndpoint) -> some View {
+        NavigationLink {
+            if endpoint.isWebSocket {
+                MinerLiveView(device: device, isDemo: store.isDemo, initialEndpoint: endpoint,
+                              navigationIdentity: navigationIdentity)
+            } else {
+                MinerEndpointView(device: device, store: store, endpoint: endpoint, insights: insights)
+            }
+        } label: {
+            MinerCatalogEndpointRow(endpoint: endpoint, report: report, usesCgminer: usesReadOnlyDriver)
+        }
+        .buttonStyle(.plain)
+        .fleetPointerHover()
+        .accessibilityIdentifier("endpointCatalog.row.\(endpoint.id)")
+    }
+}
+
+private struct MinerCatalogEndpointRow: View {
+    let endpoint: MinerEndpoint
+    let report: MinerCapabilityReport?
+    let usesCgminer: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var checkedStatus: MinerProbeStatus? {
+        switch endpoint {
+        case .info: report?.infoStatus
+        case .asic: report?.asicStatus
+        default: nil
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            layout {
+                methodBadge
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(endpoint.title)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .foregroundStyle(FleetTheme.ink)
+                    Text(usesCgminer ? "cgminer" : endpoint.path)
+                        .fleetFont(.caption, design: .monospaced)
+                        .foregroundStyle(FleetTheme.secondary)
+                    statusLine
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Image(systemName: "chevron.right")
+                .fleetFont(.caption2, weight: .semibold)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 11)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private var methodBadge: some View {
+        let tint = endpoint.isDestructive ? FleetTheme.accent : FleetTheme.positive
+        return Text(usesCgminer ? "TCP" : endpoint.isWebSocket ? "WS" : endpoint.method)
+            .fleetFont(.caption2, weight: .semibold, design: .monospaced)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .frame(minWidth: 54)
+            .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
+            .accessibilityLabel(usesCgminer ? "TCP" : endpoint.isWebSocket ? "WebSocket" : endpoint.method)
+    }
+
+    @ViewBuilder private var statusLine: some View {
+        if let report, let status = checkedStatus {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { checkedDetails(status, date: report.checkedAt) }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 4) { checkedDetails(status, date: report.checkedAt) }
             }
         } else {
-            NavigationLink {
-                MinerEndpointView(device: device, store: store, endpoint: endpoint, insights: insights)
-            } label: {
-                endpointLabel(endpoint)
-            }
+            Text(endpoint.isLegacy ? "Legacy endpoint · support unverified" : "Support: unverified on this firmware")
+                .fleetFont(.caption2)
+                .foregroundStyle(FleetTheme.secondary)
         }
     }
 
-    private func endpointLabel(_ endpoint: MinerEndpoint) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text(endpoint.method).font(FleetTheme.mono(10)).foregroundStyle(
-                    endpoint.isDestructive ? FleetTheme.accent : FleetTheme.positive
-                )
-                .fleetPillPadding().background(FleetTheme.canvas, in: Capsule())
-                Text(endpoint.title).fleetFont(.headline)
-            }
-            Text(endpoint.path).font(FleetTheme.mono()).foregroundStyle(FleetTheme.secondary)
-            if !store.isDemo, let report = store.capabilities.reports[device.id],
-                let status = checkedStatus(endpoint, report: report) {
-                Text("Detected: \(status.friendlyTitle)").fleetFont(.caption2).foregroundStyle(status.tint)
-                Text(report.checkedAt, format: .dateTime.month().day().hour().minute())
-                    .fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
-            } else if !store.isDemo, store.capabilities.reports[device.id]?.infoStatus == .supported {
-                Text("Detected miner-compatible API · support unverified").fleetFont(.caption2).foregroundStyle(
-                    FleetTheme.secondary
-                )
-            } else {
-                Text(
-                    endpoint.isLegacy
-                        ? "Legacy-only endpoint · may return HTTP 404" : "Support: unverified on this firmware"
-                ).fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
-            }
-        }.padding(.vertical, 4)
-    }
-
-    private func checkedStatus(_ endpoint: MinerEndpoint, report: MinerCapabilityReport) -> MinerProbeStatus? {
-        switch endpoint {
-        case .info: report.infoStatus
-        case .asic: report.asicStatus
-        default: nil  // A successful read never establishes write or other endpoint support.
-        }
+    @ViewBuilder private func checkedDetails(_ status: MinerProbeStatus, date: Date) -> some View {
+        Text("Detected: \(status.friendlyTitle)")
+            .fleetFont(.caption2, weight: .semibold)
+            .foregroundStyle(status.tint)
+        Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
+            .fleetFont(.caption2)
+            .foregroundStyle(FleetTheme.secondary)
     }
 }
 
@@ -160,10 +300,11 @@ struct MinerEndpointCatalogView: View {
 /// Shared validation and formatting keeps every mutation on the same review path.
 enum MinerRequestSafety {
     static let maximumUploadBytes = 16 * 1_024 * 1_024
+    static let maximumJSONBytes = 256 * 1_024
 
     static func jsonData(_ text: String) throws -> Data {
         let data = Data(text.utf8)
-        guard data.count <= 256 * 1_024 else {
+        guard data.count <= maximumJSONBytes else {
             throw MinerToolError.message("JSON is limited to 256 KiB. Use the binary importer for OTA images.")
         }
         let value = try JSONSerialization.jsonObject(with: data)
@@ -258,6 +399,7 @@ struct PendingMinerWrite: Identifiable {
     let query: [URLQueryItem]
     let filename: String?
     var opensExactRequest = true
+    var poolSlotDescription: String?
     var highRisk: Bool { MinerRequestSafety.isHighRisk(endpoint, data: body) }
     var hasRequestParameters: Bool { body != nil || !query.isEmpty || filename != nil }
 }
@@ -268,200 +410,9 @@ extension MinerEndpoint {
         case .pause: "This stops mining on this device until you resume."
         case .resume: "This asks the miner to start hashing again."
         case .identify: "This asks the miner to signal so you can find the physical device."
+        case .dismissBlockFound: "This clears the miner’s block-found alert and preserves its block count."
         case .restart: "This restarts the device. Mining and monitoring will be interrupted while it comes back online."
         default: nil
         }
-    }
-}
-
-struct MinerWriteConfirmation: View {
-    let device: MinerDevice
-    let request: PendingMinerWrite
-    let isDemo: Bool
-    var isOffline: Bool = false
-    let onConfirm: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var tokenFocused: Bool
-    @State private var confirmation = ""
-    @State private var understood = false
-    @State private var showsExactRequest = false
-    @State private var hasShownExactRequest = false
-
-    private var mustOpenExactRequest: Bool {
-        request.hasRequestParameters && !request.opensExactRequest && !hasShownExactRequest
-    }
-
-    private var canConfirm: Bool {
-        !isDemo && !isOffline && !mustOpenExactRequest && understood && confirmation == "APPLY"
-    }
-
-    private var effectDescription: String {
-        if request.highRisk {
-            return "Voltage, cooling, clock, boot and firmware changes can stop mining, "
-                + "overheat hardware or leave the device unbootable. Verify the exact board "
-                + "and firmware image. Keep power and Wi-Fi stable. The app cannot verify "
-                + "electrical safety or image compatibility."
-        }
-        return request.endpoint.plainCommandEffect ??
-            "This may interrupt mining, change persisted configuration or affect connectivity. "
-            + "The app cannot automatically undo this operation."
-    }
-
-    private var exactRequest: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("\(request.endpoint.method) \(request.endpoint.path)")
-                .textSelection(.enabled)
-                .accessibilityIdentifier("confirmation.methodAndPath")
-            ForEach(Array(request.query.enumerated()), id: \.offset) { _, item in
-                Text("Query: \(item.name) = \(item.value ?? "")").textSelection(.enabled)
-            }
-            if let filename = request.filename { Text("File: \(filename)").textSelection(.enabled) }
-            Text(MinerRequestSafety.reviewedBody(request.body)).textSelection(.enabled)
-                .accessibilityIdentifier("confirmation.body")
-        }
-        .fleetFont(.caption, design: .monospaced)
-        .foregroundStyle(FleetTheme.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                FleetSettingsForm {
-                    FleetSettingsSection {
-                        if request.opensExactRequest {
-                            Label("Review", systemImage: "wrench.and.screwdriver.fill")
-                                .fleetFont(.caption, weight: .semibold)
-                                .foregroundStyle(FleetTheme.secondary)
-                                .accessibilityIdentifier("confirmation.advancedBadge")
-                        }
-                        if request.opensExactRequest || request.highRisk {
-                            Label(
-                                request.highRisk ? "High-risk device change" : "Confirm device change",
-                                systemImage: request.highRisk ? "exclamationmark.triangle.fill" : "hand.raised.fill"
-                            )
-                            .fleetFont(.headline).foregroundStyle(FleetTheme.accent)
-                        }
-                        Text(request.endpoint.plainCommandEffect == nil ? request.endpoint.title : "\(request.endpoint.title)?")
-                            .fleetFont(.title2, weight: .semibold)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("confirmation.actionTitle")
-                        Text(effectDescription).fleetFont(.body)
-                        Text(
-                            "If confirmed, this request goes to \(device.name) at \(device.address)."
-                        )
-                        Text("Nothing is sent while you review. Check the box and type APPLY to enable sending.")
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.secondary)
-                    }
-                    .listRowBackground(FleetTheme.surface)
-                    if request.opensExactRequest {
-                        FleetSettingsSection("Exact request") { exactRequest }
-                            .listRowBackground(FleetTheme.surface)
-                    } else {
-                        FleetSettingsSection {
-                            Button {
-                                showsExactRequest.toggle()
-                                if showsExactRequest { hasShownExactRequest = true }
-                            } label: {
-                                HStack {
-                                    Text("View exact request")
-                                    Spacer(minLength: 8)
-                                    Image(systemName: showsExactRequest ? "chevron.up" : "chevron.down")
-                                        .accessibilityHidden(true)
-                                }
-                                .foregroundStyle(FleetTheme.ink)
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityValue(showsExactRequest ? "Expanded" : "Collapsed")
-                            .accessibilityIdentifier("confirmation.showExactRequest")
-                            if showsExactRequest { exactRequest.padding(.vertical, 8) }
-                            if mustOpenExactRequest {
-                                Text("Open the exact request to review its parameters before sending.")
-                                    .fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                            }
-                        }
-                        .listRowBackground(FleetTheme.surface)
-                    }
-                    FleetSettingsSection {
-                        Toggle(request.hasRequestParameters || request.opensExactRequest
-                               ? "I reviewed the target, payload and risks"
-                               : "I reviewed the device, action and risks", isOn: $understood)
-                            .disabled(mustOpenExactRequest)
-                            .accessibilityIdentifier("confirmation.understood")
-                        TextField("Type APPLY to authorize", text: $confirmation,
-                                  prompt: Text("Type APPLY to authorize").foregroundStyle(FleetTheme.secondary))
-                            .textInputAutocapitalization(
-                            .characters
-                        ).autocorrectionDisabled()
-                            .accessibilityLabel("Type APPLY to authorize")
-                            .accessibilityIdentifier("confirmation.token")
-                            .focused($tokenFocused)
-                            .submitLabel(.done)
-                            .onSubmit { tokenFocused = false }
-                            .id("confirmation.token")
-                        Button(
-                            "Send confirmed request",
-                            role: .destructive
-                        ) {
-                            guard canConfirm else { return }
-                            onConfirm()
-                        }
-                        .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
-                        .disabled(!canConfirm)
-                        .accessibilityIdentifier("confirmation.apply")
-                        .id("confirmation.sendAction")
-                        if isDemo { Text("Writes are locked in demo mode.").foregroundStyle(FleetTheme.secondary) }
-                        if isOffline {
-                            Text("Miner offline or stale. Reconnect before applying changes.").foregroundStyle(
-                                FleetTheme.warning
-                            )
-                        }
-                    }
-                    .listRowBackground(FleetTheme.surface)
-                }
-                .fleetRevealEditingField(tokenFocused ? "confirmation.token" : nil, using: proxy)
-                .scrollContentBackground(.hidden)
-                .background(FleetTheme.canvas)
-                .navigationTitle("Review before sending")
-                .scrollDismissesKeyboard(.interactively)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        MinerNavigationTitle(pageTitle: "Review before sending")
-                    }
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                            .keyboardShortcut(.cancelAction)
-                            .accessibilityIdentifier("confirmation.cancel")
-                    }
-                }
-                .fleetEditingDone(tokenFocused, identifier: "confirmation.keyboardDone") { tokenFocused = false }
-                .tint(FleetTheme.accent)
-                .task(id: confirmation == "APPLY") {
-                    guard confirmation == "APPLY" else { return }
-                    tokenFocused = false
-                    do {
-                        try await Task.sleep(for: .milliseconds(300))
-                        try Task.checkCancellation()
-                        guard confirmation == "APPLY", !tokenFocused else { return }
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            proxy.scrollTo("confirmation.sendAction", anchor: .bottom)
-                        }
-                    } catch { /* Editing or dismissing cancels the pending scroll. */  }
-                }
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 380, idealWidth: 510, minHeight: 340, idealHeight: 560)
-        #else
-        .presentationDetents([.large])
-        #endif
-        .presentationBackground(FleetTheme.canvas)
-        .interactiveDismissDisabled(understood)
     }
 }

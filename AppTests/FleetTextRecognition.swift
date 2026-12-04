@@ -13,6 +13,7 @@ struct FleetRecognizedText: Sendable {
     let words: [FleetOCRLine]
     let wrappedAccurate: [String]
     let wrappedCharacters: [String]
+    var lines: [FleetOCRLine] = []
 
     func contains(_ text: String, allowingLineWraps: Bool = false) -> Bool {
         if accurate.contains(text) || characters.contains(text) || lineAccurate.contains(text) { return true }
@@ -29,6 +30,21 @@ struct FleetRecognizedText: Sendable {
                     && gap < max(number.bounds.height, symbol.bounds.height)
             }
         }
+    }
+
+    /// Count physical occurrences, not the number of OCR passes which saw them.
+    func occurrences(of text: String) -> Int {
+        var observed: [CGRect] = []
+        for line in lines where line.text == text {
+            if !observed.contains(where: { bounds in
+                let overlap = bounds.intersection(line.bounds)
+                return !overlap.isNull && overlap.height > min(bounds.height, line.bounds.height) * 0.6
+                    && overlap.width > min(bounds.width, line.bounds.width) * 0.6
+            }) {
+                observed.append(line.bounds)
+            }
+        }
+        return observed.count
     }
 }
 
@@ -93,7 +109,8 @@ enum FleetTextRecognition {
         // Geometry is used only for metrics and explicitly requested token continuations.
         return FleetRecognizedText(accurate: paragraphText(accurate), characters: paragraphText(characters),
                                   lineAccurate: text(refined), words: words,
-                                  wrappedAccurate: wrappedTokens(accurate), wrappedCharacters: wrappedTokens(characters))
+                                  wrappedAccurate: wrappedTokens(accurate), wrappedCharacters: wrappedTokens(characters),
+                                  lines: accurate + characters)
     }
 
     private static func wordBounds(

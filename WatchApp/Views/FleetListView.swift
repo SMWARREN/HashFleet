@@ -7,11 +7,12 @@ struct FleetListView: View {
     var onEnterDemo: () -> Void
     var onExitDemo: () -> Void
     @State private var showsDeleteAllConfirmation = false
+    @State private var isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
         List {
-            if store.isDemo {
-                DemoBanner()
+            if !store.isDemo && isLowPowerModeEnabled {
+                LowPowerModeBanner()
             }
 
             if let storageError = store.storageError {
@@ -24,21 +25,26 @@ struct FleetListView: View {
             }
 
             if store.miners.isEmpty {
-                if !store.isDemo { WatchDiscoverySection(discovery: discovery, store: store) }
                 Section {
-                    addMinerLink
+                    EmptyFleetView(isDemo: store.isDemo)
+                        .listRowBackground(WatchFleetCardBackground())
+                    if !store.isDemo {
+                        WatchDiscoveryControls(discovery: discovery, showsManualSetup: true)
+                    } else {
+                        WatchAddMinerLink()
+                    }
                 }
-                EmptyFleetView()
             } else {
                 Section {
                     FleetSummaryView(store: store)
-                }
-
-                Section("Miners") {
+                        .listRowBackground(WatchFleetCardBackground())
                     ForEach(store.miners) { miner in
                         NavigationLink(value: WatchRoute.miner(miner.id)) {
                             MinerRowView(store: store, miner: miner)
                         }
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.hashPanel)
+                        )
                         .accessibilityIdentifier("watch.miner.\(miner.id.uuidString)")
                     }
                 }
@@ -51,7 +57,7 @@ struct FleetListView: View {
             }
 
             if !store.isDemo && !store.miners.isEmpty {
-                WatchDiscoverySection(discovery: discovery, store: store)
+                Section { WatchDiscoveryControls(discovery: discovery) }
             }
             actionsSection
             Section {
@@ -64,20 +70,11 @@ struct FleetListView: View {
         .accessibilityIdentifier("watch.fleet")
         .navigationTitle("Hash Fleet")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "Delete all miners from this Watch?",
-            isPresented: $showsDeleteAllConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete all (\(store.miners.count))", role: .destructive) {
-                #if canImport(WatchKit)
-                WKInterfaceDevice.current().play(.directionDown)
-                #endif
-                try? store.removeAllMiners()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes them from this Watch only. Hardware and iPhone fleet are unchanged.")
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .sheet(isPresented: $showsDeleteAllConfirmation) {
+            WatchDeleteAllConfirmation(store: store, discovery: discovery)
         }
     }
 
@@ -87,13 +84,6 @@ struct FleetListView: View {
 
     private var allUnreachable: Bool {
         !store.miners.isEmpty && store.miners.allSatisfy { store.failures[$0.id] != nil }
-    }
-
-    private var addMinerLink: some View {
-        NavigationLink(value: WatchRoute.add) {
-            Label("Add miner", systemImage: "plus.circle")
-        }
-        .accessibilityIdentifier("watch.addMiner")
     }
 
     @ViewBuilder
@@ -131,7 +121,7 @@ struct FleetListView: View {
                     .accessibilityValue(store.isRefreshing ? "Refreshing" : "Ready")
                     .accessibilityHint("Reads each miner over Wi-Fi. Nothing on a miner is changed.")
 
-                    addMinerLink
+                    WatchAddMinerLink()
 
                     Button(role: .destructive) {
                         showsDeleteAllConfirmation = true
@@ -149,30 +139,167 @@ struct FleetListView: View {
     }
 }
 
-private struct DemoBanner: View {
+private struct WatchDeleteAllConfirmation: View {
+    let store: WatchFleetStore
+    let discovery: WatchMinerDiscoveryController
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var reviewedMinerIDs: [UUID]
+    @State private var errorMessage: String?
+
+    init(store: WatchFleetStore, discovery: WatchMinerDiscoveryController) {
+        self.store = store
+        self.discovery = discovery
+        _reviewedMinerIDs = State(initialValue: store.miners.map(\.id))
+    }
+
     var body: some View {
-        Section {
-            Label("Demo data. No miners are contacted.", systemImage: "play.circle.fill")
-                .font(.footnote)
-                .foregroundStyle(Color.hashGold)
-                .accessibilityIdentifier("watch.demoBanner")
+        NavigationStack {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 6) {
+                        review
+                        if let errorMessage {
+                            Label(errorMessage, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(Color.hashCaution)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("watch.deleteAll.error")
+                                .id("watch.deleteAll.error")
+                        }
+
+                        Button("Cancel", role: .cancel) { dismiss() }
+                            .buttonStyle(WatchDeleteActionStyle(isDestructive: false))
+                            .accessibilityIdentifier("watch.deleteAll.cancel")
+                        Button("Delete all", role: .destructive, action: deleteAll)
+                            .buttonStyle(WatchDeleteActionStyle(isDestructive: true))
+                            .disabled(reviewedMinerIDs.isEmpty)
+                            .accessibilityIdentifier("watch.deleteAll.confirm")
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.bottom, 5)
+                }
+                .accessibilityIdentifier("watch.deleteAll.page")
+                .onChange(of: errorMessage) { _, message in
+                    if message != nil { scroll.scrollTo("watch.deleteAll.error", anchor: .center) }
+                }
+            }
+            .navigationTitle("Confirm")
+            .navigationBarTitleDisplayMode(.inline)
+            .containerBackground(.black, for: .navigation)
+        }
+        .tint(Color.hashPanel)
+    }
+
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                reviewTitle
+                    .font(.headline)
+            } icon: {
+                Image(systemName: "trash")
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+            }
+            Text("This Watch only. Clears saved readings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.hashPanel, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("watch.deleteAll.review")
+    }
+
+    private var reviewTitle: Text {
+        switch reviewedMinerIDs.count {
+        case 0: Text("No miners to delete")
+        case 1: Text("Delete 1 miner?")
+        default: Text("Delete \(reviewedMinerIDs.count) miners?")
+        }
+    }
+
+    private func deleteAll() {
+        let currentMinerIDs = store.miners.map(\.id)
+        guard currentMinerIDs == reviewedMinerIDs else {
+            reviewedMinerIDs = currentMinerIDs
+            errorMessage = "The fleet changed. Review the updated count."
+            return
+        }
+        do {
+            try store.removeAllMiners()
+            discovery.fleetWasCleared()
+            #if canImport(WatchKit)
+            WKInterfaceDevice.current().play(.directionDown)
+            #endif
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
 
-/// Explanation only. The primary Add action stays above this text in an empty fleet.
-private struct EmptyFleetView: View {
+private struct WatchDeleteActionStyle: ButtonStyle {
+    let isDestructive: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(isDestructive ? Color.red : Color.primary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isDestructive ? Color.red.opacity(0.13) : Color.hashPanel, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+    }
+}
+
+struct WatchAddMinerLink: View {
+    var body: some View {
+        NavigationLink(value: WatchRoute.add) {
+            Label("Add miner", systemImage: "plus.circle")
+        }
+        .accessibilityIdentifier("watch.addMiner")
+    }
+}
+
+private struct LowPowerModeBanner: View {
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
+            Label("Low Power Mode limits Wi-Fi. Turn it off in Control Center to scan.", systemImage: "battery.25")
+                .font(.footnote)
+                .foregroundStyle(Color.hashCaution)
+                .accessibilityIdentifier("watch.lowPowerModeBanner")
+        }
+    }
+}
+
+private struct EmptyFleetView: View {
+    let isDemo: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if isDemo { WatchDemoBadge() }
+            VStack(alignment: .leading, spacing: 4) {
                 Text("No miners yet")
-                    .font(.headline)
-                Text("This Watch looks for compatible miners on its Wi-Fi. You can scan again or add one manually. Your phone is not needed.")
-                    .font(.footnote)
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .foregroundStyle(Color.hashGold)
+                Text("Scan over Wi-Fi or add a miner by address.")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("watch.empty")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 5)
     }
 }

@@ -1,10 +1,10 @@
 # HashFleet
 
-> HashFleet (also styled Hash Fleet) is a 100% free, open-source cryptocurrency mining management application for compatible ESP-Miner / AxeOS miners, including Bitaxe and Naja.
+> HashFleet (also styled Hash Fleet) is a free, open-source ASIC miner monitoring and management app for Bitaxe, Naja, Hammer ThorOS, Canaan Avalon, and other compatible mining hardware.
 
 The project includes native apps for Mac, iPhone, iPad and Apple Watch, plus a Mac terminal CLI. It monitors hashrate, temperatures, firmware-reported power, shares and uptime. Available readings and controls depend on the miner's hardware and firmware; monitoring support does not guarantee every device operation.
 
-The Mac app and CLI are separate downloads. The website currently labels the iPhone and iPad download as coming soon. See GitHub Releases for current public binaries and the build guide for source builds.
+Use Get Hash Fleet on the website for iPhone, iPad, and Mac download links. The Mac app and CLI are separate downloads. See GitHub Releases for public binaries and the build guide for source builds.
 
 HashFleet connects directly to configured miners. No HashFleet account or subscription is required. Remote access uses a private VPN such as Tailscale; there is no cloud relay. iOS background checks are best effort, and widgets and Live Activities show timestamped snapshots. The website's native screen tours and terminal demo use fictional readings and do not connect to mining hardware.
 
@@ -19,10 +19,21 @@ The code is licensed under GPL-3.0. Sponsorships and developer tips are voluntar
 
 ## Documentation and support
 
-- [Hardware and firmware capability matrix](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/docs/MODEL-CAPABILITY-MATRIX.md): Source-based compatibility evidence, telemetry units and hardware limitations.
+- [Supported miners and firmware](https://hashfleet.app/guide/#compatibility): Compatibility, monitoring and control coverage, and steps to add a miner.
+- [Hash Fleet User Guide](https://hashfleet.app/guide/): Searchable navigation instructions and real app screenshots.
+- [ESP-Miner capability matrix](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/docs/MODEL-CAPABILITY-MATRIX.md): Source-based ESP-Miner evidence, telemetry units and hardware limitations.
 - [Terminal CLI guide](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/docs/CLI.md): Commands, dashboard navigation and reviewed settings changes.
 - [Build from source](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/docs/PUBLIC-BUILD.md): Native build requirements and signing guidance.
 - [Remote access with Tailscale](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/docs/REMOTE-ACCESS-TAILSCALE.md): Private VPN access to miners away from home.
 - [Privacy policy](https://raw.githubusercontent.com/SMWARREN/HashFleet/main/PRIVACY.md): Data handling and optional integrations.
 - [Technical support](https://hashfleet.app/support/): Developer contact and guidance for bug reports.
 - [Source repository and license](https://github.com/SMWARREN/HashFleet): Open-source code, GPL-3.0 license and contribution information.
+
+## Supported miner families
+
+- ESP-Miner / AxeOS builds on compatible Bitaxe and Naja models, including Bitaxe Gamma, Bitaxe Supra, and Naja Duo.
+- Hammer Thor X1 and Thor P2 running ThorOS.
+- Canaan Avalon Nano 3, Nano 3S, and compatible A10-series models.
+- NerdQAxe and NerdOctaxe, Bitfortun BS-1, BitForge, and NMAxe.
+- AxeForge, Harlo OS, and WarpAxe on compatible boards.
+- Braiins Mini Miner BMM 101, miners with a supported Braiins API, and compatible LuxOS Antminers. Braiins and LuxOS are monitoring only.

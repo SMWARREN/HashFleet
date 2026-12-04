@@ -39,7 +39,7 @@ extension DashboardView {
             case .achievements:
                 onSelectSidebarDestination(.achievements)
                 return
-            case .featureTour:
+            case .addMiner, .featureTour:
                 break
             }
         }
@@ -47,7 +47,7 @@ extension DashboardView {
         let needsDismissal = showingAddMiner || showingSettings || showingAbout || showingSupport || showingFeatureTour
             || showingSideMenu || showingEnergy || showingNetwork || showingReports || showingBackup
             || showingAchievements || selectedMinerRoute != nil || minerSettingsRoute != nil
-            || minerTuningSessionDevice != nil || minerToRemove != nil
+            || minerTuningSessionDevice != nil || minerToRemove != nil || confirmingDeleteAll || showingMinerActions
 
         pendingPageDestination = destination
         clearDashboardPresentations()
@@ -73,6 +73,8 @@ extension DashboardView {
         showingSupport = false
         showingFeatureTour = false
         showingSideMenu = false
+        confirmingDeleteAll = false
+        dismissMinerActions()
         showingEnergy = false
         showingNetwork = false
         showingReports = false
@@ -90,6 +92,8 @@ extension DashboardView {
             break
         case .miner(let id):
             selectedMinerRoute = store.visibleDevices.first(where: { $0.id == id })
+        case .addMiner:
+            showingAddMiner = true
         case .settings:
             showingSettings = true
         case .about:

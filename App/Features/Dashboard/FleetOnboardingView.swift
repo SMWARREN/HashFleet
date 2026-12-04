@@ -4,6 +4,8 @@ struct FleetOnboardingView: View {
     let addMiner: () -> Void
     let exploreDemo: () -> Void
     var forceReduceMotion = false
+    var width: CGFloat = 370
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The test-only override complements the user's read-only system accessibility setting.
@@ -14,96 +16,12 @@ struct FleetOnboardingView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 24) {
-                BitsySays(
-                    mood: .wave,
-                    message: effectiveReduceMotion
-                        ? "Hi, I'm Bitsy! I'll help you get your first miner set up."
-                        : "Hi, I'm Bitsy! Tap me for a little hop.",
-                    size: 112,
-                    offersGreetingAction: !effectiveReduceMotion,
-                    forceReduceMotion: effectiveReduceMotion
-                )
-                .accessibilityIdentifier("onboarding.bitsy")
-                // Keep the three miners on the first screen with Bitsy. The old
-                // 126-point art lived below this entire card, so most people
-                // never saw the fans spin when they opened the app.
-                FleetLoadAnimatedArt(
-                    loop: .fleetCluster,
-                    size: CGSize(width: 240, height: 142),
-                    isEnabled: !effectiveReduceMotion,
-                    accessibilityIdentifier: "onboarding.minerCluster"
-                )
-                .frame(maxWidth: .infinity)
-                .fleetStaggeredEntrance(index: 1, reduceMotion: effectiveReduceMotion)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Your miners.\nOne clear view.")
-                        .fleetFont(.largeTitle, weight: .bold)
-                        .tracking(-1)
-                        .foregroundStyle(FleetTheme.panelInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(
-                        "Connect compatible open-source miners on your network. See hashrate and temperatures, then "
-                            + "review each settings change before it is sent."
-                    )
-                    .fleetFont(.body)
-                    .foregroundStyle(FleetTheme.panelSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .fleetStaggeredEntrance(index: 2, reduceMotion: effectiveReduceMotion)
-                connectButton.fleetStaggeredEntrance(index: 3, reduceMotion: effectiveReduceMotion)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fleetCard(padding: 26, fill: FleetTheme.charcoal)
-            .overlay(alignment: .topTrailing) {
-                Image("HashFleetAmbient")
-                    .renderingMode(.original)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 250, height: 250)
-                    .opacity(0.28)
-                    .scaleEffect(0.98)
-                    .blendMode(.screen)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .fleetStaggeredEntrance(index: 0, reduceMotion: effectiveReduceMotion)
-
-            VStack(alignment: .leading, spacing: 22) {
-                FleetSectionLabel(
-                    title: "Start with your local hardware",
-                    subtitle: "One miner to start. Room to grow."
-                )
-                .fleetStaggeredEntrance(index: 4, reduceMotion: effectiveReduceMotion)
-                onboardingStep(
-                    "01",
-                    title: "Connect to the same local network",
-                    detail: FleetDeviceCopy.current.onboardingNetworkDetail,
-                    symbol: "wifi"
-                )
-                .fleetStaggeredEntrance(index: 5, reduceMotion: effectiveReduceMotion)
-                onboardingStep(
-                    "02",
-                    title: "Enter its local address",
-                    detail: "An IP address or a .local hostname is all you need.",
-                    symbol: "link"
-                )
-                .fleetStaggeredEntrance(index: 6, reduceMotion: effectiveReduceMotion)
-                onboardingStep(
-                    "03",
-                    title: "Start monitoring",
-                    detail: "See live readings and fine-tune your miner.",
-                    symbol: "waveform.path"
-                )
-                .fleetStaggeredEntrance(index: 7, reduceMotion: effectiveReduceMotion)
-            }
-            .fleetCard()
-            .fleetStaggeredEntrance(index: 3, reduceMotion: effectiveReduceMotion)
-
-            VStack(spacing: 9) {
+        VStack(spacing: 18) {
+            FleetWelcomeHero(width: width, reduceMotion: effectiveReduceMotion, addMiner: addMiner)
+            FleetWelcomeHardwareGuide(addMiner: addMiner)
+            VStack(spacing: 2) {
                 Button("Just looking? Try the demo", action: exploreDemo)
+                    .buttonStyle(.plain)
                     .fleetFont(.subheadline, weight: .semibold)
                     .foregroundStyle(FleetTheme.accent)
                     .frame(minHeight: 44)
@@ -113,32 +31,72 @@ struct FleetOnboardingView: View {
                     .foregroundStyle(FleetTheme.secondary)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity)
-            .fleetStaggeredEntrance(index: 8, reduceMotion: effectiveReduceMotion)
+            .padding(.top, 8)
+        }
+    }
+}
+
+extension DashboardView {
+    @ViewBuilder
+    var dashboardBackground: some View {
+        if store.visibleDevices.isEmpty {
+            FleetWelcomeLighting(placement: .page).ignoresSafeArea()
+        } else {
+            FleetTheme.canvas
         }
     }
 
-    private var connectButton: some View {
-        Button(action: addMiner) { Label("Connect your first miner", systemImage: "plus") }
-            .buttonStyle(FleetPrimaryButtonStyle(tone: .darkPanel))
-            .accessibilityIdentifier("dashboard.connectFirstMiner")
+    func welcomeContent(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading
+                .padding(.horizontal, 12)
+                .padding(.top, usesCompactHorizontalLayout ? -12 : 4)
+                .padding(.bottom, 24)
+            FleetOnboardingView(
+                addMiner: { showingAddMiner = true },
+                exploreDemo: { store.loadDemo() },
+                width: width
+            )
+            Button {
+                showingFeatureTour = true
+            } label: {
+                Label("New here? Start the feature tour", systemImage: "sparkles")
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.accent)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("dashboard.onboardingTour")
+        }
+        .frame(maxWidth: width)
+        .frame(maxWidth: .infinity)
     }
 
-    private func onboardingStep(_ number: String, title: String, detail: String, symbol: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Text(number)
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("YOUR MINING COMPANION")
                 .fleetFont(.caption, weight: .medium, design: .monospaced)
-                .foregroundStyle(FleetTheme.accent)
+                .tracking(1.6)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityHidden(true)
+            Capsule()
+                .fill(FleetWelcomeLighting.amber)
+                .frame(width: 34, height: 3)
                 .padding(.top, 3)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Label(title, systemImage: symbol).fleetFont(.subheadline, weight: .semibold)
-                    .foregroundStyle(FleetTheme.ink)
-                Text(detail).fleetFont(.footnote).foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("Fleet overview")
+                .font(.system(size: FleetTypography.pointSize(for: .largeTitle, category: dynamicTypeSize) * 1.2,
+                              weight: .bold))
+                .tracking(-1.25)
+            Text("Good things start with a single miner.")
+                .fleetFont(.body)
+                .foregroundStyle(FleetTheme.secondary)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("dashboard.firstMinerHeading")
     }
 }
 
@@ -147,13 +105,15 @@ struct FleetOnboardingView: View {
         FleetOnboardingView(addMiner: {}, exploreDemo: {})
             .padding(16)
     }
-    .background(FleetTheme.canvas)
+    .background { FleetWelcomeLighting(placement: .page).ignoresSafeArea() }
+    .preferredColorScheme(.dark)
 }
 
-#Preview("Welcome · Reduce Motion") {
+#Preview("Welcome · Light, Reduce Motion") {
     ScrollView {
         FleetOnboardingView(addMiner: {}, exploreDemo: {}, forceReduceMotion: true)
             .padding(16)
     }
-    .background(FleetTheme.canvas)
+    .background { FleetWelcomeLighting(placement: .page).ignoresSafeArea() }
+    .preferredColorScheme(.light)
 }

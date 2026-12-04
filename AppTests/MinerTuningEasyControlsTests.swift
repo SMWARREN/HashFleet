@@ -130,17 +130,32 @@ struct MinerTuningEasyControlsTests {
     func realPhoneTunerStartsWithEasyControlsAndKeepsBothModesVisible(width: CGFloat) async throws {
         let fixture = try FleetRenderFixture()
         defer { fixture.cleanup() }
+        fixture.store.preferences.dashboardMode = .full
         let device = try #require(fixture.store.visibleDevices.first)
         let rendered = try await FleetViewRenderHarness.render(
             MinerTuningSessionView(device: device, store: fixture.store), width: width, height: 1100
         )
-        #expect(rendered.visibleText.contains("Easy"))
+        #expect(rendered.visibleText.localizedCaseInsensitiveContains("Easy"))
         #expect(rendered.visibleText.contains("Advanced"))
         #expect(rendered.recognizes("Frequency"))
         #expect(rendered.recognizes("Core voltage"))
         #expect(rendered.recognizes("MHz") && rendered.recognizes("mV"))
         #expect(!rendered.recognizes("Common values") && !rendered.recognizes("Use value"))
         #expect(!rendered.visibleText.contains("Valid range"), "Firmware encoding bounds are not advertised as safe settings")
+
+        let advanced = try await FleetViewRenderHarness.render(
+            NavigationStack {
+                MinerTuningSessionView(
+                    device: device,
+                    store: fixture.store,
+                    reviewPresentation: .constant(true)
+                )
+            }, width: width, height: 1_100
+        )
+        #expect(advanced.visibleText.localizedCaseInsensitiveContains("Advanced"))
+        #expect(advanced.recognizes("Frequency"))
+        #expect(advanced.visibleText.localizedCaseInsensitiveContains("Nothing is sent while you drag or tap"))
+        #expect(fixture.store.capabilities.reports.isEmpty, "Demo tuning previews must not probe a miner in either mode")
     }
 
     @Test func missingCurrentValueIsUnknownInsteadOfAZeroDraft() async throws {

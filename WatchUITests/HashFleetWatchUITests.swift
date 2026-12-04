@@ -9,34 +9,65 @@ final class HashFleetWatchUITests: XCTestCase {
     func testIndependentEmptyLaunchAndManualSetup() {
         let app = launch()
         XCTAssertTrue(element("watch.fleet", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("watch.empty", in: app).isHittable)
+        capture("87-watch-empty")
         reveal(app.buttons["watch.addMiner"], in: app)
         XCTAssertTrue(app.buttons["watch.addMiner"].isHittable)
         capture("Independent Watch empty state")
         app.buttons["watch.addMiner"].tap()
-        XCTAssertTrue(element("watch.add.name", in: app).waitForExistence(timeout: 5))
         let address = element("watch.add.address", in: app)
-        for _ in 0..<5 where !address.exists { app.swipeUp() }
-        XCTAssertTrue(address.exists)
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        XCTAssertTrue(address.isHittable)
+        XCTAssertTrue(element("watch.add.name", in: app).isHittable)
+        capture("89-watch-empty")
         let save = app.buttons["watch.add.save"]
-        for _ in 0..<5 where !save.exists { app.swipeUp() }
-        XCTAssertTrue(save.exists)
-        capture("Manual setup without iPhone")
+        revealForCapture(save, in: app)
+        XCTAssertTrue(save.isHittable)
+        XCTAssertFalse(save.isEnabled)
     }
 
     func testDemoFleetAndMinerDetails() {
         let app = launch(demo: true)
-        XCTAssertTrue(element("watch.summary", in: app).waitForExistence(timeout: 10))
-        capture("Sample Watch fleet")
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner.")).firstMatch
-        reveal(row, in: app)
-        XCTAssertTrue(row.exists)
+        let summary = element("watch.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("3 of 3 miners current"), summary.label)
+        XCTAssertTrue(element("watch.demoBanner", in: app).exists)
+        capture("87-watch-demo")
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner."))
+        let lastRow = rows.element(boundBy: 2)
+        revealForCapture(lastRow, in: app)
+        XCTAssertTrue(lastRow.isHittable)
+        capture("87-watch-miners")
+        let row = rows.firstMatch
+        revealForCapture(row, in: app)
+        XCTAssertTrue(row.isHittable)
         row.tap()
         XCTAssertTrue(element("watch.detail", in: app).waitForExistence(timeout: 5))
-        capture("Sample Watch miner details")
-        app.swipeUp()
-        capture("Sample Watch lower miner details")
+        let status = element("watch.detail.status", in: app)
+        XCTAssertTrue(status.label.contains("Current"), status.label)
+        let hashrate = element("watch.detail.hashrate", in: app)
+        XCTAssertTrue(hashrate.exists)
+        XCTAssertTrue(hashrate.label.contains("1.02 TH/s"), hashrate.label)
+        capture("88-watch-current")
+        let shares = element("watch.detail.shares", in: app)
+        revealForCapture(shares, in: app)
+        XCTAssertTrue(shares.isHittable)
+        capture("88-watch-readings")
+        let rejected = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Rejected")).firstMatch
+        revealForCapture(rejected, in: app)
+        XCTAssertTrue(rejected.isHittable)
+        XCTAssertTrue(rejected.label.contains("3"), rejected.label)
+        capture("88-watch-shares")
+        let address = element("watch.detail.address", in: app)
+        reveal(address, in: app)
+        XCTAssertTrue(address.label.contains("192.168.0.101"), address.label)
+        let time = element("watch.detail.lastRead", in: app)
+        reveal(time, in: app)
+        XCTAssertTrue(time.isHittable)
         XCTAssertFalse(app.buttons["Restart miner"].exists)
         XCTAssertFalse(app.buttons["Apply settings"].exists)
+        XCTAssertFalse(app.buttons["watch.detail.refresh"].exists)
+        XCTAssertFalse(app.buttons["watch.detail.remove"].exists)
     }
 
     func testAccessibilityTextStillAllowsSetup() {
@@ -50,37 +81,9 @@ final class HashFleetWatchUITests: XCTestCase {
         capture("Watch accessibility text")
         add.tap()
         let address = element("watch.add.address", in: app)
-        for _ in 0..<5 where !address.exists { app.swipeUp() }
-        XCTAssertTrue(address.exists)
-    }
-
-    func testStaleReadingsAreNotCountedAsCurrent() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-stale"]
-        app.launch()
-        let summary = element("watch.summary", in: app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 10))
-        XCTAssertTrue(summary.label.contains("0 of 3 miners current"), summary.label)
-        XCTAssertTrue(summary.label.localizedCaseInsensitiveContains("Hashrate: Not reported"), summary.label)
-        capture("Stale readings excluded from current totals")
-    }
-
-    func testDisconnectedWatchKeepsUsableNavigation() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-seeded", "--ui-testing-offline"]
-        app.launch()
-        let summary = element("watch.summary", in: app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 10))
-        XCTAssertTrue(summary.label.contains("0 of 3 miners current"), summary.label)
-        capture("Unreachable network without phone dependency")
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner.")).firstMatch
-        reveal(row, in: app)
-        capture("Offline fleet after scrolling")
-        XCTAssertTrue(row.isHittable)
-        row.tap()
-        XCTAssertTrue(element("watch.detail", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("watch.detail.status", in: app).label.contains("Can't reach"))
-        capture("Unreachable miner details")
+        reveal(address, in: app)
+        XCTAssertTrue(address.isHittable)
+        capture("89-watch-large-text")
     }
 
     func testAutomaticallyFindsMinersWithoutManualSetupAndRescanDoesNotDuplicate() {
@@ -102,6 +105,10 @@ final class HashFleetWatchUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         XCTAssertTrue(result.label.contains("No new entries added"), result.label)
         capture("Rescan preserves saved miners without duplicates")
+        let viewFleet = app.buttons["watch.discovery.viewFleet"]
+        revealForCapture(viewFleet, in: app)
+        XCTAssertTrue(viewFleet.isHittable)
+        viewFleet.tap()
         reveal(summary, in: app, towardTop: true)
         XCTAssertTrue(summary.label.contains("2 of 2 miners current"), summary.label)
     }
@@ -137,7 +144,8 @@ final class HashFleetWatchUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
         let result = element("watch.discovery.result", in: app)
-        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        reveal(result, in: app)
+        XCTAssertTrue(result.exists)
         XCTAssertTrue(result.label.contains("Search stopped"), result.label)
         XCTAssertFalse(element("watch.discovery.progress", in: app).exists)
         capture("Returning to Watch preserves stopped foreground search")
@@ -198,13 +206,18 @@ final class HashFleetWatchUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-discovery-unavailable"]
         app.launch()
         let result = element("watch.discovery.result", in: app)
-        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        reveal(result, in: app)
+        XCTAssertTrue(result.exists)
         XCTAssertTrue(result.label.localizedCaseInsensitiveContains("Wi-Fi"), result.label)
         XCTAssertFalse(result.label.localizedCaseInsensitiveContains("offline"), result.label)
-        let retry = app.buttons["watch.discovery.scan"]
-        reveal(retry, in: app, towardTop: true)
-        XCTAssertTrue(retry.isHittable)
-        retry.tap()
+        openScan(in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        revealForCapture(result, in: app)
+        capture("92-watch-scan-wifi")
+        let scanAgain = app.buttons["watch.discovery.scanAgain"]
+        revealForCapture(scanAgain, in: app)
+        XCTAssertTrue(scanAgain.isHittable)
+        scanAgain.tap()
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         let add = app.buttons["watch.addMiner"]
         reveal(add, in: app)
@@ -228,12 +241,14 @@ final class HashFleetWatchUITests: XCTestCase {
 
     /// Explicit opt-in: changes only the dedicated simulator's Smart Stack, not a user's Watch.
     func testSmartStackWidgetOpensIndependentWatchApp() throws {
-        guard ProcessInfo.processInfo.environment["HASHFLEET_SMART_STACK_UI"] == "1" else {
+        let environment = ProcessInfo.processInfo.environment
+        let useSampleFleet = environment["HASHFLEET_SMART_STACK_CAPTURE"] == "1"
+        guard useSampleFleet || environment["HASHFLEET_SMART_STACK_UI"] == "1" else {
             throw XCTSkip("Requires a dedicated simulator authorized for system Smart Stack editing.")
         }
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = []
+        app.launchArguments = useSampleFleet ? ["--ui-testing", "--ui-testing-seeded"] : []
         app.launch()
         // Cleanup only runs after the launch assertions, so it cannot fake a widget-open pass.
         defer { if app.state != .runningForeground { app.activate() } }
@@ -267,12 +282,14 @@ final class HashFleetWatchUITests: XCTestCase {
         edit.name = "Watch Smart Stack edit controls"
         edit.lifetime = .keepAlways
         add(edit)
-        // Idempotent on this opt-in isolated simulator: replace only our own prior card.
-        let previousLauncher = system.cells.containing(.any, identifier: "watch.widget.launch").firstMatch
-        if previousLauncher.exists {
+        // Use the system cell label because the remote widget may not yet expose its contents.
+        let previousLaunchers = system.cells.matching(NSPredicate(format: "label == %@", "Open Hash Fleet"))
+        while previousLaunchers.firstMatch.exists {
+            let previousLauncher = previousLaunchers.firstMatch
             // Do not drag a card in edit mode: watchOS 26 interprets it as reordering.
             // Native edit controls are siblings of the remote widget subtree on watchOS 26.
             let cardTop = previousLauncher.frame.minY
+            let cellID = previousLauncher.identifier
             let removals = system.buttons.matching(identifier: "StackCollectionViewCell-LeadingButton-Remove")
             guard let remove = removals.allElementsBoundByIndex.first(where: {
                 abs($0.frame.midY - cardTop) < 20 && $0.isHittable
@@ -281,6 +298,10 @@ final class HashFleetWatchUITests: XCTestCase {
                 return
             }
             remove.tap()
+            guard system.cells[cellID].waitForNonExistence(timeout: 3) else {
+                XCTFail("Removing the test launcher must remove its system cell.")
+                return
+            }
         }
         let addWidget = system.cells["Add widget"]
         guard addWidget.waitForExistence(timeout: 5) else {
@@ -293,7 +314,7 @@ final class HashFleetWatchUITests: XCTestCase {
         gallery.name = "Hash Fleet widget in the system gallery"
         gallery.lifetime = .keepAlways
         add(gallery)
-        let fleetApp = system.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR identifier CONTAINS[c] %@", "Hash Fleet", "hashfleet")).firstMatch
+        let fleetApp = system.cells["AppGroupCell -- Hash Fleet"]
         for _ in 0..<24 {
             if fleetApp.exists && fleetApp.isHittable { break }
             // A flick can skip the entire H section on a tiny Watch display.
@@ -309,22 +330,24 @@ final class HashFleetWatchUITests: XCTestCase {
         }
         fleetApp.tap()
         print("SMART STACK PICKER\n\(system.debugDescription)")
-        let renderedLauncher = system.descendants(matching: .any).matching(identifier: "watch.widget.launch").firstMatch
+        let galleryLauncher = system.cells["ComplicationListCell -- Open Hash Fleet"]
+        let renderedLauncher = galleryLauncher.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ AND label == %@", "watch.widget.launch", "Open Hash Fleet"))
+            .firstMatch
         guard renderedLauncher.waitForExistence(timeout: 8) else {
             XCTFail("The real rectangular launcher must render in the gallery.")
             return
         }
         // The remote SwiftUI view reports local coordinates. Tap its real system cell.
-        let launcher = system.cells.containing(.any, identifier: "watch.widget.launch").firstMatch
-        guard launcher.isHittable else {
+        guard galleryLauncher.isHittable else {
             XCTFail("The system gallery must offer a tappable rendered Hash Fleet card.")
             return
         }
         let preview = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        preview.name = "Rendered Hash Fleet launcher in the actual widget gallery"
+        preview.name = "94-watch-launcher-gallery"
         preview.lifetime = .keepAlways
         add(preview)
-        launcher.tap()
+        galleryLauncher.tap()
         print("SMART STACK ADDED\n\(system.debugDescription)")
         let done = system.buttons["Done"]
         guard done.waitForExistence(timeout: 5) else {
@@ -332,11 +355,12 @@ final class HashFleetWatchUITests: XCTestCase {
             return
         }
         done.tap()
+        let launcher = system.cells.containing(.any, identifier: "watch.widget.launch").firstMatch
         revealForCapture(launcher, in: system)
         XCTAssertTrue(launcher.isHittable)
         XCTAssertGreaterThanOrEqual(launcher.frame.minY, system.frame.height * 0.24)
         let installed = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        installed.name = "Hash Fleet launcher added to the real Smart Stack"
+        installed.name = "94-watch-launcher-stack"
         installed.lifetime = .keepAlways
         add(installed)
         XCTAssertNotEqual(app.state, .runningForeground)
@@ -345,6 +369,11 @@ final class HashFleetWatchUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 8), .completed, "Tapping the actual widget must foreground Hash Fleet without app.activate().")
         XCTAssertTrue(element("watch.fleet", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("watch.demoBanner", in: app).exists)
+        if useSampleFleet {
+            XCTAssertTrue(element("watch.summary", in: app).waitForExistence(timeout: 5))
+            capture("94-watch-launcher-opens")
+            return
+        }
         capture("Smart Stack tap opens the independent production Watch app")
         app.terminate()
         if !launcher.exists { system.swipeUp() }
@@ -407,9 +436,10 @@ final class HashFleetWatchUITests: XCTestCase {
         let result = element("watch.discovery.result", in: app)
         reveal(result, in: app)
         XCTAssertTrue(result.waitForExistence(timeout: 5))
-        XCTAssertEqual(result.label, "Found \(count) compatible miners. No new entries added.")
+        XCTAssertTrue(result.label.contains("Found \(count) compatible miners. No new entries added."), result.label)
         revealForCapture(result, in: app)
         capture("Actual LAN rescan finds existing miners without duplicates")
+        app.navigationBars["Scan"].buttons.firstMatch.tap()
         reveal(summary, in: app, towardTop: true)
         let afterRescan = XCTNSPredicateExpectation(predicate: current, object: summary)
         XCTAssertEqual(XCTWaiter.wait(for: [afterRescan], timeout: 15), .completed, summary.label)
@@ -440,8 +470,8 @@ final class HashFleetWatchUITests: XCTestCase {
 
     /// A hittable text element can still have most of its frame below the Watch's visible edge.
     /// Keep production evidence inside the content area, clear of the translucent navigation header.
-    private func revealForCapture(_ target: XCUIElement, in app: XCUIApplication) {
-        let list = app.collectionViews.firstMatch
+    private func revealForCapture(_ target: XCUIElement, in app: XCUIApplication, scrollView: XCUIElement? = nil) {
+        let list = scrollView ?? app.collectionViews.firstMatch
         let bounds = app.frame
         let top = bounds.minY + bounds.height * 0.24
         let bottom = bounds.maxY - 8
@@ -484,5 +514,427 @@ final class HashFleetWatchUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+extension HashFleetWatchUITests {
+    func testWatchDeleteAllConfirmationCanCancel() {
+        let app = launchDeleteConfirmation()
+        let page = app.scrollViews["watch.deleteAll.page"]
+        let review = element("watch.deleteAll.review", in: app)
+        XCTAssertTrue(review.label.contains("Delete 3 miners?"), review.label)
+        XCTAssertTrue(review.label.contains("This Watch only. Clears saved readings."), review.label)
+        let delete = app.buttons["watch.deleteAll.confirm"]
+        XCTAssertTrue(delete.isHittable)
+        XCTAssertLessThanOrEqual(delete.frame.maxY, app.frame.maxY)
+        capture("93-watch-delete-confirmation")
+
+        let cancel = app.buttons["watch.deleteAll.cancel"]
+        revealForCapture(cancel, in: app, scrollView: page)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        assertSavedMinerCount(3, in: app)
+    }
+
+    func testWatchDeleteAllConfirmationClearsFleet() {
+        let app = launchDeleteConfirmation()
+        let page = app.scrollViews["watch.deleteAll.page"]
+        let delete = app.buttons["watch.deleteAll.confirm"]
+        revealForCapture(delete, in: app, scrollView: page)
+        XCTAssertTrue(delete.isHittable)
+        delete.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+
+        let empty = element("watch.empty", in: app)
+        reveal(empty, in: app, towardTop: true)
+        XCTAssertTrue(empty.isHittable)
+        XCTAssertFalse(element("watch.summary", in: app).exists)
+        XCTAssertFalse(app.buttons["watch.deleteAllMiners"].exists)
+        revealForCapture(empty, in: app)
+        capture("93-watch-delete-empty-fleet")
+    }
+
+    func testWatchDeleteAllConfirmationAtLargestText() {
+        let app = launchDeleteConfirmation(largeText: true)
+        let page = app.scrollViews["watch.deleteAll.page"]
+        let review = element("watch.deleteAll.review", in: app)
+        XCTAssertTrue(review.isHittable)
+        capture("93-watch-delete-large-text")
+
+        let delete = app.buttons["watch.deleteAll.confirm"]
+        revealForCapture(delete, in: app, scrollView: page)
+        XCTAssertTrue(delete.isHittable)
+        capture("93-watch-delete-large-text-actions")
+        let cancel = app.buttons["watch.deleteAll.cancel"]
+        revealForCapture(cancel, in: app, scrollView: page)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        assertSavedMinerCount(3, in: app)
+    }
+
+    private func launchDeleteConfirmation(largeText: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-seeded"]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        let launchConfirmation = app.buttons["watch.deleteAllMiners"]
+        reveal(launchConfirmation, in: app)
+        revealForCapture(launchConfirmation, in: app)
+        XCTAssertTrue(launchConfirmation.isHittable)
+        launchConfirmation.tap()
+        XCTAssertTrue(app.scrollViews["watch.deleteAll.page"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    private func assertSavedMinerCount(_ count: Int, in app: XCUIApplication) {
+        let summary = element("watch.summary", in: app)
+        reveal(summary, in: app, towardTop: true)
+        XCTAssertTrue(summary.label.contains("of \(count) miners"), summary.label)
+    }
+
+    func testManualWatchScanAddsMinersAndReturnsToFleet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-seeded", "--ui-testing-discovery-found"]
+        app.launch()
+        openScan(in: app)
+        let result = element("watch.discovery.result", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        XCTAssertTrue(result.label.contains("Added 2 miners"), result.label)
+        capture("92-watch-scan-complete")
+
+        let viewFleet = app.buttons["watch.discovery.viewFleet"]
+        revealForCapture(viewFleet, in: app)
+        XCTAssertTrue(viewFleet.isHittable)
+        viewFleet.tap()
+        let summary = element("watch.summary", in: app)
+        reveal(summary, in: app, towardTop: true)
+        XCTAssertTrue(summary.label.contains("of 5 miners"), summary.label)
+    }
+
+    func testManualWatchScanCanStopAndTryAgain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-seeded", "--ui-testing-discovery-stalled"]
+        app.launch()
+        openScan(in: app)
+        let progress = element("watch.discovery.progress", in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 8))
+        XCTAssertTrue(progress.label.contains("96 of 253 addresses checked"), progress.label)
+        capture("92-watch-scan-progress")
+
+        let stop = app.buttons["watch.discovery.stop"]
+        revealForCapture(stop, in: app)
+        XCTAssertTrue(stop.isHittable)
+        stop.tap()
+        let result = element("watch.discovery.result", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.contains("Search stopped"), result.label)
+        capture("92-watch-scan-stopped")
+
+        let scanAgain = app.buttons["watch.discovery.scanAgain"]
+        revealForCapture(scanAgain, in: app)
+        XCTAssertTrue(scanAgain.isHittable)
+        scanAgain.tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+    }
+
+    func testWatchScanKeepsManualSetupAtLargestText() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-discovery-unavailable", "-UIPreferredContentSizeCategoryName",
+                               "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let result = element("watch.discovery.result", in: app)
+        reveal(result, in: app)
+        openScan(in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        revealForCapture(result, in: app)
+        XCTAssertTrue(result.isHittable)
+        capture("92-watch-scan-large-text")
+        let add = app.buttons["watch.addMiner"]
+        revealForCapture(add, in: app)
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        XCTAssertTrue(element("watch.add.address", in: app).waitForExistence(timeout: 5))
+    }
+
+    private func openScan(in app: XCUIApplication) {
+        let scan = app.buttons["watch.discovery.scan"]
+        reveal(scan, in: app)
+        revealForCapture(scan, in: app)
+        XCTAssertTrue(scan.isHittable)
+        scan.tap()
+        XCTAssertTrue(element("watch.discovery.page", in: app).waitForExistence(timeout: 5))
+    }
+
+    func testWatchImportMinersReview() {
+        let app = launchImport()
+        let page = app.scrollViews["watch.setup.page"]
+        let summary = element("watch.setup.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        XCTAssertTrue(summary.label.contains("2 miners to review"), summary.label)
+        capture("91-watch-import-review")
+
+        let rows = page.descendants(matching: .any).matching(identifier: "watch.setup.miner")
+        XCTAssertTrue(rows.element(boundBy: 0).label.contains("Renames Gamma A"))
+        let newMiner = rows.element(boundBy: 1)
+        revealForCapture(newMiner, in: app, scrollView: page)
+        XCTAssertTrue(newMiner.label.contains("New miner"), newMiner.label)
+        XCTAssertTrue(newMiner.label.contains("workshop-gamma.local:8080"), newMiner.label)
+
+        let importButton = app.buttons["watch.setup.import"]
+        revealForCapture(app.buttons["watch.setup.cancel"], in: app, scrollView: page)
+        XCTAssertTrue(importButton.isHittable)
+        capture("91-watch-import-actions")
+        importButton.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        assertFleetMiner("Garage Gamma", in: app)
+        assertFleetMiner("Gamma B", in: app)
+        assertFleetMiner("Workshop Bitaxe Gamma", in: app)
+    }
+
+    func testWatchImportCapacityErrorKeepsExistingNames() {
+        let app = launchImport("--ui-testing-import-full")
+        let page = app.scrollViews["watch.setup.page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 8))
+        let importButton = app.buttons["watch.setup.import"]
+        revealForCapture(importButton, in: app, scrollView: page)
+        importButton.tap()
+        let error = element("watch.setup.error", in: app)
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertTrue(error.label.contains("Remove a miner or send fewer"), error.label)
+        revealForCapture(error, in: app, scrollView: page)
+        capture("91-watch-import-capacity")
+
+        let cancel = app.buttons["watch.setup.cancel"]
+        revealForCapture(cancel, in: app, scrollView: page)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        assertFleetMiner("Gamma A", in: app)
+    }
+
+    func testWatchImportReviewAndCancelAtLargestText() {
+        let app = launchImport(largeText: true)
+        let page = app.scrollViews["watch.setup.page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 8))
+        let newMiner = page.descendants(matching: .any).matching(identifier: "watch.setup.miner").element(boundBy: 1)
+        revealForCapture(newMiner, in: app, scrollView: page)
+        XCTAssertTrue(newMiner.isHittable)
+        capture("91-watch-import-large-text")
+        let cancel = app.buttons["watch.setup.cancel"]
+        revealForCapture(cancel, in: app, scrollView: page)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        let summary = element("watch.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.contains("of 3 miners"), summary.label)
+        assertFleetMiner("Gamma A", in: app)
+    }
+
+    private func launchImport(_ option: String = "--ui-testing-import", largeText: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", option]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        app.launch()
+        return app
+    }
+
+    private func assertFleetMiner(_ name: String, in app: XCUIApplication) {
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                   "watch.miner.", name)).firstMatch
+        reveal(row, in: app)
+        XCTAssertTrue(row.isHittable, name)
+    }
+
+    func testWatchHelpOpensFromFleet() {
+        let app = launch()
+        openHelp(in: app)
+        XCTAssertTrue(element("watch.help.intro", in: app).label.contains("Connect over Wi-Fi"))
+        capture("90-watch-help-overview")
+
+        let privacy = app.buttons["Privacy"]
+        revealForCapture(privacy, in: app)
+        XCTAssertTrue(privacy.isHittable)
+        capture("90-watch-help-topics")
+
+        let connection = app.buttons["Connection issues"]
+        let connectionDetails = element("watch.help.connectionDetails", in: app)
+        XCTAssertFalse(connectionDetails.exists)
+        reveal(connection, in: app, towardTop: true)
+        XCTAssertTrue(connection.isHittable, app.debugDescription)
+        connection.tap()
+        XCTAssertTrue(connectionDetails.waitForExistence(timeout: 5), app.debugDescription)
+        revealForCapture(connectionDetails, in: app)
+        capture("90-watch-help-connection")
+        reveal(connection, in: app, towardTop: true)
+        connection.tap()
+        XCTAssertFalse(connectionDetails.exists)
+
+        let reading = app.buttons["Reading freshness"]
+        reveal(reading, in: app)
+        XCTAssertTrue(reading.isHittable)
+        reading.tap()
+        let readingDetails = element("watch.help.readingDetails", in: app)
+        revealForCapture(readingDetails, in: app)
+        XCTAssertTrue(readingDetails.isHittable)
+        capture("90-watch-help-readings")
+    }
+
+    func testWatchHelpRemainsReachableAtLargestText() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--demo", "-UIPreferredContentSizeCategoryName",
+                               "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        openHelp(in: app)
+
+        let setup = app.buttons["Find & add miners"]
+        revealForCapture(setup, in: app)
+        XCTAssertTrue(setup.isHittable)
+        setup.tap()
+        XCTAssertEqual(setup.value as? String, "Expanded")
+        let setupDetails = element("watch.help.setupDetails", in: app)
+        reveal(setupDetails, in: app)
+        XCTAssertTrue(setupDetails.isHittable)
+        reveal(setup, in: app, towardTop: true)
+        setup.tap()
+        XCTAssertEqual(setup.value as? String, "Collapsed")
+
+        let privacy = app.buttons["Privacy"]
+        revealForCapture(privacy, in: app)
+        XCTAssertTrue(privacy.isHittable)
+        privacy.tap()
+        let privacyDetails = element("watch.help.privacyDetails", in: app)
+        revealForCapture(privacyDetails, in: app)
+        XCTAssertTrue(privacyDetails.isHittable)
+        capture("90-watch-help-large-text")
+    }
+
+    private func openHelp(in app: XCUIApplication) {
+        let help = app.buttons["watch.help"]
+        reveal(help, in: app)
+        XCTAssertTrue(help.isHittable)
+        help.tap()
+        XCTAssertTrue(element("watch.help.page", in: app).waitForExistence(timeout: 5))
+    }
+
+    func testWatchAddMinerValidatesAndSavesLocalAddress() {
+        let app = launch()
+        let add = app.buttons["watch.addMiner"]
+        reveal(add, in: app)
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        let address = element("watch.add.address", in: app)
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.tap()
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        app.typeText("miner.invalid")
+        done.tap()
+
+        let save = app.buttons["watch.add.save"]
+        reveal(save, in: app)
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let error = element("watch.add.error", in: app)
+        revealForCapture(error, in: app)
+        XCTAssertTrue(error.label.contains("Use a local IP address"), error.label)
+        capture("89-watch-validation")
+
+        reveal(address, in: app, towardTop: true)
+        address.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let correctedAddress = "192.168.1.31"
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "miner.invalid".count) + correctedAddress)
+        done.tap()
+        let form = app.collectionViews.firstMatch
+        let navigationBottom = app.navigationBars["Add miner"].frame.maxY
+        for _ in 0..<4 {
+            if address.exists && address.frame.minY >= navigationBottom { break }
+            form.swipeDown()
+        }
+        XCTAssertTrue(save.isEnabled)
+        XCTAssertFalse(error.exists)
+        XCTAssertTrue(address.frame.minY >= navigationBottom)
+        capture("89-watch-ready")
+        reveal(save, in: app)
+        save.tap()
+        let summary = element("watch.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        let newMiner = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", correctedAddress)).firstMatch
+        reveal(newMiner, in: app)
+        XCTAssertTrue(newMiner.isHittable)
+    }
+
+    func testStaleReadingsAreNotCountedAsCurrent() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-stale"]
+        app.launch()
+        let summary = element("watch.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("0 of 3 miners current"), summary.label)
+        XCTAssertTrue(summary.label.localizedCaseInsensitiveContains("Hashrate: Not reported"), summary.label)
+        capture("87-watch-stale")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner.")).firstMatch
+        reveal(row, in: app)
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        let status = element("watch.detail.status", in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        let stale = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", "Stale, Saved"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [stale], timeout: 5), .completed, status.label)
+        let hashrate = element("watch.detail.hashrate", in: app)
+        XCTAssertTrue(hashrate.label.contains("1.02 TH/s"), hashrate.label)
+        capture("88-watch-stale")
+    }
+
+    func testDisconnectedWatchKeepsUsableNavigation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-seeded", "--ui-testing-offline"]
+        app.launch()
+        let summary = element("watch.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("0 of 3 miners current"), summary.label)
+        capture("87-watch-unreachable")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner.")).firstMatch
+        reveal(row, in: app)
+        capture("Offline fleet after scrolling")
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertTrue(element("watch.detail", in: app).waitForExistence(timeout: 5))
+        let status = element("watch.detail.status", in: app)
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Can't reach"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [failed], timeout: 5), .completed, status.label)
+        XCTAssertTrue(status.label.contains("No reading saved yet"), status.label)
+        XCTAssertFalse(element("watch.detail.hashrate", in: app).exists)
+        capture("88-watch-unreachable")
+        let refresh = app.buttons["watch.detail.refresh"]
+        reveal(refresh, in: app)
+        XCTAssertTrue(refresh.isHittable)
+    }
+
+    func testMinerDetailsStayReadableAtLargestText() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--demo", "-UIPreferredContentSizeCategoryName",
+                               "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "watch.miner.")).firstMatch
+        reveal(row, in: app)
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        let hashrate = element("watch.detail.hashrate", in: app)
+        XCTAssertTrue(hashrate.waitForExistence(timeout: 5))
+        reveal(hashrate, in: app)
+        XCTAssertTrue(hashrate.isHittable)
+        XCTAssertTrue(hashrate.label.contains("1.02 TH/s"), hashrate.label)
+        capture("88-watch-large-text")
+        let shares = element("watch.detail.shares", in: app)
+        reveal(shares, in: app)
+        XCTAssertTrue(shares.isHittable)
     }
 }

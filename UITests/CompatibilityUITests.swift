@@ -9,31 +9,20 @@ final class CompatibilityUITests: XCTestCase {
 
     func testManualCheckDistinguishesUnsupportedUnknownModelAndAuthenticationFailure() throws {
         let server = try LoopbackMinerServer()
-        let address = try server.start()
+        let port = try XCTUnwrap(try server.start().split(separator: ":").last)
         let app = XCUIApplication()
         defer { app.terminate(); server.stop() }
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "--ui-test-loopback-review-port=\(port)",
+                               "--ui-test-loopback-manual-refresh"]
         app.launch()
         assertNoLegacyModeSelector(in: app)
-        XCTAssertTrue(app.buttons["dashboard.connectFirstMiner"].waitForExistence(timeout: 10))
-        app.buttons["dashboard.addMiner"].tap()
-        let name = app.textFields["addMiner.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Compatibility fixture\n")
-        let addressField = app.textFields["addMiner.address"]
-        addressField.tap()
-        addressField.typeText(address + "\n")
-        XCTAssertTrue(app.navigationBars["Hash Fleet"].waitForExistence(timeout: 5))
         let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
         reveal(miner, in: app)
         let onlinePredicate = NSPredicate(format: "label CONTAINS[c] 'online'")
         let online = XCTNSPredicateExpectation(predicate: onlinePredicate, object: miner)
         XCTAssertEqual(XCTWaiter.wait(for: [online], timeout: 10), .completed)
         miner.tap()
-        let compatibility = app.buttons["detail.compatibility"]
-        reveal(compatibility, in: app)
-        compatibility.tap()
+        openCompatibility(in: app)
         XCTAssertTrue(app.navigationBars["Check compatibility"].waitForExistence(timeout: 5))
         // The normal Info poll triggers one safe ASIC read. Opening the page adds no requests.
         assertSummary("Partly supported", in: app)
@@ -56,9 +45,7 @@ final class CompatibilityUITests: XCTestCase {
         let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
         reveal(miner, in: app)
         miner.tap()
-        let compatibility = app.buttons["detail.compatibility"]
-        reveal(compatibility, in: app)
-        compatibility.tap()
+        openCompatibility(in: app)
         assertSummary("Demo preview", in: app)
         let check = app.buttons["compatibility.check"]
         reveal(check, in: app)
@@ -91,17 +78,15 @@ final class CompatibilityUITests: XCTestCase {
             reveal(row, in: app)
             XCTAssertTrue(row.label.localizedCaseInsensitiveContains("not reported"), "\(id): \(row.label)")
         }
-        let compatibility = app.buttons["detail.compatibility"]
-        reveal(compatibility, in: app)
-        compatibility.tap()
+        openCompatibility(in: app)
         let check = app.buttons["compatibility.check"]
         reveal(check, in: app)
-        assertSummary("Detected ESP-Miner-compatible API", in: app)
+        assertSummary("Both reads supported", in: app)
         let checkedAt = app.descendants(matching: .any).matching(identifier: "compatibility.checkedAt").firstMatch
         reveal(checkedAt, in: app)
         XCTAssertTrue(checkedAt.exists)
         XCTAssertTrue(checkedAt.label.contains("Checked"))
-        let dated = app.staticTexts["From this check, not live. Check again after firmware changes."]
+        let dated = app.staticTexts["compatibility.snapshot"]
         reveal(dated, in: app)
         XCTAssertTrue(dated.isHittable)
         let model = app.staticTexts["Device model, FutureBoard"]
@@ -111,7 +96,7 @@ final class CompatibilityUITests: XCTestCase {
         reveal(rawInfo, in: app)
         XCTAssertTrue(app.buttons["compatibility.rawAsic"].exists)
         XCTAssertEqual(asicReads(server), 1)
-        back(in: app)
+        closeCompatibility(in: app)
 
         verifyMissingSettingsFields(app: app)
         verifyReportedReferences(app: app, server: server)
@@ -125,19 +110,17 @@ final class CompatibilityUITests: XCTestCase {
         let miner = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dashboard.miner.'")).firstMatch
         reveal(miner, in: app)
         miner.tap()
-        let compatibility = app.buttons["detail.compatibility"]
-        reveal(compatibility, in: app)
-        compatibility.tap()
+        openCompatibility(in: app)
         let check = app.buttons["compatibility.check"]
         reveal(check, in: app)
         assertSummary("Partly supported", in: app)
-        back(in: app)
+        closeCompatibility(in: app)
         let explorer = app.buttons["detail.endpointExplorer"]
         reveal(explorer, in: app)
         explorer.tap()
         for (path, status) in [("/api/system/info", "Detected: Supported"),
                                ("/api/system/asic", "Detected: Not supported"),
-                               ("restart", "Detected ESP-Miner-compatible API · support unverified")] {
+                               ("restart", "Support: unverified on this firmware")] {
             filterCatalog(path, in: app)
             XCTAssertTrue(app.staticTexts[status].waitForExistence(timeout: 5), "Expected \(status) for \(path).")
         }

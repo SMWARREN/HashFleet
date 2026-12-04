@@ -7,7 +7,6 @@ struct HashFleetWatchWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "HashFleet.OpenWatch", provider: WatchLauncherProvider()) { _ in
             WatchLauncherView()
-                .containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Open Hash Fleet")
         .description("Open your miners quickly from the Smart Stack or your watch face.")

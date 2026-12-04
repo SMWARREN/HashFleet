@@ -10,6 +10,7 @@ struct MinerSidebarRow: View {
     let snapshot: MinerSnapshot?
     let isDemo: Bool
     let isLive: Bool
+    var wrapsName = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -58,7 +59,8 @@ struct MinerSidebarRow: View {
                 Text(device.name)
                     .fleetFont(.subheadline, weight: .medium)
                     .foregroundStyle(FleetTheme.ink)
-                    .lineLimit(1)
+                    .lineLimit(wrapsName ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: wrapsName)
 
                 Text(device.address)
                     .fleetFont(.caption2)
@@ -121,6 +123,7 @@ struct MinerSidebarRow: View {
 struct FleetSidebarFooter: View {
     let store: FleetStore
     var onRefresh: () -> Void
+    var showsAsMenu = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -131,13 +134,13 @@ struct FleetSidebarFooter: View {
                             .fill(store.onlineCount > 0 ? FleetTheme.positive : FleetTheme.warning)
                             .frame(width: 6, height: 6)
                         Text(store.isDemo ? "Demo Fleet" : "\(store.onlineCount)/\(store.visibleDevices.count) Online")
-                            .fleetFont(.caption2, weight: .medium)
+                            .fleetFont(showsAsMenu ? .caption : .caption2, weight: .medium)
                             .foregroundStyle(FleetTheme.secondary)
                     }
 
                     if store.totalHashrate > 0 {
                         Text(FleetFormat.hashrateWithUnit(store.totalHashrate))
-                            .font(FleetTheme.mono(12).weight(.bold))
+                            .font(FleetTheme.mono(showsAsMenu ? 14 : 12).weight(.bold))
                             .foregroundStyle(FleetTheme.ink)
                     }
                 }
@@ -152,8 +155,11 @@ struct FleetSidebarFooter: View {
                         .foregroundStyle(FleetTheme.ink)
                         .frame(width: 28, height: 28)
                         .background(FleetTheme.surface, in: Circle())
+                        .frame(minWidth: showsAsMenu ? 44 : 28, minHeight: showsAsMenu ? 44 : 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Refresh fleet")
                 .help("Refresh fleet (⌘R)")
             }
         }

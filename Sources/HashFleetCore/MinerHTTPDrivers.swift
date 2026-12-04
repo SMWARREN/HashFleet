@@ -36,11 +36,9 @@ public enum MinerHTTPDrivers {
         let accepted = MinerDriverParse.optInt(data["sharesAccepted"])
         let rejected = MinerDriverParse.optInt(data["sharesRejected"])
 
-        let bsdVal = data["bestSessionDiff"]
-        let bdVal = data["bestDiff"]
-        let hasSession = bsdVal != nil && bsdVal != .null && bsdVal?.stringValue != ""
-        let bestDiffSession = MinerDriverParse.parseSIDifficulty(hasSession ? bsdVal : bdVal)
-        let bestDiffAllTime = MinerDriverParse.parseSIDifficulty(bdVal)
+        // Older firmware may report only its lifetime record. Do not label it as a session record.
+        let bestDiffSession = MinerDriverParse.parseSIDifficulty(data["bestSessionDiff"])
+        let bestDiffAllTime = MinerDriverParse.parseSIDifficulty(data["bestDiff"])
 
         let poolInfo = parseBitaxePools(data: data, accepted: accepted, rejected: rejected)
         let miningPaused: Bool? = (data["miningPaused"] != nil && data["miningPaused"] != .null)

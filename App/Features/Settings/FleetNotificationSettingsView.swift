@@ -26,25 +26,39 @@ struct FleetNotificationSettingsSections: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.fleetGuidedDemo) private var guidedDemo
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(
         preferences: FleetPreferences,
         onPreviewCelebration: ((FleetCelebration.Kind) -> Void)? = nil
     ) {
         self.onPreviewCelebration = onPreviewCelebration
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        let blocked = arguments.contains("--ui-test-notification-delivery=blocked")
+        if arguments.contains("--ui-testing"),
+           blocked || arguments.contains("--ui-test-notification-delivery=failed") {
+            _model = State(initialValue: FleetNotificationSettingsModel(
+                preferences: preferences,
+                readAccess: { .init(authorization: blocked ? .denied : .authorized) },
+                postTestNotification: { throw CocoaError(.fileWriteUnknown) }
+            ))
+            return
+        }
+        #endif
         _model = State(initialValue: FleetNotificationSettingsModel(preferences: preferences))
     }
 
     var body: some View {
         Group {
-            permissionSection
+            deliveryCheckSection
                 .task { if !guidedDemo { await model.refresh() } }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active && !guidedDemo {
                         Task { await model.refresh() }
                     }
                 }
-            testNotificationSection
+            celebrationPreviewSection
             alertsSection
 #if os(iOS)
             FleetRemotePushSettingsSection()
@@ -53,105 +67,199 @@ struct FleetNotificationSettingsSections: View {
         }
     }
 
-    private var permissionSection: some View {
-        FleetSettingsSection {
-            if guidedDemo {
-                MonitoringNoteRow(symbol: "flask", title: "Sample permission state",
-                    message: "The guided demo does not read or change your system notification permission.",
-                    tint: FleetTheme.accent)
-            } else if let access = model.access {
-                MonitoringNoteRow(
-                    symbol: access.permitsNotifications ? "bell.badge" : "bell.slash",
-                    title: access.title,
-                    message: access.explanation,
-                    tint: access.authorization == .denied ? FleetTheme.warning : FleetTheme.accent
-                )
-                .accessibilityIdentifier("notifications.permissionStatus")
-            } else {
-                ProgressView("Checking notification permission…")
-                    .accessibilityIdentifier("notifications.checkingPermission")
-            }
-            Button {
-                Task { @MainActor in
-                    let success = await FleetExternalURL.open(FleetNotificationSettingsModel.settingsURL, using: openURL)
-                    guard !Task.isCancelled else { return }
-                    model.settingsDidOpen(success)
+    private var deliveryCheckSection: some View {
+        FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            VStack(alignment: .leading, spacing: 12) {
+                notificationHero
+                FleetMinerDetailGrid(maximumColumns: 2, minimumColumnWidth: deliveryColumnWidth, spacing: 10) {
+                    deliveryCard("Notification access", symbol: "bell.badge") {
+                        permissionControls
+                    }
+                    deliveryCard("Check delivery", symbol: "paperplane") {
+                        testNotificationControls
+                    }
                 }
-            } label: {
-                Label(FleetDeviceCopy.hostNotificationSettingsButtonTitle, systemImage: "arrow.up.forward.app")
-                    .frame(minHeight: 44)
             }
-            .accessibilityHint("Opens system settings to manage Hash Fleet notifications")
-            .accessibilityIdentifier("notifications.openSettings")
-            if let error = model.error {
-                MonitoringNoteRow(symbol: "exclamationmark.triangle", message: error, tint: FleetTheme.warning)
-                    .accessibilityIdentifier("notifications.error")
-            }
-        } header: {
-            Text("Notification access")
+            .fleetTourTarget("guide.notificationCheckRow")
         }
-        .listRowBackground(FleetTheme.surface)
+        .fleetSectionFullWidth()
     }
 
-    private var testNotificationSection: some View {
-        FleetSettingsSection {
-            BitsySays(
-                mood: .wave,
-                message: "Preview how I'll celebrate a new high score or a found block.",
-                size: 84
-            )
-            .padding(.vertical, 6)
-            .accessibilityIdentifier("notifications.bitsy")
-            Button {
-                previewCelebration(.bestShareAllTime)
-            } label: {
-                Label("Preview high-score celebration", systemImage: "trophy.fill")
-                    .frame(minHeight: 44)
+    private var deliveryColumnWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 460 : 290
+    }
+
+    private var notificationHero: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return HStack(alignment: .top, spacing: 13) {
+            Image(systemName: "bell.badge.fill")
+                .fleetFont(.title3, weight: .semibold)
+                .foregroundStyle(FleetTheme.accent)
+                .frame(width: 44, height: 44)
+                .background(FleetWelcomeLighting.amber.opacity(0.16), in: RoundedRectangle(cornerRadius: 13))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Fleet notifications")
+                    .fleetFont(.title2, weight: .bold)
+                    .foregroundStyle(FleetTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("notifications.hero")
+                supportingText("Get alerts about your miners and preview the banners for mining milestones.")
             }
-            .accessibilityIdentifier("notifications.previewBestShare")
-            Button {
-                previewCelebration(.bestShareSession)
-            } label: {
-                Label("Preview session-best popup", systemImage: "trophy")
-                    .frame(minHeight: 44)
-            }
-            .accessibilityIdentifier("notifications.previewSessionBest")
-            Button {
-                previewCelebration(.blockFound)
-            } label: {
-                Label("Preview block-found celebration", systemImage: "cube.fill")
-                    .frame(minHeight: 44)
-            }
-            .accessibilityIdentifier("notifications.previewBlock")
-            Button {
-                Task { await model.sendTestNotification() }
-            } label: {
-                Label("Send a local test notification", systemImage: "bell.badge")
-                    .frame(minHeight: 44)
-            }
-            .disabled(model.isRequesting)
-            .accessibilityIdentifier("preferences.sendTestNotification")
-            .fleetTourTarget("guide.notificationTest")
-            .accessibilityHint("Tests local notification delivery, not internet push or background refresh. Saved alert choices stay unchanged.")
-            if model.testNotificationState == .sending {
-                ProgressView("Requesting test notification…")
-                    .accessibilityIdentifier("notifications.testSending")
-            }
-            if let message = model.testNotificationState.message {
-                MonitoringNoteRow(
-                    symbol: model.testNotificationState == .queued ? "info.circle" : "exclamationmark.triangle",
-                    message: message,
-                    tint: model.testNotificationState == .queued ? FleetTheme.accent : FleetTheme.warning
-                )
-                .accessibilityIdentifier("notifications.testResult")
-            }
-        } header: {
-            Text("Check delivery")
-        } footer: {
-            Text("Tests local notifications without waiting for a mining event. It does not test APNs or background miner checks. No alert needs to be on, and your alert choices stay unchanged.")
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .listRowBackground(FleetTheme.surface)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.32)).allowsHitTesting(false) }
+    }
+
+    private func deliveryCard<Content: View>(
+        _ title: String,
+        symbol: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            cardHeading(title, symbol: symbol)
+            VStack(alignment: .leading, spacing: 6) { content() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 14, border: FleetTheme.controlBorder.opacity(0.55), cornerRadius: 18)
+    }
+
+    @ViewBuilder
+    private var permissionControls: some View {
+        permissionStatus
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        openNotificationSettings
+    }
+
+    @ViewBuilder
+    private var permissionStatus: some View {
+        if guidedDemo {
+            MonitoringNoteRow(
+                symbol: "flask", title: "Sample permission state",
+                message: "System notification permission stays unchanged during the guided demo.",
+                tint: FleetTheme.accent
+            )
+        } else if let access = model.access {
+            MonitoringNoteRow(
+                symbol: access.permitsNotifications ? "checkmark.circle" : "bell.slash",
+                title: access.title,
+                message: access.explanation,
+                tint: access.authorization == .denied ? FleetTheme.warning : FleetTheme.accent
+            )
+            .accessibilityIdentifier("notifications.permissionStatus")
+        } else {
+            ProgressView("Checking notification permission…")
+                .accessibilityIdentifier("notifications.checkingPermission")
+        }
+    }
+
+    @ViewBuilder
+    private var openNotificationSettings: some View {
+        Button {
+            Task { @MainActor in
+                let success = await FleetExternalURL.open(FleetNotificationSettingsModel.settingsURL, using: openURL)
+                guard !Task.isCancelled else { return }
+                model.settingsDidOpen(success)
+            }
+        } label: {
+            Label(FleetDeviceCopy.hostNotificationSettingsButtonTitle, systemImage: "arrow.up.forward.app")
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+        .accessibilityHint("Opens system settings to manage Hash Fleet notifications")
+        .accessibilityIdentifier("notifications.openSettings")
+        if let error = model.error {
+            MonitoringNoteRow(symbol: "exclamationmark.triangle", message: error, tint: FleetTheme.warning)
+                .accessibilityIdentifier("notifications.error")
+        }
+    }
+
+    @ViewBuilder
+    private var testNotificationControls: some View {
+        supportingText("Send a local test to this device. Your saved alert choices stay unchanged.")
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        if let message = model.testNotificationState.message, model.testNotificationState != .queued {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: model.testNotificationState == .blocked ? "bell.slash" : "exclamationmark.triangle")
+                    .foregroundStyle(FleetTheme.warning)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .foregroundStyle(FleetTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("notifications.testResult")
+            }
+            .fleetFont(.subheadline)
+            .fleetCard(padding: 10, fill: FleetTheme.raised,
+                       border: FleetTheme.warning.opacity(0.38), cornerRadius: 11)
+        }
+        Button {
+            Task { await model.sendTestNotification() }
+        } label: {
+            Label("Send a local test notification", systemImage: "bell.badge")
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
+        .disabled(model.isRequesting)
+        .accessibilityIdentifier("preferences.sendTestNotification")
+        .fleetTourTarget("guide.notificationTest")
+        .accessibilityHint("Checks local notification delivery on this device.")
+        if model.testNotificationState == .sending {
+            ProgressView("Requesting test notification…")
+                .accessibilityIdentifier("notifications.testSending")
+        }
+        if let message = model.testNotificationState.message, model.testNotificationState == .queued {
+            MonitoringNoteRow(symbol: "info.circle", message: message, tint: FleetTheme.accent)
+                .accessibilityIdentifier("notifications.testResult")
+        }
+    }
+
+    private var celebrationPreviewSection: some View {
+        FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    BitsyView(mood: .wave, size: 52)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Celebration previews")
+                            .fleetFont(.headline)
+                            .foregroundStyle(FleetTheme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("notifications.bitsy")
+                        supportingText("Replay an illustrated banner inside Hash Fleet.")
+                    }
+                }
+                FleetMinerDetailGrid(maximumColumns: 3,
+                                     minimumColumnWidth: dynamicTypeSize.isAccessibilitySize ? 350 : 195,
+                                     spacing: 8) {
+                    previewButton(.bestShareAllTime, title: "Preview high-score celebration",
+                                  symbol: "trophy.fill", identifier: "notifications.previewBestShare")
+                    previewButton(.bestShareSession, title: "Preview session-best popup",
+                                  symbol: "trophy", identifier: "notifications.previewSessionBest")
+                    previewButton(.blockFound, title: "Preview block-found celebration",
+                                  symbol: "cube.fill", identifier: "notifications.previewBlock")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetCard(padding: 14, border: FleetTheme.controlBorder.opacity(0.55), cornerRadius: 18)
+        }
+        .fleetSectionFullWidth()
+    }
+
+    private func previewButton(
+        _ kind: FleetCelebration.Kind,
+        title: String,
+        symbol: String,
+        identifier: String
+    ) -> some View {
+        Button {
+            previewCelebration(kind)
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+        .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
+        .accessibilityIdentifier(identifier)
     }
 
     /// The app-wide notification window presents above Settings without navigating away.
@@ -165,42 +273,81 @@ struct FleetNotificationSettingsSections: View {
     }
 
     private var alertsSection: some View {
-        FleetSettingsSection {
-            ForEach(FleetNotificationSettingsModel.Alert.allCases, id: \.self) { alert in
-                Toggle(isOn: Binding(
-                    get: { model.isSelected(alert) },
-                    set: { enabled in Task { await model.setEnabled(enabled, for: alert) } }
-                )) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(alert.title)
-                            .foregroundStyle(FleetTheme.ink)
-                        Text(alert.explanation)
-                            .fleetFont(.footnote)
-                            .foregroundStyle(FleetTheme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let deliveryNote = model.deliveryNote(for: alert) {
-                            Text(deliveryNote)
-                                .fleetFont(.footnote, weight: .semibold)
-                                .foregroundStyle(FleetTheme.warning)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .disabled(model.isRequesting || model.access == nil
-                    || (alert == .sessionBestShare && !model.isSelected(.bestShare)))
-                .accessibilityIdentifier(alert.identifier)
-                .accessibilityHint("Record popups stay in the app until dismissed. Background notification delivery is best effort.")
+        FleetSettingsSection(
+            "Choose your alerts",
+            footer: FleetNotificationSettingsModel.frequencyExplanation,
+            surface: nil,
+            contentInsets: EdgeInsets(),
+            listRowInsets: EdgeInsets()
+        ) {
+            FleetMinerDetailGrid(maximumColumns: 2, minimumColumnWidth: deliveryColumnWidth, spacing: 10) {
+                alertGroup("Mining milestones", symbol: "trophy",
+                           alerts: [.blockFound, .bestShare, .sessionBestShare])
+                alertGroup("Miner health", symbol: "waveform.path.ecg",
+                           alerts: [.disconnect, .metricChange, .power])
             }
             if model.isRequesting, model.testNotificationState != .sending {
                 ProgressView("Updating notification permission…")
             }
-        } header: {
-            Text("Choose your alerts")
-        } footer: {
-            Text(FleetNotificationSettingsModel.frequencyExplanation)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .listRowBackground(FleetTheme.surface)
+        .fleetSectionFullWidth()
+    }
+
+    private func alertGroup(
+        _ title: String,
+        symbol: String,
+        alerts: [FleetNotificationSettingsModel.Alert]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            cardHeading(title, symbol: symbol)
+            ForEach(alerts, id: \.self) { alert in
+                Rectangle()
+                    .fill(FleetTheme.separator)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+                alertToggle(alert)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .fleetCard(padding: 14, border: FleetTheme.controlBorder.opacity(0.55), cornerRadius: 18)
+    }
+
+    private func alertToggle(_ alert: FleetNotificationSettingsModel.Alert) -> some View {
+        Toggle(isOn: Binding(
+            get: { model.isSelected(alert) },
+            set: { enabled in Task { await model.setEnabled(enabled, for: alert) } }
+        )) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(alert.title)
+                    .fleetFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(FleetTheme.ink)
+                supportingText(alert.explanation)
+                if let deliveryNote = model.deliveryNote(for: alert) {
+                    Text(deliveryNote)
+                        .fleetFont(.footnote, weight: .semibold)
+                        .foregroundStyle(FleetTheme.warning)
+                }
+            }
+            .frame(minHeight: 44, alignment: .leading)
+        }
+        .disabled(model.isRequesting || model.access == nil
+            || (alert == .sessionBestShare && !model.isSelected(.bestShare)))
+        .accessibilityIdentifier(alert.identifier)
+        .accessibilityHint("Record popups stay in the app until dismissed. Background notification delivery is best effort.")
+    }
+
+    private func cardHeading(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .fleetFont(.headline)
+            .foregroundStyle(FleetTheme.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func supportingText(_ message: String) -> some View {
+        Text(message)
+            .fleetFont(.subheadline)
+            .foregroundStyle(FleetTheme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var deliverySection: some View {

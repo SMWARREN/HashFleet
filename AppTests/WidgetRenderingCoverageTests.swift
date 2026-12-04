@@ -38,7 +38,7 @@ struct WidgetRenderingCoverageTests {
         )
 
         #expect(rendered.pixelVariation > 1)
-        #expect(rendered.visibleText.contains("2.40 TH/s"))
+        #expect(rendered.recognizesMetric("2.40", unit: "TH/s"))
         #expect(!rendered.pngData.isEmpty)
     }
 
@@ -55,9 +55,9 @@ struct WidgetRenderingCoverageTests {
             VStack(alignment: .leading, spacing: 8) {
                 HashFleetWidgetTestSupport.FleetInlineWidget(presentation: presentation)
                 HashFleetWidgetTestSupport.FleetCircularWidget(presentation: presentation)
-                    .frame(width: 100, height: 100)
+                    .frame(width: 72, height: 72)
                 HashFleetWidgetTestSupport.FleetRectangularWidget(presentation: presentation)
-                    .frame(width: 220, height: 90)
+                    .frame(width: 156, height: 72)
             }
             .padding(12),
             width: 360,
@@ -65,9 +65,30 @@ struct WidgetRenderingCoverageTests {
         )
 
         #expect(rendered.pixelVariation > 1)
-        #expect(rendered.visibleText.contains("Fleet"))
-        #expect(rendered.visibleText.contains("FLEET"))
-        #expect(rendered.visibleText.contains("Hash Fleet"))
+        #expect(rendered.recognizesMetric("2.40", unit: "TH/s"))
+        #expect(rendered.recognizes("2 of 3 online"))
+        #expect(rendered.recognizes("Hash Fleet"))
+    }
+
+    @Test
+    func circularLockScreenWidgetHidesOnlineProgressWhenRedacted() async throws {
+        let date = Date()
+        func circle(online: Int) -> some View {
+            let entry = HashFleetWidgetTestSupport.FleetWidgetEntry(
+                date: date, glance: glance(updatedAt: date, online: online))
+            return HashFleetWidgetTestSupport.FleetWidgetContent(entry: entry, family: .accessoryCircular)
+        }
+        let partial = try await FleetViewRenderHarness.render(circle(online: 2), width: 72, height: 72)
+        let full = try await FleetViewRenderHarness.render(circle(online: 3), width: 72, height: 72)
+        let privatePartial = try await FleetViewRenderHarness.render(
+            circle(online: 2).redacted(reason: .privacy), width: 72, height: 72)
+        let privateFull = try await FleetViewRenderHarness.render(
+            circle(online: 3).redacted(reason: .privacy), width: 72, height: 72)
+
+        #expect(partial.pngData != full.pngData)
+        #expect(privatePartial.pngData == privateFull.pngData)
+        #expect(!privateFull.recognizes("2.40"))
+        #expect(!privateFull.recognizes("3/3 online"))
     }
 
     @Test
@@ -79,10 +100,10 @@ struct WidgetRenderingCoverageTests {
             widgetView(glance()), width: 360, height: 220
         )
 
-        #expect(empty.visibleText.contains("Your fleet starts in Hash Fleet."))
-        #expect(empty.visibleText.contains("Open the app to connect a miner and save your first snapshot."))
+        #expect(empty.recognizes("Your fleet starts here."))
+        #expect(empty.recognizes("Open app to connect"))
         #expect(!empty.visibleText.contains("2.40 TH/s"))
-        #expect(fresh.visibleText.contains("2.40 TH/s"))
+        #expect(fresh.recognizesMetric("2.40", unit: "TH/s"))
         #expect(empty.pngData != fresh.pngData, "onboarding must not render as cached telemetry")
     }
 
@@ -97,7 +118,7 @@ struct WidgetRenderingCoverageTests {
             height: 220
         )
 
-        #expect(recent.visibleText.contains("2.40 TH/s"))
+        #expect(recent.recognizesMetric("2.40", unit: "TH/s"))
         #expect(stale.visibleText.contains("LAST KNOWN HASHRATE"))
         #expect(stale.visibleText.contains("STALE"))
         #expect(stale.visibleText.contains("open app to refresh"))
@@ -115,7 +136,7 @@ struct WidgetRenderingCoverageTests {
         )
 
         #expect(demo.visibleText.contains("DEMO"))
-        #expect(demo.visibleText.contains("2.40 TH/s"))
+        #expect(demo.recognizesMetric("2.40", unit: "TH/s"))
         #expect(demo.pngData != live.pngData, "demo labeling must be present in the rendered view")
     }
 
@@ -134,9 +155,9 @@ struct WidgetRenderingCoverageTests {
         let redacted = try await FleetViewRenderHarness.render(
             widgetView(snapshot).redacted(reason: .privacy), width: 360, height: 220
         )
-        #expect(regular.visibleText.contains("2.40 TH/s"))
-        #expect(empty.visibleText.contains("Your fleet starts in Hash Fleet."))
-        #expect(emptyRedacted.visibleText.contains("Your fleet starts in Hash Fleet."))
+        #expect(regular.recognizesMetric("2.40", unit: "TH/s"))
+        #expect(empty.recognizes("Your fleet starts here."))
+        #expect(emptyRedacted.recognizes("Your fleet starts here."))
         #expect(emptyRedacted.pngData == empty.pngData, "empty onboarding contains no privacy-sensitive reading")
         #expect(!redacted.visibleText.contains("2.40 TH/s"))
         #expect(!redacted.visibleText.contains("38 W"))
@@ -166,7 +187,7 @@ struct WidgetRenderingCoverageTests {
         )
 
         #expect(rendered.visibleText.contains("Demo"))
-        #expect(rendered.visibleText.contains("2.40 TH/s"))
+        #expect(rendered.recognizes("2.40 TH/s"))
         #expect(rendered.pixelVariation > 1)
     }
 }

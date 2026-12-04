@@ -11,6 +11,7 @@ struct MinerOverviewCard: View {
     var liveConnectionError: String?
     var marketData: [MiningPoolCoin: CoinGeckoMarket] = [:]
     var numberFirst = false
+    private let noticeDefaults: UserDefaults?
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State private var statusNoticeSilenced: Bool
@@ -23,7 +24,8 @@ struct MinerOverviewCard: View {
         isLive: Bool = false,
         liveConnectionError: String? = nil,
         marketData: [MiningPoolCoin: CoinGeckoMarket] = [:],
-        numberFirst: Bool = false
+        numberFirst: Bool = false,
+        noticeDefaults: UserDefaults? = nil
     ) {
         self.device = device
         self.snapshot = snapshot
@@ -33,7 +35,8 @@ struct MinerOverviewCard: View {
         self.liveConnectionError = liveConnectionError
         self.marketData = marketData
         self.numberFirst = numberFirst
-        _statusNoticeSilenced = State(initialValue: MinerNoticeSnoozeStore.isSnoozed(for: device.id))
+        self.noticeDefaults = noticeDefaults
+        _statusNoticeSilenced = State(initialValue: MinerNoticeSnoozeStore.isSnoozed(for: device.id, defaults: noticeDefaults))
     }
 
     private var isInitialLoading: Bool {
@@ -106,9 +109,9 @@ struct MinerOverviewCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityHint("Open miner details and controls")
         .task(id: statusNoticeSilenced) {
-            statusNoticeSilenced = MinerNoticeSnoozeStore.isSnoozed(for: device.id)
+            statusNoticeSilenced = MinerNoticeSnoozeStore.isSnoozed(for: device.id, defaults: noticeDefaults)
             while !Task.isCancelled {
-                guard let until = MinerNoticeSnoozeStore.snoozedUntil(for: device.id) else { return }
+                guard let until = MinerNoticeSnoozeStore.snoozedUntil(for: device.id, defaults: noticeDefaults) else { return }
                 let remaining = until.timeIntervalSinceNow
                 guard remaining > 0 else {
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) {
@@ -118,7 +121,7 @@ struct MinerOverviewCard: View {
                 }
                 let sleepNanoseconds = UInt64(min(remaining, 60) * 1_000_000_000)
                 try? await Task.sleep(nanoseconds: sleepNanoseconds)
-                if !MinerNoticeSnoozeStore.isSnoozed(for: device.id) {
+                if !MinerNoticeSnoozeStore.isSnoozed(for: device.id, defaults: noticeDefaults) {
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) {
                         statusNoticeSilenced = false
                     }

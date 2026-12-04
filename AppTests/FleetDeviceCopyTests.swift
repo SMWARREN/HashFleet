@@ -35,7 +35,7 @@ struct FleetDeviceCopyTests {
         #expect(device.notificationSettingsButtonTitle == expected.button)
         #expect(device.addMinerNetworkExplanation == "Your \(name) and miner need to be on the same local network. "
             + "Hash Fleet connects directly to your hardware, without an account or cloud service.")
-        #expect(device.onboardingNetworkDetail == "Keep your \(name) and miner on the same local network.")
+        #expect(device.onboardingNetworkDetail == "Power on the miner and connect your \(name) to its network.")
         #expect(device.coinSelectionFooter.hasPrefix("Saved on this \(name)."))
         #expect(device.discoveryEmptyMessage.contains("your \(name) is on the same local network"))
         #expect(device.notificationConnectionExplanation.hasPrefix("Your \(name) must be able to reach the miner"))

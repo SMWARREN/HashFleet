@@ -1,128 +1,262 @@
 import SwiftUI
 
-// MARK: - Settings View
-
 public struct FleetPerformanceSettingsView: View {
     @Bindable private var monitor = FleetPerformanceMonitor.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init() {}
 
-    /// Only published while the diagnostic is running, so the card never presents a stale reading as live.
     private var liveMetrics: FleetPerformanceMonitor.DisplayMetrics? {
         monitor.enabled ? monitor.displayMetrics : nil
     }
 
     public var body: some View {
-        List {
-            Section {
-                Toggle("Frame Pacing Diagnostics", isOn: $monitor.enabled)
-                    .accessibilityIdentifier("performance.enabled")
-            } footer: {
-                Text(
-                    "Local only. Nothing is uploaded or saved."
-                    + " Reports use the latest 600 callback gaps per screen."
-                    + " This diagnostic itself adds work and may affect refresh cadence."
-                )
-            }
-
-            Section(header: Text("Callback metrics")) {
-                let liveCallbackFPS = liveMetrics.map { String(format: "%.1f", $0.callbackFPS) } ?? "--"
-                let liveP95 = liveMetrics.map { String(format: "%.1f", $0.p95GapMs) } ?? "--"
-                let liveSlowGaps = liveMetrics.map { "\($0.slowGapsCount)" } ?? "--"
-
-                InsightsMetricColumns(metrics: [
-                    .init(title: "Callback FPS", value: liveCallbackFPS),
-                    .init(title: "p95 interval", value: liveP95, unit: "ms"),
-                    .init(title: "Slow gaps", value: liveSlowGaps)
-                ])
-                .accessibilityIdentifier("performance.callbackMetrics")
-                if liveMetrics == nil {
-                    Text("Enable diagnostics to record timings while using the app.")
-                        .fleetFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section(header: Text("Measurement Limitations")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Notice on Timing Limitations")
-                        .fleetFont(.subheadline, weight: .semibold)
-
-                    Text(
-                        "The monitor measures callback cadence only, not rendered frames or GPU time."
-                        + " It does not measure GPU render time, compositor presentation time,"
-                        + " or true dropped frames."
-                    )
-                        .fleetFont(.footnote)
-                        .foregroundStyle(.secondary)
-
-                    Text(
-                        "The system can dynamically adjust callback cadences due to thermal"
-                        + " state, battery saver, ProMotion, or background load. Target"
-                        + " iOS uses display-link callbacks; macOS uses main-run-loop timer callbacks."
-                    )
-                        .fleetFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-
+        FleetSettingsForm {
+            recordingSection
+            callbackSection
             if monitor.enabled {
-                Section(header: Text("Per-Screen Diagnostic Reports")) {
-                    if monitor.screenReports.isEmpty {
-                        Text("No screen reports accumulated yet.")
-                            .fleetFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        // Keep the identity explicit. SwiftUI can otherwise infer a collection
-                        // identity while the observable dictionary is being refreshed, which can
-                        // trap in its internal key table during an unrelated view update.
-                        ForEach(
-                            monitor.screenReports.values.sorted(by: { $0.screen < $1.screen }),
-                            id: \.screen
-                        ) { report in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(report.screen)
-                                        .fleetFont(.headline)
-                                    Spacer()
-                                    Text("Callback ≈\(report.callbackFPS, specifier: "%.1f") FPS")
-                                        .fleetDisplayFont(role: .hero32, weight: .semibold, design: .monospaced)
-                                }
+                reportsSection.fleetSectionFullWidth()
+            }
+            measurementSection.fleetSectionFullWidth()
+        }
+        .fleetFont(.body)
+        .scrollContentBackground(.hidden)
+        .background(FleetTheme.canvas)
+        .tint(FleetTheme.accent)
+        .fleetAppNavigation { $0.navigationTitle("Frame Pacing") }
+        .navigationBarTitleDisplayMode(.inline)
+        .fleetPerformanceScreen("Frame Pacing")
+    }
 
-                                HStack(spacing: 12) {
-                                    Text("Avg: \(report.averageFrameMs, specifier: "%.1f")ms")
-                                    Text("p95: \(report.p95GapMs, specifier: "%.1f")ms")
-                                    Text("Max: \(report.maxGapMs, specifier: "%.1f")ms")
-                                }
-                                .fleetFont(.caption, design: .monospaced)
-                                .foregroundStyle(.secondary)
-
-                                HStack(spacing: 12) {
-                                    Text("Slow gaps: \(report.slowGapsCount)")
-                                    Text("Samples: \(report.totalSamples)")
-                                }
-                                .fleetFont(.caption2, design: .monospaced)
-                                .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 2)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("performance.report.\(report.screen)")
+    private var recordingSection: some View {
+        FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Frame Pacing")
+                            .fleetFont(FleetLayout.isMac ? .largeTitle : .title, weight: .bold)
+                            .tracking(-0.7)
+                            .foregroundStyle(FleetTheme.ink)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("performance.title")
+                        Text("Record callback timing as you move between screens.")
+                            .fleetFont(.subheadline)
+                            .foregroundStyle(FleetTheme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "waveform.path")
+                        .font(.system(size: 23, weight: .semibold))
+                        .foregroundStyle(FleetTheme.accent)
+                        .frame(width: 48, height: 48)
+                        .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 13))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 13)
+                                .strokeBorder(FleetTheme.accent.opacity(0.35))
+                                .allowsHitTesting(false)
                         }
-                    }
+                        .accessibilityHidden(true)
+                }
+                FleetSettingsRow(showsSeparator: false) {
+                    Toggle("Frame Pacing Diagnostics", isOn: $monitor.enabled)
+                }
+                .accessibilityIdentifier("performance.enabled")
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .frame(minHeight: 44)
+                .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .padding(FleetLayout.isMac ? 20 : 16)
+            .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
+            .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+        }
+    }
 
-                    Button("Reset Diagnostics", role: .destructive) {
-                        monitor.reset()
-                    }
-                    .accessibilityIdentifier("performance.reset")
+    private var callbackSection: some View {
+        FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            let metrics = liveMetrics
+            VStack(alignment: .leading, spacing: 12) {
+                callbackHeader
+                FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                     minimumColumnWidth: 88, spacing: 8) {
+                    metricTile("Callback FPS", value: metrics.map { decimal($0.callbackFPS) }, prominent: true)
+                    metricTile("p95 interval", value: metrics.map { decimal($0.p95GapMs) }, unit: "ms")
+                    metricTile("Slow gaps", value: metrics.map { String($0.slowGapsCount) })
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("performance.callbackMetrics")
+                detailNote(metrics.map { "Current screen: \($0.screen) · Samples \($0.totalSamples)" }
+                           ?? (monitor.enabled ? "Waiting for callback samples on this screen." : "Turn on diagnostics to collect samples."))
+                    .accessibilityIdentifier("performance.currentMeasurement")
+            }
+            .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 20)
+        }
+    }
+
+    private var callbackHeader: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            sectionHeading("Callback metrics", symbol: "waveform")
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
+            recordingStatus
+        }
+    }
+
+    private var recordingStatus: some View {
+        HStack(spacing: 6) {
+            Image(systemName: monitor.enabled ? "circle.fill" : "circle")
+                .font(.system(size: 7, weight: .semibold))
+                .foregroundStyle(monitor.enabled ? FleetTheme.positive : FleetTheme.secondary)
+                .accessibilityHidden(true)
+            Text(monitor.enabled ? "Recording" : "Off")
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundStyle(FleetTheme.ink)
+                .accessibilityIdentifier("performance.recordingStatus")
+        }
+    }
+
+    private func metricTile(_ title: String, value: String?, unit: String? = nil, prominent: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .fleetFont(.caption, weight: .medium)
+                .foregroundStyle(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value ?? "—")
+                    .fleetFont(.title2, weight: .semibold, design: .monospaced)
+                    .monospacedDigit()
+                    .foregroundStyle(prominent && value != nil ? FleetTheme.accent : FleetTheme.ink)
+                if let unit, value != nil {
+                    Text(unit)
+                        .fleetFont(.caption2, weight: .medium)
+                        .foregroundStyle(FleetTheme.secondary)
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(FleetTheme.canvas)
-        .navigationTitle("Frame Pacing")
-        // The board uses the compact inline header on every sub-page rather than an iOS large title.
-        .navigationBarTitleDisplayMode(.inline)
-        .fleetPerformanceScreen("Performance")
+        .padding(9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityRepresentation {
+            Text("\(title), \(value.map { [$0, unit].compactMap { $0 }.joined(separator: " ") } ?? "No sample")")
+        }
     }
+
+    private var reportsSection: some View {
+        FleetSettingsSection {
+            if monitor.screenReports.isEmpty {
+                detailNote("Screen reports appear as callbacks are recorded.")
+            } else {
+                // Explicit identity keeps rows stable while the observable dictionary updates.
+                ForEach(monitor.screenReports.values.sorted { $0.screen < $1.screen }, id: \.screen) { report in
+                    FleetSettingsRow { FleetFrameReportRow(report: report) }
+                }
+            }
+            FleetSettingsRow(showsSeparator: false) {
+                Button("Reset Diagnostics", role: .destructive) {
+                    monitor.reset()
+                }
+                .accessibilityIdentifier("performance.reset")
+            }
+        } header: {
+            sectionHeading("Per-screen reports", symbol: "list.bullet.rectangle")
+        } footer: {
+            detailNote("Keeps up to 600 callback gaps per screen in memory. Reset clears the current session.")
+        }
+    }
+
+    private var measurementSection: some View {
+        FleetSettingsSection {
+            MonitoringNoteRow(symbol: "speedometer", title: measurementSource,
+                              message: "Callback cadence measures scheduling. Rendered frames, GPU time, and dropped frames require separate measurements.")
+            MonitoringNoteRow(symbol: "chart.bar", title: "How to read the metrics",
+                              message: "At least 95% of measured gaps are at or below p95. A slow gap exceeds 1.5× the larger of the adjacent expected intervals.")
+            MonitoringNoteRow(symbol: "waveform.path", title: "What can change timing",
+                              message: "System refresh settings, thermal state, and background load can affect cadence. Recording also adds work.")
+        } header: {
+            sectionHeading("Measurement guide", symbol: "info.circle")
+        } footer: {
+            detailNote("Samples stay in memory on this device for the current session.")
+        }
+    }
+
+    private var measurementSource: String {
+        #if os(macOS)
+        "Main run loop timer"
+        #else
+        "Display-link callbacks"
+        #endif
+    }
+
+    private func sectionHeading(_ title: String, symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(FleetTheme.accent)
+                .accessibilityHidden(true)
+        }
+        .labelStyle(.titleAndIcon)
+        .fleetFont(.headline)
+        .foregroundStyle(FleetTheme.ink)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func detailNote(_ message: String) -> some View {
+        Text(message)
+            .fleetFont(.footnote)
+            .foregroundStyle(FleetTheme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct FleetFrameReportRow: View {
+    let report: FleetPerformanceMonitor.ScreenReport
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    callbackRate
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    title
+                    Spacer(minLength: 8)
+                    callbackRate
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            Text("Avg \(decimal(report.averageFrameMs)) ms · p95 \(decimal(report.p95GapMs)) ms · Max \(decimal(report.maxGapMs)) ms")
+            Text("Slow gaps \(report.slowGapsCount) · Samples \(report.totalSamples)")
+        }
+        .fleetFont(.caption, design: .monospaced)
+        .foregroundStyle(FleetTheme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("performance.report.\(report.screen)")
+    }
+
+    private var title: some View {
+        Text(report.screen)
+            .fleetFont(.headline)
+            .foregroundStyle(FleetTheme.ink)
+    }
+
+    private var callbackRate: some View {
+        Text("\(decimal(report.callbackFPS)) callback FPS")
+            .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+            .foregroundStyle(FleetTheme.accent)
+    }
+}
+
+private func decimal(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(1)))
 }

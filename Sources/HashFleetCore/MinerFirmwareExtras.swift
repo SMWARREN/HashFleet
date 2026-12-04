@@ -70,7 +70,7 @@ public struct MinerFirmwareExtra: Sendable, Equatable, Identifiable {
     public func payload(_ value: Int, document: [String: JSONValue] = [:]) -> [String: JSONValue]? {
         var out = extraFields
         for companion in companionKeys {
-            guard let current = document[companion] else { return nil }
+            guard let current = document[companion], current != .null else { return nil }
             out[companion] = current
         }
         let outKey = key

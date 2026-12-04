@@ -15,7 +15,7 @@ struct MinerDetailView: View {
     // No @Environment(\.dismiss) here. Its value changes whenever this page's stack pushes or pops a
     // child, so reading it in this large body re-rendered the whole detail page in a loop with the
     // pushed child (Raw API froze the Mac app at 100% CPU, 2026-11-06). Removal reads it in
-    // MinerRemoveFromFleetButton only.
+    // the local management presentation modifier only.
     /// Shared public-data store, passed through to settings. Optional so existing call sites keep
     /// working and so this screen never creates its own network-capable store.
     var insights: MiningInsightsStore?
@@ -46,15 +46,14 @@ struct MinerDetailView: View {
     @State var isNoticeSilenced = false
     @State var showsRemoveConfirmation = false
     @State var showsRenamePrompt = false
-    @State var renameDraft = ""
-    @State var renameError: String?
     @State var previewQuickActionResult: MinerDetailQuickAction?
     @State var liveQuickAction = MinerInlineActionState()
     #if !os(macOS)
     @State var tuningSessionRoute: MinerDevice?
     @State var compactEndpointRoute: MinerEndpoint?
     #endif
-    @AppStorage("detail.responsiveColumnLimit") var macDetailColumns = 0
+    private static let macDetailColumnLimitKey = "detail.responsiveColumnLimit"
+    @AppStorage(MinerDetailView.macDetailColumnLimitKey) private var macDetailColumns = 0
     /// Measured content width. Drives the adaptive arrangement on iPad and Mac windows.
     @State var contentWidth: CGFloat = 0
 
@@ -67,6 +66,7 @@ struct MinerDetailView: View {
     var usesNumberFirstDetail: Bool {
         #if os(macOS)
         !store.isPoolIconDemo && (!guidedDemo || guidedEssentials) && !isXMRig
+            && !showsClassicDetailForTesting
         #else
         (guidedEssentials || (store.isDemo ? NumberFirstPreview.minerDetail : NumberFirstPreview.usesLivePhoneLayouts))
             && !store.isPoolIconDemo && (!guidedDemo || guidedEssentials)
@@ -94,8 +94,31 @@ struct MinerDetailView: View {
         )
     }
 
+    init(
+        device: MinerDevice,
+        store: FleetStore,
+        insights: MiningInsightsStore? = nil,
+        liveConnectionError: String? = nil,
+        isLive: Bool = false
+    ) {
+        self.device = device
+        self.store = store
+        self.insights = insights
+        self.liveConnectionError = liveConnectionError
+        self.isLive = isLive
+        _macDetailColumns = AppStorage(wrappedValue: 0, Self.macDetailColumnLimitKey, store: store.defaults)
+    }
+
+    #if DEBUG
+    /// Seeds the identity disclosure for offline evaluation.
+    init(device: MinerDevice, store: FleetStore, showsIdentity: Bool) {
+        self.init(device: device, store: store)
+        _showsIdentity = State(initialValue: showsIdentity)
+    }
+    #endif
+
     var body: some View {
-        if FleetReleaseFeatures.includes(currentDevice.kind) {
+        if FleetReleaseFeatures.includes(currentDevice.kind) || store.isXMRigReviewFixture {
             releasedContent
         } else {
             ContentUnavailableView(
@@ -110,25 +133,29 @@ struct MinerDetailView: View {
     var releasedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: usesNumberFirstDetail ? 10 : 14) {
-                if usesNumberFirstDetail && store.isDemo {
-                    numberFirstDemoNotice
-                } else if !usesNumberFirstDetail {
-                    statusStrip
-                        .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
-                } else {
-                    #if os(iOS)
-                    compactMinerStatus
-                    #endif
-                }
-                #if os(iOS)
-                if usesNumberFirstDetail && dashboardMode == .full {
-                    compactMinerFirmwareUpdates
+                detailStatusHeader
+                #if os(macOS)
+                if usesNumberFirstDetail && canShowReadingStatus {
+                    desktopReadingStatusCard
                 }
                 #endif
-                if dashboardMode == .full, FleetLayout.isMac, !dynamicTypeSize.isAccessibilitySize {
-                    detailColumnControl
+                if showsLiveMonitoringFallback {
+                    #if os(macOS)
+                    liveMonitoringFallbackCard
+                    #else
+                    if !usesNumberFirstDetail { liveMonitoringFallbackCard }
+                    #endif
                 }
-                if !usesNumberFirstDetail, !store.isDemo, snapshot?.info != nil || snapshot?.error != nil,
+                if usesNumberFirstDetail && (!store.isDemo || dashboardMode == .full) {
+                    minerFirmwareUpdateCard
+                }
+                if showsCachedReadOnlyNotice {
+                    #if os(macOS)
+                    cachedReadOnlyNotice
+                    #else
+                    if !usesNumberFirstDetail { cachedReadOnlyNotice }
+                    #endif
+                } else if !usesNumberFirstDetail, !store.isDemo, info != nil,
                    !MinerWriteAvailability.allows(snapshot) {
                     MinerOfflineSettingsNotice(snapshot: snapshot)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,22 +171,13 @@ struct MinerDetailView: View {
                     firmwareUpdateSection(notice)
                         .fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
                 }
-                if !usesNumberFirstDetail, let error = snapshot?.error, snapshot?.isReconnecting != true {
+                if !usesNumberFirstDetail, info != nil, let error = snapshot?.error, snapshot?.isReconnecting != true {
                     Label(error, systemImage: "wifi.exclamationmark")
                         .fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fleetCard(padding: FleetSurfaceSpacing.cardInset)
                         .accessibilityIdentifier("detail.telemetryError")
-                        .fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
-                }
-                if !usesNumberFirstDetail, snapshot?.isReconnecting != true, snapshot?.error == nil, liveConnectionError != nil {
-                    Label("Live monitoring unavailable · using HTTP refresh", systemImage: "wifi.exclamationmark")
-                        .fleetFont(.footnote).foregroundStyle(FleetTheme.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fleetCard(padding: FleetSurfaceSpacing.cardInset, fill: FleetTheme.warning.opacity(0.10))
-                        .accessibilityIdentifier("detail.liveError")
                         .fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
                 }
                 if usesNumberFirstDetail || snapshot?.isReconnecting != true,
@@ -172,38 +190,11 @@ struct MinerDetailView: View {
                         .fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
                 } else {
                     if snapshot?.isReconnecting == true || MinerLoadingPolicy.shouldShowSkeleton(info: nil, error: snapshot?.error, isDemo: store.isDemo) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            BitsySays(
-                                mood: .thinking,
-                                message: "Hold tight. I'm fetching this miner's readings.",
-                                size: 64
-                            )
-                            .accessibilityIdentifier("detail.bitsyLoading")
-                            Text("Loading miner readings…")
-                                .fleetFont(.caption).foregroundStyle(FleetTheme.hashrateSecondary)
-                            FleetLoadingSkeleton(width: 150, height: 44, label: "Loading hashrate",
-                                                 tint: FleetTheme.hashrateSkeleton)
-                            FleetLoadingSkeleton(height: 16, label: "Loading shares and uptime",
-                                                 tint: FleetTheme.hashrateSkeleton)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fleetCard(padding: 16, fill: FleetTheme.hashrateSurface)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("detail.loading")
-                        .fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
+                        MinerTelemetryLoadingCard()
+                            .fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
                     } else {
-                        VStack(spacing: 12) {
-                            BitsySays(
-                                mood: .worried,
-                                message: "I can't reach this miner right now. Pull to refresh and I'll try again.",
-                                size: 64
-                            )
-                            .accessibilityIdentifier("detail.bitsyUnavailable")
-                            ContentUnavailableView(
-                                "Telemetry unavailable",
-                                systemImage: "antenna.radiowaves.left.and.right",
-                                description: Text("Pull to refresh. Read operations never change miner settings.")
-                            )
+                        MinerTelemetryUnavailableCard(error: snapshot?.error, isRefreshing: store.isRefreshing) {
+                            Task { await store.refresh() }
                         }
                         .fleetStaggeredEntrance(index: 3, reduceMotion: reduceMotion)
                     }
@@ -247,7 +238,7 @@ struct MinerDetailView: View {
             // every point of width forced the whole detail tree (charts included) to rebuild
             // repeatedly inside one AppKit layout pass, which hung the native window.
             let settled = MinerDetailWidthPolicy.settledWidth(
-                previous: contentWidth, measured: measured, isMac: FleetLayout.isMac
+                previous: contentWidth, measured: measured, isMac: FleetLayout.isMac, regularSizeClass: !usesCompactHorizontalLayout
             )
             #if os(macOS)
             FleetMacNavigationTrace.record(
@@ -261,10 +252,8 @@ struct MinerDetailView: View {
         .fleetPerformanceScreen("Miner")
         .navigationBarTitleDisplayMode(.inline)
         .tint(FleetTheme.accent)
-        .alert("Miner command not confirmed", isPresented: $liveQuickAction.showsError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(liveQuickAction.receipt ?? "Check the miner before trying again.")
+        .sheet(item: $liveQuickAction.failureResult) { result in
+            MinerCommandResultSheet(device: device, result: result, identifierPrefix: "detail.commandFailure")
         }
         .fleetAppNavigation { base in
             base.navigationDestination(for: MinerEndpoint.self) { endpoint in
@@ -334,9 +323,11 @@ struct MinerDetailView: View {
             ToolbarItem(placement: FleetToolbarLocation.trailing) {
                 Menu("Manage miner", systemImage: "ellipsis") {
                     Button("Rename in app", systemImage: "pencil", action: promptToRenameMiner)
+                        .accessibilityIdentifier("detail.rename.menu")
                     Button("Remove from fleet", systemImage: "trash", role: .destructive) {
                         showsRemoveConfirmation = true
                     }
+                    .accessibilityIdentifier("detail.removeFromFleet.menu")
                 }
                 .fleetToolbarMenu()
                 .disabled(store.isDemo)
@@ -348,7 +339,7 @@ struct MinerDetailView: View {
         .environment(\.minerNavigationIdentity, navigationIdentity)
         .modifier(MinerLocalManagementDialogs(
             device: currentDevice, store: store, showsRename: $showsRenamePrompt,
-            renameDraft: $renameDraft, renameError: $renameError, showsRemoval: $showsRemoveConfirmation
+            showsRemoval: $showsRemoveConfirmation
         ))
     }
 
@@ -362,62 +353,27 @@ struct MinerDetailView: View {
             .accessibilityIdentifier("detail.refresh")
     }
 
-    var detailColumnControl: some View {
-        let availableWidth = max(0, contentWidth - (FleetLayout.pagePadding * 2))
-        return HStack {
-            Spacer(minLength: 0)
-            Menu {
-                Button {
-                    macDetailColumns = 0
-                } label: {
-                    Label("Automatic", systemImage: macDetailColumns == 0 ? "checkmark" : "arrow.left.and.right")
-                }
-                Divider()
-                Button {
-                    macDetailColumns = 1
-                } label: {
-                    Label("One column", systemImage: macDetailColumns == 1 ? "checkmark" : "rectangle")
-                }
-                Button {
-                    macDetailColumns = 2
-                } label: {
-                    Label("Two columns", systemImage: macDetailColumns == 2
-                        ? "checkmark" : "rectangle.split.2x1")
-                }
-                .disabled(!FleetLayout.canUseTwoMacDetailColumns(availableWidth: availableWidth))
-                Button {
-                    macDetailColumns = 3
-                } label: {
-                    Label("Three columns", systemImage: macDetailColumns == 3
-                        ? "checkmark" : "rectangle.split.3x1")
-                }
-                .disabled(!FleetLayout.canUseThreeMacDetailColumns(availableWidth: availableWidth))
-            } label: {
-                Label("\(detailColumnCount) columns", systemImage: "rectangle.grid.2x2")
-                    .fleetFont(.caption, weight: .semibold)
-                    .foregroundStyle(FleetTheme.ink)
-                    .fleetPillPadding()
-                    .background(FleetTheme.surface, in: Capsule())
-            }
-            .fleetDesignedMenu()
-            .accessibilityLabel("Miner workspace columns")
-            .accessibilityValue("\(detailColumnCount) columns")
-            .accessibilityIdentifier("detail.macColumns")
-            .help("Automatically fit three, two or one columns, or choose a column limit")
-        }
+    private var paddedDetailWidth: CGFloat { max(0, contentWidth - (FleetLayout.pagePadding * 2)) }
+
+    private var detailColumnControl: some View {
+        FleetMacColumnPicker(scope: .detail,
+                             fittingColumns: FleetLayout.macDetailColumns(for: paddedDetailWidth, preferred: 0),
+                             columns: detailColumnCount, preferred: $macDetailColumns)
     }
 
     var detailColumnCount: Int {
         if FleetLayout.isMac {
-            let availableWidth = max(0, contentWidth - (FleetLayout.pagePadding * 2))
-            return FleetLayout.macDetailColumns(for: availableWidth, preferred: macDetailColumns)
+            return FleetLayout.macDetailColumns(for: paddedDetailWidth, preferred: macDetailColumns)
         }
-        return FleetLayout.usesTwoColumns(width: contentWidth) ? 2 : 1
+        return FleetLayout.usesTwoColumns(width: contentWidth, regularSizeClass: !usesCompactHorizontalLayout) ? 2 : 1
     }
 
     var usesWideDetail: Bool {
         detailColumnCount >= 2 && !dynamicTypeSize.isAccessibilitySize
     }
+
+    /// Tests set this to render the classic detail sections, which the Mac layout otherwise skips.
+    var showsClassicDetailForTesting = false
 
     var embedsControlsInWideTelemetry: Bool {
         (dashboardMode == .essentials || usesWideDetail) && info != nil && !isXMRig
@@ -429,62 +385,201 @@ struct MinerDetailView: View {
         snapshot?.isReconnecting != true && snapshot?.error == nil && info != nil
     }
 
-    /// One line instead of the previous four-line masthead. The navigation bar already shows the
-    /// device name, so repeating it as a large title only pushed the readings off-screen. The address
-    /// stays selectable here and is repeated in full inside Identity.
-    var statusStrip: some View {
-        HStack(spacing: 10) {
-            Image("HashFleetHeader")
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(width: FleetLayout.isMac ? 64 : 48, height: FleetLayout.isMac ? 64 : 48)
-                .clipShape(RoundedRectangle(cornerRadius: FleetLayout.isMac ? 16 : 12, style: .continuous))
+    var readingsObservedAt: Date? {
+        guard let snapshot else { return nil }
+        guard let updated = snapshot.updatedAt else { return snapshot.completeSnapshotAt }
+        return max(updated, snapshot.completeSnapshotAt ?? updated)
+    }
+
+    var canShowReadingStatus: Bool {
+        !store.isDemo && isDetailOnline && snapshot?.isCached != true
+    }
+
+    func staleReadingsSummary(_ freshness: MinerSnapshotFreshness) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Readings may be stale")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.warning)
+            Text(freshness.summary)
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+                .accessibilityLabel(freshness.accessibilityLabel)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func staleReadingsLabel(_ freshness: MinerSnapshotFreshness) -> some View {
+        Label {
+            staleReadingsSummary(freshness)
+        } icon: {
+            Image(systemName: "clock.badge.exclamationmark")
+                .foregroundStyle(FleetTheme.warning)
                 .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.staleReadings")
+    }
+
+    func pausedMiningSummary(_ freshness: MinerSnapshotFreshness) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Mining paused")
+                .fleetFont(.subheadline, weight: .semibold)
+                .foregroundStyle(FleetTheme.warning)
+            Text(MinerReportedAlerts.pausedMiningMessage)
+                .fleetFont(.footnote)
+                .foregroundStyle(FleetTheme.ink)
+            Text(freshness.summary)
+                .fleetFont(.caption)
+                .foregroundStyle(FleetTheme.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var desktopReadingStatusCard: some View {
+        TimelineView(.periodic(from: .now, by: MinerSnapshotFreshness.refreshInterval)) { context in
+            if let freshness = MinerSnapshotFreshness(updatedAt: readingsObservedAt, now: context.date),
+               freshness.isStale || info?.miningPaused == true {
+                Group {
+                    if freshness.isStale {
+                        staleReadingsLabel(freshness)
+                    } else {
+                        Label {
+                            pausedMiningSummary(freshness)
+                        } icon: {
+                            Image(systemName: "pause.circle")
+                                .foregroundStyle(FleetTheme.warning)
+                                .accessibilityHidden(true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("detail.miningPaused")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.warning.opacity(0.30), cornerRadius: 14)
+            }
+        }
+    }
+
+    var showsCachedReadOnlyNotice: Bool {
+        guard !store.isDemo, let snapshot, snapshot.isCached, info != nil else { return false }
+        return snapshot.isReconnecting || snapshot.error != nil
+    }
+
+    var cachedReadOnlyTint: Color {
+        snapshot?.isReconnecting == true ? FleetTheme.accent : FleetTheme.warning
+    }
+
+    var showsLiveMonitoringFallback: Bool {
+        isDetailOnline && snapshot?.isCached != true && liveConnectionError != nil
+    }
+
+    var liveMonitoringFallbackLabel: some View {
+        Label("Live monitoring unavailable · using HTTP refresh", systemImage: "wifi.exclamationmark")
+            .fleetFont(.footnote, weight: .semibold)
+            .foregroundStyle(FleetTheme.warning)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("detail.liveError")
+    }
+
+    private var liveMonitoringFallbackCard: some View {
+        liveMonitoringFallbackLabel
+            .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.warning.opacity(0.30), cornerRadius: 14)
+    }
+
+    private var cachedReadOnlyNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MinerOfflineSettingsNotice(snapshot: snapshot, emphasizesStatus: true)
+            if usesNumberFirstDetail, snapshot?.isReconnecting != true, let error = snapshot?.error {
+                Divider().accessibilityHidden(true)
+                Label(error, systemImage: "wifi.exclamationmark")
+                    .fleetFont(.footnote)
+                    .foregroundStyle(FleetTheme.warning)
+                    .accessibilityIdentifier("detail.telemetryError")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, fill: FleetTheme.raised, border: cachedReadOnlyTint.opacity(0.30), cornerRadius: 16)
+    }
+}
+
+extension MinerDetailView {
+    @ViewBuilder var detailStatusHeader: some View {
+        #if os(macOS)
+        HStack(spacing: 12) {
+            detailStatusContent
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if dashboardMode == .full, !dynamicTypeSize.isAccessibilitySize, !isXMRig {
+                detailColumnControl
+            }
+        }
+        #else
+        detailStatusContent
+        #endif
+    }
+
+    @ViewBuilder private var detailStatusContent: some View {
+        if usesNumberFirstDetail && store.isDemo {
+            numberFirstDemoNotice
+        } else if !usesNumberFirstDetail {
+            statusStrip
+                .fleetStaggeredEntrance(index: 0, reduceMotion: reduceMotion)
+        } else {
+            #if os(iOS)
+            compactMinerStatus
+            #endif
+        }
+    }
+
+    var statusStrip: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+        return layout {
             VStack(alignment: .leading, spacing: 4) {
-                let connectedTitle = isLive ? "LIVE" : "CONNECTED"
-                FleetStatusBadge(
-                    title: store.isDemo
-                        ? "DEMO · READ ONLY"
-                        : (snapshot?.isReconnecting == true ? "RECONNECTING…"
-                            : (snapshot?.error == nil && info != nil ? connectedTitle : "UNAVAILABLE")),
-                    color: store.isDemo
-                        ? FleetTheme.accent
-                        : (snapshot?.isReconnecting == true ? FleetTheme.secondary
-                            : (snapshot?.error == nil && info != nil ? FleetTheme.positive : FleetTheme.warning))
-                )
-                // One gentle pulse only when the connection state itself changes; telemetry
-                // refreshes that keep the same state never re-run it.
-                .fleetStatusTransitionPulse(
-                    isOnline: isDetailOnline,
-                    color: FleetTheme.positive,
-                    reduceMotion: reduceMotion
-                )
-                // Honest data age: the badge says connected, this says how old the readings are,
-                // so a stale or dead miner can never look freshly live.
+                if store.isDemo {
+                    numberFirstDemoNotice
+                } else {
+                    detailConnectionBadge
+                }
                 TimelineView(.periodic(from: .now, by: MinerSnapshotFreshness.refreshInterval)) { context in
-                    if let freshness = MinerSnapshotFreshness(updatedAt: snapshot?.updatedAt, now: context.date) {
-                        Label(freshness.summary, systemImage: freshness.isStale ? "clock.exclamationmark" : "clock")
-                            .fleetFont(.caption2)
-                            .foregroundStyle(freshness.isStale ? FleetTheme.warning : FleetTheme.secondary)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(freshness.accessibilityLabel)
-                            .accessibilityIdentifier("detail.snapshotFreshness")
+                    if let freshness = MinerSnapshotFreshness(updatedAt: readingsObservedAt, now: context.date) {
+                        if canShowReadingStatus && freshness.isStale {
+                            staleReadingsLabel(freshness)
+                        } else {
+                            Label(freshness.summary, systemImage: freshness.isStale ? "clock.badge.exclamationmark" : "clock")
+                                .fleetFont(.caption2)
+                                .foregroundStyle(freshness.isStale ? FleetTheme.warning : FleetTheme.secondary)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(freshness.accessibilityLabel)
+                                .accessibilityIdentifier("detail.snapshotFreshness")
+                        }
                     }
                 }
             }
-            Spacer(minLength: 8)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 4) }
             BrowserLink(
                 label: device.address,
                 rawValue: device.address,
                 identifier: "detail.address",
                 font: FleetTheme.mono(12),
                 defaultScheme: "http",
-                alignment: .trailing
+                alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing
             )
-                .frame(maxWidth: 220, alignment: .trailing)
+            .frame(maxWidth: 220, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
         }
         .foregroundStyle(FleetTheme.ink)
+    }
+
+    private var detailConnectionBadge: some View {
+        let reconnecting = snapshot?.isReconnecting == true
+        let title = isLive ? "LIVE" : "CONNECTED"
+        return FleetStatusBadge(
+            title: reconnecting ? "RECONNECTING…" : (isDetailOnline ? title : "UNAVAILABLE"),
+            color: reconnecting ? FleetTheme.secondary : (isDetailOnline ? FleetTheme.positive : FleetTheme.warning)
+        )
+        .fleetStatusTransitionPulse(isOnline: isDetailOnline, color: FleetTheme.positive, reduceMotion: reduceMotion)
     }
 
     var expansionAnimation: Animation? {
@@ -493,38 +588,5 @@ struct MinerDetailView: View {
 
     var expansionTransition: AnyTransition {
         reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top))
-    }
-}
-
-#Preview("Miner detail · demo") {
-    let store = FleetStore(defaults: UserDefaults(suiteName: "app.hashfleet.miner-detail-preview")!)
-    store.loadDemo()
-    return NavigationStack {
-        MinerDetailView(device: store.devices[0], store: store)
-    }
-}
-
-/// Quantizes measured detail width to the thresholds that change its arrangement, with
-/// hysteresis so a width hovering at a boundary cannot flip the column count back and forth.
-enum MinerDetailWidthPolicy {
-    static let hysteresis: CGFloat = 16
-
-    static func thresholds(isMac: Bool) -> [CGFloat] {
-        let padding = FleetLayout.pagePadding * 2
-        return isMac
-            ? [FleetLayout.macDetailTwoColumnThreshold + padding, FleetLayout.macDetailThreeColumnThreshold + padding]
-            : [FleetLayout.twoColumnThreshold]
-    }
-
-    static func settledWidth(previous: CGFloat, measured: CGFloat, isMac: Bool) -> CGFloat {
-        guard measured.isFinite, measured >= 0 else { return previous }
-        guard previous > 0 else { return measured }
-        let limits = thresholds(isMac: isMac)
-        func level(_ width: CGFloat) -> Int { limits.filter { width >= $0 }.count }
-        let current = level(previous)
-        let target = level(measured)
-        if target == current { return previous }
-        let cleared = target > current ? level(measured - hysteresis) : level(measured + hysteresis)
-        return (target > current ? cleared > current : cleared < current) ? measured : previous
     }
 }

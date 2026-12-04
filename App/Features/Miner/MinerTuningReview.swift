@@ -23,7 +23,8 @@ struct MinerTuningReview: View {
             if mode == .easy {
                 MinerControlsCard { reviewContent }
             } else {
-                reviewContent.fleetCard(padding: FleetSurfaceSpacing.cardInset, fill: FleetTheme.surface)
+                reviewContent.fleetCard(padding: FleetSurfaceSpacing.cardInset, fill: FleetTheme.surface,
+                                        border: FleetTheme.separator, cornerRadius: 18)
             }
         }
         .accessibilityElement(children: .contain)
@@ -35,8 +36,16 @@ struct MinerTuningReview: View {
             if mode == .easy {
                 easyReview
             } else {
-                Label(compactAdvanced ? "Review changes" : "One settings update", systemImage: "curlybraces.square.fill")
-                    .fleetFont(.headline)
+                Label {
+                    Text(compactAdvanced ? "Review changes" : "One settings update")
+                } icon: {
+                    Image(systemName: "curlybraces.square.fill")
+                        .foregroundStyle(FleetTheme.accent)
+                        .accessibilityHidden(true)
+                }
+                .fleetFont(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("tuningSession.reviewTitle")
                 if !compactAdvanced {
                     Text("The exact JSON stays here. One review flow covers the tuning change without a second screen.")
                         .fleetFont(.caption)

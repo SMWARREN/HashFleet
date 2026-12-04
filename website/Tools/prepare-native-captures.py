@@ -15,11 +15,12 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = (
-    "mac-overview", "mac-workshop", "mac-office", "mac-supra", "mac-network",
+    "mac-overview", "mac-overview-full", "mac-miner", "mac-miner-full", "mac-network",
     "mac-energy", "mac-achievements", "mac-reports", "mac-backup", "mac-settings", "mac-about",
-    "ios-fleet", "ios-current", "ios-settings", "ios-fleet-settings", "ios-miners", "ios-office", "ios-about",
+    "ios-fleet", "ios-fleet-full", "ios-menu", "ios-settings", "ios-fleet-settings", "ios-miners", "ios-miner", "ios-about",
 )
-VERSION = "20261025"
+REFRESHED_AT = "2026-12-01"
+VERSION = REFRESHED_AT.replace("-", "")
 
 
 def digest(data: bytes) -> str:
@@ -67,8 +68,8 @@ def main() -> None:
             raise ValueError(f"Capture receipt changed: {name}")
         captures.append(capture)
     manifest = {
-        "capturedAt": "2026-10-25",
-        "mode": "Actual current native apps, isolated --ui-testing --demo sample data",
+        "refreshedAt": REFRESHED_AT,
+        "mode": "Reviewed native build captures with sample data and isolated test fixtures",
         "encoding": "Lossless WebP. Decoded 8-bit RGBA bytes equal the original native PNG capture.",
         "captures": captures,
     }

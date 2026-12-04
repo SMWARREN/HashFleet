@@ -44,7 +44,9 @@ struct OpenFleetIntent: OpenIntent {
     @Parameter(title: "Destination", default: .fleet)
     var target: FleetDestination
 
-    init() {}
+    init() {
+        target = .fleet
+    }
 
     @MainActor func perform() async throws -> some IntentResult {
         FleetSystemNavigation.request()
@@ -95,9 +97,8 @@ struct FleetSystemSummaryReader {
 
     func summary(now: Date) -> String {
         guard defaults.bool(forKey: FleetSystemIntegration.widgetSharingKey) else {
-            return "Fleet summary sharing is off. Enable"
-                + " Share with Widgets in Hash Fleet to read"
-                + " the last saved summary."
+            return "Fleet summary sharing is off. In Hash Fleet, open App Settings, then Widgets,"
+                + " and turn on Share fleet readings."
         }
         return FleetSystemSummaryFormatter.format(load(), now: now)
     }

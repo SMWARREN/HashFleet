@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import Icon from './Icon'
 import { watchCaptureFor, watchScreens } from '../lib/watchScreens'
 import type { WatchScreenId } from '../lib/watchScreens'
+import { useWalkthroughOutlineControls } from './AppDemos'
+import type { WalkthroughOutlineProps } from './AppDemos'
 import './watch.css'
 
 function WatchFrame({ children }: Readonly<{ children: ReactNode }>) {
@@ -11,10 +13,11 @@ function WatchFrame({ children }: Readonly<{ children: ReactNode }>) {
 
 export function WatchPreview() {
   const capture = watchCaptureFor('watch-fleet')
-  return <WatchFrame><img src={capture.src} width={capture.width} height={capture.height} alt="Actual Apple Watch app in demo mode, with fictional fleet readings" decoding="async" /></WatchFrame>
+  return <WatchFrame><img src={capture.src} width={capture.width} height={capture.height} alt="Hash Fleet dashboard on Apple Watch" decoding="async" /></WatchFrame>
 }
 
-export default function WatchDemo() {
+export default function WatchDemo({ outlineControls }: WalkthroughOutlineProps) {
+  const { showTargets, onToggleTargets } = useWalkthroughOutlineControls(outlineControls)
   const [screenId, setScreenId] = useState<WatchScreenId>('watch-fleet')
   const [history, setHistory] = useState<WatchScreenId[]>([])
   const [failed, setFailed] = useState(false)
@@ -22,6 +25,7 @@ export default function WatchDemo() {
   const current = watchScreens.findIndex(item => item.id === screenId)
   const screen = watchScreens[current]
   const capture = watchCaptureFor(screen.id)
+  const target = screen.target
 
   function navigate(next: WatchScreenId, focusHeading = false) {
     if (next === screenId) return
@@ -53,8 +57,11 @@ export default function WatchDemo() {
       <p className="watch-browser-note"><Icon name="info" size={16} /> Five real captures. Tour buttons change the image, not a device. No network scan, miner connection or settings change happens here.</p>
     </div>
     <div className="watch-tour-viewer">
-      <div className="watch-capture-label"><span><span className="watch-sample-dot" /> NATIVE WATCH CAPTURES</span><small>NOV 4, 2026 · SAMPLE DATA</small></div>
-      <div className="watch-display-stage"><WatchFrame>{failed ? <span className="watch-load-error" role="alert">This Watch capture could not be loaded.<button onClick={() => setFailed(false)}>Reload capture</button></span> : <><img key={capture.id} src={capture.src} width={capture.width} height={capture.height} alt={`Actual native Apple Watch app: ${screen.label}. Sample data.`} decoding="async" onError={() => setFailed(true)} data-watch-capture={capture.id} />{screen.target && <button className="watch-hotspot" aria-label={`Watch walkthrough: ${screen.target.label}`} data-watch-target={screen.target.id} onClick={() => navigate(screen.target!.id, true)} style={{ left: `${screen.target.x}%`, top: `${screen.target.y}%`, width: `${screen.target.width}%`, height: `${screen.target.height}%` }}><span className="capture-sr-only">{screen.target.label}</span></button>}</>}</WatchFrame></div>
+      <div className="watch-capture-label"><span><span className="watch-sample-dot" /> NATIVE WATCH CAPTURES</span><button className="watch-target-toggle" aria-pressed={showTargets} onClick={onToggleTargets}>Clickable areas</button></div>
+      <div className="watch-display-stage"><WatchFrame>{failed ? <span className="watch-load-error" role="alert">This Watch capture could not be loaded.<button onClick={() => setFailed(false)}>Reload capture</button></span> : <span className={showTargets ? 'watch-screen watch-screen--targets' : 'watch-screen'}>
+        <img key={capture.id} src={capture.src} width={capture.width} height={capture.height} alt={`Actual native Apple Watch app: ${screen.label}. Sample data.`} decoding="async" onError={() => setFailed(true)} data-watch-capture={capture.id} />
+        {target && <button className="watch-hotspot" aria-label={`Watch walkthrough: ${target.label}`} data-watch-target={target.id} onClick={() => navigate(target.id, true)} style={{ left: `${target.x}%`, top: `${target.y}%`, width: `${target.width}%`, height: `${target.height}%` }}><span className="capture-sr-only">{target.label}</span></button>}
+      </span>}</WatchFrame></div>
       <div className="watch-screen-status" role="status" aria-live="polite" aria-atomic="true"><span className="watch-screen-count">{current + 1} / {watchScreens.length}</span><h4 ref={heading} tabIndex={-1}>{screen.label}</h4><p>{screen.description}</p></div>
       <div className="watch-tour-controls"><button onClick={back} disabled={!history.length}><Icon name="chevron" size={15} className="watch-back-icon" /> Back</button><button onClick={reset}>Reset tour</button><button onClick={() => navigate(watchScreens[current + 1].id)} disabled={current === watchScreens.length - 1}>Next screen <Icon name="chevron" size={15} /></button></div>
       <details className="native-transcript"><summary>Read this Watch screen’s description</summary><p>{screen.transcript}</p></details>

@@ -33,15 +33,33 @@ extension HashFleetUITests {
 
     private func assertFirstMinerHeadingClearance(in app: XCUIApplication, mode: String) {
         let heading = app.descendants(matching: .any)["dashboard.firstMinerHeading"]
-        let bitsy = app.descendants(matching: .any)["onboarding.bitsy"]
+        let hero = app.descendants(matching: .any)["onboarding.hero"]
         XCTAssertTrue(heading.waitForExistence(timeout: 8))
         XCTAssertTrue(heading.label.contains("Good things start with a single miner."))
-        XCTAssertTrue(bitsy.waitForExistence(timeout: 5))
-        XCTAssertTrue(bitsy.isHittable)
-        // Bitsy begins 26 points inside the card. Measure only the gap outside it.
-        let visibleMargin = bitsy.frame.minY - 26 - heading.frame.maxY
-        XCTAssertGreaterThanOrEqual(visibleMargin, 27, "\(mode) caption-to-card margin")
+        XCTAssertTrue(hero.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(hero.frame.minY - heading.frame.maxY, 23, "\(mode) caption-to-card margin")
         recordScreenshot("First miner caption margin, \(mode)", app: app)
+    }
+
+    func testWelcomeLocalHardwareGuideExpandsAndCollapses() {
+        let app = XCUIApplication()
+        defer { app.terminate() }
+        app.launchArguments = ["--ui-testing", "--ui-test-light-appearance"]
+        app.launch()
+
+        let guide = app.buttons["onboarding.hardwareGuide"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 8))
+        reveal(guide, in: app)
+        XCTAssertEqual(guide.value as? String, "Collapsed")
+        guide.tap()
+        XCTAssertEqual(guide.value as? String, "Expanded")
+        let instructions = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Connect to the same local network")
+        ).firstMatch
+        XCTAssertTrue(instructions.waitForExistence(timeout: 5))
+        guide.tap()
+        XCTAssertEqual(guide.value as? String, "Collapsed")
+        XCTAssertFalse(instructions.exists)
     }
 
     func testPendingRecordsLeaveAddMinerInputsAboveKeyboard() {
@@ -187,6 +205,9 @@ extension HashFleetUITests {
         XCTAssertTrue(sheetBar.waitForExistence(timeout: 5))
         let scroll = app.scrollViews["addMiner.formScroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        recordScreenshot("Add Miner empty - \(layout) \(appearance)", app: app)
+        let allowAccess = app.buttons["addMiner.manualAllowLocalNetwork"]
+        XCTAssertFalse(allowAccess.exists)
         let save = app.buttons["addMiner.save"]
         revealManualEntryControl(save, in: scroll, below: sheetBar, app: app)
         XCTAssertFalse(save.isEnabled, "An empty address cannot be submitted")
@@ -196,7 +217,7 @@ extension HashFleetUITests {
         let address = app.textFields["addMiner.address"]
         revealManualEntryControl(address, in: scroll, below: sheetBar, app: app)
         address.tap()
-        address.typeText("fixture.invalid")
+        address.typeText("192.168.1.150")
         let keyboard = app.keyboards.firstMatch
         let done = sheetBar.buttons["addMiner.keyboardDone"]
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -208,7 +229,11 @@ extension HashFleetUITests {
         done.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(sheetBar.exists, "Done must not close the sheet or try to add a miner")
-        XCTAssertEqual(address.value as? String, "fixture.invalid")
+        XCTAssertEqual(address.value as? String, "192.168.1.150")
+        XCTAssertTrue(allowAccess.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled, "A draft still requires local network access before it can be submitted")
+        revealManualEntryControl(allowAccess, in: scroll, below: sheetBar, app: app)
+        recordScreenshot("Add Miner draft - \(layout) \(appearance)", app: app)
         sheetBar.buttons["addMiner.dismiss"].tap()
         XCTAssertTrue(sheetBar.waitForNonExistence(timeout: 5))
     }

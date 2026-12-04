@@ -30,20 +30,23 @@ struct DashboardView: View {
     @State var showsFleetDetails = false
     @State var minerExpansion: [UUID: Bool] = [:]
     @State var numberFirstCompactCards = true
-    @AppStorage("dashboard.responsiveColumnLimit") var macMinerColumns = 0
+    private static let macMinerColumnLimitKey = "dashboard.responsiveColumnLimit"
+    @AppStorage(DashboardView.macMinerColumnLimitKey) var macMinerColumns = 0
     @State var minerSettingsRoute: DashboardMinerSettingsRoute?
     @State var minerTuningSessionDevice: MinerDevice?
     @State var minerXMRigControlDevice: MinerDevice?
     @State var pendingPageDestination: DashboardPageDestination?
     @State private var appearanceToggle = 0
     @State var confirmingDeleteAll = false
+    @State var showingMinerActions = false
+    @State private var reviewDeleteAfterMinerActions = false
     /// Tour previews finish their lesson before showing a celebration. Settings previews and
     /// real notification celebrations preserve the current screen under the app-wide window.
     @State var pendingCelebrationPreview: FleetCelebration.Kind?
     @Namespace var minerTransitionNamespace
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     #if !os(macOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
     #endif
     var usesCompactHorizontalLayout: Bool {
         #if os(macOS)
@@ -59,19 +62,21 @@ struct DashboardView: View {
 
     var dashboardMode: FleetPreferences.DashboardMode { guidedDemo && !guidedEssentials ? .full : store.preferences.dashboardMode }
 
-    /// The new layout is scoped to the phone review build or the offline simulator fixture.
+    var usesDemoDashboardPresentation: Bool { store.isDemo && !store.isPoolIconDemo && !guidedDemo && !NumberFirstPreview.overview }
+
+    /// Live and sample fleets use the same compact phone layout.
     var usesNumberFirstOverview: Bool {
         #if os(macOS)
         !store.isPoolIconDemo && (!guidedDemo || guidedEssentials)
         #else
-        (guidedEssentials || (store.isDemo ? NumberFirstPreview.overview : NumberFirstPreview.usesLivePhoneLayouts))
+        (guidedEssentials || NumberFirstPreview.usesLivePhoneLayouts || NumberFirstPreview.overview)
             && !store.isPoolIconDemo && (!guidedDemo || guidedEssentials) && usesCompactHorizontalLayout
         #endif
     }
 
     /// Use the same size for overview text and for layout branches in DashboardView itself.
     var overviewTypeSize: DynamicTypeSize {
-        usesNumberFirstOverview && store.isDemo ? min(dynamicTypeSize, .xLarge) : dynamicTypeSize
+        usesNumberFirstOverview && store.isDemo && !usesDemoDashboardPresentation ? min(dynamicTypeSize, .xLarge) : dynamicTypeSize
     }
 
     init(
@@ -88,7 +93,46 @@ struct DashboardView: View {
         self.startupReady = startupReady
         self.onToggleSidebar = onToggleSidebar
         self.onSelectSidebarDestination = onSelectSidebarDestination
+        _macMinerColumns = AppStorage(wrappedValue: 0, Self.macMinerColumnLimitKey, store: store.defaults)
     }
+
+    #if DEBUG
+    /// Seeds presentation state for offline evaluation. Production code never calls this.
+    init(
+        store: FleetStore,
+        insights: MiningInsightsStore,
+        startupReady: Bool,
+        onToggleSidebar: (() -> Void)? = nil,
+        onSelectSidebarDestination: ((FleetSidebarDestination) -> Void)? = nil,
+        seededRemoval: MinerDevice? = nil,
+        seededTuningDevice: MinerDevice? = nil,
+        seededXMRigDevice: MinerDevice? = nil,
+        seededSettings: DashboardMinerSettingsRoute? = nil,
+        showingAddMiner: Bool = false,
+        showingSettings: Bool = false,
+        showingSupport: Bool = false,
+        showingAbout: Bool = false,
+        showsSearch: Bool = false,
+        searchText: String = ""
+    ) {
+        self.store = store
+        self.insights = insights
+        self.startupReady = startupReady
+        self.onToggleSidebar = onToggleSidebar
+        self.onSelectSidebarDestination = onSelectSidebarDestination
+        _macMinerColumns = AppStorage(wrappedValue: 0, Self.macMinerColumnLimitKey, store: store.defaults)
+        _minerToRemove = State(initialValue: seededRemoval)
+        _minerTuningSessionDevice = State(initialValue: seededTuningDevice)
+        _minerXMRigControlDevice = State(initialValue: seededXMRigDevice)
+        _minerSettingsRoute = State(initialValue: seededSettings)
+        _showingAddMiner = State(initialValue: showingAddMiner)
+        _showingSettings = State(initialValue: showingSettings)
+        _showingSupport = State(initialValue: showingSupport)
+        _showingAbout = State(initialValue: showingAbout)
+        _showsSearch = State(initialValue: showsSearch)
+        _searchText = State(initialValue: searchText)
+    }
+    #endif
 
     var body: some View {
         GeometryReader { viewport in
@@ -97,22 +141,21 @@ struct DashboardView: View {
                     // Bound the compact preview only. Toolbar and presentations stay at the system size.
                     .environment(\.dynamicTypeSize, overviewTypeSize)
             }
+            .id(store.isDemo)
+            .id(store.isPoolIconDemo)
             .fleetPauseUpdatesOnScroll(store: store)
             .coordinateSpace(name: "dashboardScroll")
-            .background(FleetTheme.canvas)
+            .background { dashboardBackground }
             .foregroundStyle(FleetTheme.ink)
             .fleetAppNavigation { $0.navigationTitle(FleetLayout.isMac ? "Overview" : "Hash Fleet") }
             .fleetPerformanceScreen("Fleet")
-            .confirmationDialog(
-                "Delete all \(store.devices.count) miners?",
-                isPresented: $confirmingDeleteAll,
-                titleVisibility: .visible
-            ) {
-                Button("Delete all miners", role: .destructive) { store.removeAllMiners() }
-                    .accessibilityIdentifier("dashboard.confirmDeleteAllMiners")
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes every miner and its saved history from Hash Fleet. The miners themselves are not changed.")
+            .sheet(isPresented: $confirmingDeleteAll) {
+                FleetDeleteAllConfirmation(store: store)
+            }
+            .sheet(isPresented: $showingMinerActions, onDismiss: finishMinerActions) {
+                DashboardMinerActionsSheet(store: store, onSetExpanded: setMinerCardsExpanded) {
+                    reviewDeleteAfterMinerActions = true
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -135,6 +178,8 @@ struct DashboardView: View {
                 showingSupport = false
                 showingFeatureTour = false
                 showingSideMenu = false
+                confirmingDeleteAll = false
+                dismissMinerActions()
                 showingEnergy = false
                 showingNetwork = false
                 showingReports = false
@@ -169,7 +214,8 @@ struct DashboardView: View {
                                 // The notification window sits above sheets. Keep Settings and
                                 // its current scroll position underneath the illustrated popup.
                                 FleetCelebrationPreview.request(kind: kind)
-                            }
+                            },
+                            showPoolIconDemo: { showingSettings = false }
                         )
                     }
                     .fleetPageSheet()
@@ -218,51 +264,7 @@ struct DashboardView: View {
                     .fleetPageSheet()
             }
             .fleetPagePresentation(isPresented: $showingSideMenu) {
-                FleetPageNavigationStack {
-                    FleetSidebarView(
-                        selection: Binding(
-                            get: { nil },
-                            set: { dest in
-                                guard let dest else { return }
-                                switch dest {
-                                case .overview:
-                                    routeToDashboardPage(.overview)
-                                case .miner(let id):
-                                    routeToDashboardPage(.miner(id))
-                                case .network:
-                                    routeToDashboardPage(.network)
-                                case .energy:
-                                    routeToDashboardPage(.energy)
-                                case .achievements:
-                                    routeToDashboardPage(.achievements)
-                                case .reports:
-                                    routeToDashboardPage(.reports)
-                                case .backup:
-                                    routeToDashboardPage(.backup)
-                                case .monitoring, .preferences:
-                                    routeToDashboardPage(.settings)
-                                case .about:
-                                    routeToDashboardPage(.about)
-                                case .support:
-                                    routeToDashboardPage(.support)
-                                }
-                            }
-                        ),
-                        store: store,
-                        insights: insights,
-                        showingAddMiner: $showingAddMiner,
-                        onRefresh: {
-                            Task { await refreshDashboard() }
-                        }
-                    )
-                    .navigationTitle("Fleet Menu")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showingSideMenu = false }
-                        }
-                    }
-                }
-                .fleetPageSheet()
+                fleetMenu { Task { await refreshDashboard() } }
             }
             .fleetPagePresentation(isPresented: $showingEnergy) {
                 FleetPageNavigationStack {
@@ -322,17 +324,28 @@ struct DashboardView: View {
                 // An explicit app preference change becomes the new baseline, never a side effect of a card tap.
                 minerExpansion.removeAll()
             }
-            .alert("Remove miner?", isPresented: removeMinerAlertPresented) {
-                Button("Cancel", role: .cancel) { minerToRemove = nil }
-                Button("Remove", role: .destructive) {
-                    if let minerToRemove { store.remove(minerToRemove) }
-                    minerToRemove = nil
-                }
-            } message: {
-                Text(
-                    "This removes \(minerToRemove?.name ?? "the miner") from Hash Fleet. " +
-                        "Your hardware and its settings are not changed."
-                )
+            .sheet(item: $minerToRemove) { device in
+                MinerRemoveConfirmation(store: store, device: device)
+            }
+        }
+    }
+
+    func dismissMinerActions() {
+        reviewDeleteAfterMinerActions = false
+        showingMinerActions = false
+    }
+
+    private func finishMinerActions() {
+        guard reviewDeleteAfterMinerActions else { return }
+        reviewDeleteAfterMinerActions = false
+        guard !store.isDemo, !store.devices.isEmpty else { return }
+        confirmingDeleteAll = true
+    }
+
+    private func setMinerCardsExpanded(_ expanded: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            for device in store.visibleDevices {
+                minerExpansion[device.id] = expanded
             }
         }
     }
@@ -354,7 +367,7 @@ struct DashboardView: View {
             if showsSearch {
                 minerSearch
             } else {
-                FleetHeaderTitle()
+                FleetHeaderTitle(colorScheme: store.preferences.appearance.colorScheme ?? colorScheme)
                     .accessibilityIdentifier("dashboard.title")
             }
         }
@@ -435,22 +448,7 @@ extension DashboardView {
                 .accessibilityIdentifier("dashboard.deleteAllMiners")
             }
             Divider()
-            Menu {
-                ForEach(FleetPreferences.DashboardMode.allCases) { mode in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            store.preferences.dashboardMode = mode
-                        }
-                    } label: {
-                        Label(mode.title, systemImage: store.preferences.dashboardMode == mode ? "checkmark" : "circle")
-                    }
-                }
-            } label: {
-                Label(
-                    "Dashboard View: \(store.preferences.dashboardMode.title)",
-                    systemImage: "rectangle.3.group"
-                )
-            }
+            dashboardViewModeMenu
             Menu {
                 Button {
                     store.preferences.appearance = .system
@@ -469,10 +467,11 @@ extension DashboardView {
                 }
             } label: {
                 Label(
-                    "Appearance: \(store.preferences.appearance.title)",
+                    "Appearance",
                     systemImage: store.preferences.appearance == .system ? "circle.righthalf.filled" : (colorScheme == .dark ? "moon" : "sun.max")
                 )
             }
+            .accessibilityValue(store.preferences.appearance.title)
         } label: {
             settingsToolbarIcon
                 .foregroundStyle(FleetTheme.ink)
@@ -531,15 +530,6 @@ extension DashboardView {
             try? await Task.sleep(for: .milliseconds(400))
             FleetCelebrationPreview.request(kind: kind)
         }
-    }
-
-    private var removeMinerAlertPresented: Binding<Bool> {
-        Binding(
-            get: { minerToRemove != nil },
-            set: { isPresented in
-                if !isPresented { minerToRemove = nil }
-            }
-        )
     }
 
     private func refreshDashboard() async {

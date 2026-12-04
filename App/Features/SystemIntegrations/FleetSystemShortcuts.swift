@@ -8,19 +8,21 @@ struct FleetSystemShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenFleetIntent(),
             phrases: [
+                "Open my fleet in \(.applicationName)",
                 "Open \(.applicationName) fleet",
                 "Show \(.applicationName) fleet"
             ],
             shortTitle: "Open Hash Fleet",
-            systemImageName: "arrow.up.forward.app"
+            systemImageName: "fan.fill"
         )
         AppShortcut(
             intent: GetLastSavedFleetSummaryIntent(),
             phrases: [
+                "Read my last saved fleet summary in \(.applicationName)",
                 "Get the last saved \(.applicationName) fleet summary",
                 "Read my last saved \(.applicationName) fleet summary"
             ],
-            shortTitle: "Last saved fleet",
+            shortTitle: "Saved fleet summary",
             systemImageName: "gauge.with.dots.needle.67percent"
         )
         AppShortcut(
@@ -39,7 +41,7 @@ struct FleetSystemShortcuts: AppShortcutsProvider {
                 "Set \(.applicationName) miner \(\.$target) frequency"
             ],
             shortTitle: "Set miner frequency",
-            systemImageName: "waveform"
+            systemImageName: "speedometer"
         )
         AppShortcut(
             intent: SetFleetMinerFanSpeedIntent(),

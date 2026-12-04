@@ -9,6 +9,8 @@ struct FleetGlancePreviewCard: View {
     var showsDetails: Bool
     /// A fixed reference date is useful for deterministic preview and boundary validation.
     var referenceDate: Date?
+    /// Widgets follow the appearance, while Live Activity keeps its dark inset.
+    var usesWidgetAppearance = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.redactionReasons) private var redactionReasons
 
@@ -22,12 +24,17 @@ struct FleetGlancePreviewCard: View {
             : presentation.redactedAccessibilitySummary
     }
 
+    private var ink: Color { usesWidgetAppearance ? FleetTheme.ink : FleetTheme.panelInk }
+    private var secondary: Color { usesWidgetAppearance ? FleetTheme.secondary : FleetTheme.panelSecondary }
+    private var accent: Color { usesWidgetAppearance ? FleetTheme.accent : FleetTheme.panelAccent }
+    private var surface: Color { usesWidgetAppearance ? FleetTheme.canvas : FleetTheme.soloSurface }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 Text(presentation.badge)
                     .font(FleetTheme.mono(12).weight(.semibold))
-                    .foregroundStyle(FleetTheme.panelAccent)
+                    .foregroundStyle(accent)
                 Spacer(minLength: 8)
                 FleetBrandMark(size: 26)
             }
@@ -35,10 +42,10 @@ struct FleetGlancePreviewCard: View {
                 Text(presentation.rate)
                     .font(.system(size: 40, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(FleetTheme.panelInk)
+                    .foregroundStyle(ink)
                 Text(presentation.rateUnit)
                     .fleetFont(.subheadline, weight: .medium, design: .rounded)
-                    .foregroundStyle(FleetTheme.panelSecondary)
+                    .foregroundStyle(secondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -50,21 +57,21 @@ struct FleetGlancePreviewCard: View {
                     systemImage: "fan"
                 )
                 .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.panelSecondary)
+                .foregroundStyle(secondary)
             }
             Text(presentation.status)
                 .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.panelSecondary)
+                .foregroundStyle(secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if presentation.hasMiners {
                 Label(glance.updatedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                     .fleetFont(.caption2, design: .monospaced)
-                    .foregroundStyle(FleetTheme.panelSecondary)
+                    .foregroundStyle(secondary)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FleetTheme.soloSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(FleetTheme.controlBorder.opacity(0.45))
@@ -99,15 +106,15 @@ struct FleetGlancePreviewCard: View {
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.panelAccent)
+                .foregroundStyle(accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(value)
                     .fleetFont(.subheadline, weight: .semibold)
                     .monospacedDigit()
-                    .foregroundStyle(FleetTheme.panelInk)
+                    .foregroundStyle(ink)
                 Text(caption)
                     .fleetFont(.caption2)
-                    .foregroundStyle(FleetTheme.panelSecondary)
+                    .foregroundStyle(secondary)
             }
         }
     }

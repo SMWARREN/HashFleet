@@ -91,6 +91,10 @@ hashfleet logo
 layout that fits the terminal width. It prints a single snapshot into normal
 scrollback, including in shallow panes. Redirected output stays plain, JSON stays
 unchanged, and `NO_COLOR=1` disables styling while retaining the ASCII logo.
+When `status` starts discovery in a terminal, it announces the scan, reports how
+many addresses it has checked, and shows how many miners it found. These notices
+go to standard error and are omitted for JSON or redirected output.
+
 Redirected output defaults to status mode.
 `watch` requires an interactive terminal; `--interval` accepts 5–3600 seconds.
 `--demo` uses explicitly labeled samples without reading the fleet store or contacting
@@ -119,4 +123,3 @@ xcodebuild -project HashFleet.xcodeproj -scheme HashFleet \
 ```
 
 The UI tests use isolated preferences, demo data, and an in-process HTTP fixture bound only to `127.0.0.1`. They do not contact real miners. Use loopback fixtures and mocks for testing. Do not run mutation tests against physical miners without explicit permission.
-

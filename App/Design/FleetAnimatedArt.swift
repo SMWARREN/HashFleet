@@ -76,6 +76,7 @@ struct FleetAnimatedArt: View {
 struct FleetLoadAnimatedArt: View {
     let loop: FleetArtLoop
     let size: CGSize
+    var verticalCrop: CGFloat = 0
     var isEnabled = true
     var isForcePlaying = false
     var accessibilityIdentifier: String?
@@ -101,10 +102,11 @@ struct FleetLoadAnimatedArt: View {
 
     var body: some View {
         Color.clear
-            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: max(0, size.height - 2 * verticalCrop))
             .overlay {
                 FleetAnimatedArt(loop, size: size, isPlaying: shouldPlay && (isSpinning || isForcePlaying))
             }
+            .clipped()
             .contentShape(Rectangle())
             .onTapGesture { if canAnimate { manualSpins += 1 } }
             // The art is decorative, but because tapping spins the fans it is exposed

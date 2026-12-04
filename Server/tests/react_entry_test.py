@@ -183,6 +183,14 @@ class ReactEntryTests(unittest.TestCase):
                 self.assertEqual(body, self.fixture.index)
                 self.assertNotIn('Location', headers)
 
+    def test_user_guide_has_its_own_directory_entry(self):
+        guide = (self.fixture.root / 'site/guide/index.html').read_bytes()
+        status, headers, body = self.fixture.request('/guide/')
+        self.assertEqual(status, 200)
+        self.assertEqual(body, guide)
+        self.assertNotEqual(body, self.fixture.index)
+        self.assertNotIn('Location', headers)
+
     def test_inherited_early_denials_gain_headers_without_losing_403(self):
         for route in ('/.env.local', '/.git/config'):
             with self.subTest(route=route):

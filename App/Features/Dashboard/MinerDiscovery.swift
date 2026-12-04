@@ -74,6 +74,39 @@ final class MinerDiscoveryCoordinator {
     }
 
     #if DEBUG
+    static func uiTestFixture() -> MinerDiscoveryCoordinator? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("--ui-testing"),
+              let scenario = arguments.first(where: { $0.hasPrefix("--ui-test-discovery=") }) else { return nil }
+        let localAddress = "192.0.2.10"
+        let hosts = ["192.0.2.41", "192.0.2.42"]
+        let candidates = [
+            MinerDiscoveryCandidate(address: hosts[0], name: "Workshop Gamma", model: "BM1370", detectedFamily: "bitaxe"),
+            MinerDiscoveryCandidate(address: hosts[1], name: "Office Gamma", model: "BM1370", detectedFamily: "bitaxe")
+        ]
+        switch scenario {
+        case "--ui-test-discovery=results", "--ui-test-discovery=empty":
+            let found = scenario.hasSuffix("results") ? candidates : []
+            return MinerDiscoveryCoordinator(
+                planProvider: { MinerDiscoveryScanPlan(localAddress: localAddress, hosts: hosts) },
+                runner: { _, _ in found }
+            )
+        case "--ui-test-discovery=unavailable":
+            return MinerDiscoveryCoordinator(planProvider: { nil }, runner: { _, _ in [] })
+        case "--ui-test-discovery=scanning":
+            // Present a partial result through the real progress callback without opening sockets.
+            let sample = Array(candidates.prefix(1))
+            let plan = MinerDiscoveryScanPlan(localAddress: localAddress, hosts: (1...254).map { "192.0.2.\($0)" })
+            return MinerDiscoveryCoordinator(planProvider: { plan }, runner: { _, progress in
+                progress(sample, 96)
+                try await Task.sleep(for: .seconds(60))
+                return sample
+            })
+        default:
+            return nil
+        }
+    }
+
     func setTestState(_ state: MinerDiscoveryState, candidates: [MinerDiscoveryCandidate] = []) {
         self.state = state
         self.candidates = candidates
@@ -357,6 +390,8 @@ struct MinerDiscoveryService: Sendable {
             info = MinerHTTPDrivers.parseAxeForge(data: decoded.raw, host: host).toMinerInfo(preservingFlatRaw: true)
         } else if MinerHTTPDrivers.isHarloOSShape(decoded.raw) {
             info = MinerHTTPDrivers.parseHarloOS(telemetry: decoded.raw, host: host).toMinerInfo(preservingFlatRaw: true)
+        } else if MinerHTTPDrivers.isThorOSShape(decoded.raw) {
+            info = MinerHTTPDrivers.thorOSDiscoveryInfo(decoded.raw, host: host)
         } else {
             info = decoded
         }
@@ -404,8 +439,10 @@ struct MinerDiscoveryService: Sendable {
                 return .found(match)
             }
             // If an HTTP server is alive on port 80 and returned 404/405/501 for /api/system/info,
-            // probe AxeForge (/api/status) and Harlo-OS (/api/telemetry).
-            if [404, 405, 501].contains(http.statusCode),
+            // probe AxeForge (/api/status), Harlo-OS (/api/telemetry) and ThorOS (/v2/device/info).
+            if MinerHTTPDrivers.shouldProbeAlternativeDiscovery(
+                statusCode: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type")
+            ),
                let fallbackMatch = try await probeAlternativeHTTPEndpoints(
                    host: host, transport: transport, timeout: timeout
                ) {
@@ -450,7 +487,7 @@ struct MinerDiscoveryService: Sendable {
         transport: Transport,
         timeout: TimeInterval
     ) async throws -> MinerDiscoveryCandidate? {
-        for path in ["/api/status", "/api/telemetry"] {
+        for path in MinerHTTPDrivers.alternativeDiscoveryPaths {
             try Task.checkCancellation()
             guard let url = URL(string: "http://\(host)\(path)") else { continue }
             var req = URLRequest(

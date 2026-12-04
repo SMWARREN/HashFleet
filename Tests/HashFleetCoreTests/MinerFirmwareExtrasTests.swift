@@ -79,6 +79,7 @@ struct MinerFirmwareExtrasTests {
         #expect(display.currentValue(in: ["mode": .string("clock"), "rotation": .integer(180)]) == 1)
         #expect(display.payload(2, document: ["rotation": .integer(180)])
                 == ["mode": .string("off"), "rotation": .integer(180)])
+        #expect(display.payload(2, document: ["rotation": .null]) == nil)
         let unit = try control("harloos", "unit")
         #expect(unit.currentValue(in: ["temperature_unit": .string("F")]) == 1)
         #expect(unit.payload(0) == ["unit": .string("C")])

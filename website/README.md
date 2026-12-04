@@ -4,13 +4,15 @@ The existing gold and graphite product site for `hashfleet.app`, built with Reac
 
 ## Current previews
 
-- **Mac:** 11 lossless captures from the actual primary Designed-for-iPad Mac app. Its real sidebar opens captured miner details, Network, Energy, Achievements, Reports, Backup, Settings and About.
-- **iPhone:** seven lossless captures from the actual current simulator app. Follow its gear menu, App settings, Fleet preferences and miner detail. There are no invented bottom tabs or global Settings restart.
-- **Apple Watch:** five unmodified native PNGs from submitted iOS/Watch build 20. The fourth product tab and hero Watch open a screen tour covering the fleet, miner readings, lower details, discovery empty state and manual setup. Step buttons, Next, history-aware Back, Reset and outlined captured navigation are interactive. Transcripts, current-step announcements and image-failure recovery support inspection. The pictured form does not accept an address or scan a network. Requires watchOS 26.5+ in the native product, not in this browser tour.
+- **Mac:** 11 lossless captures from the Mac app. Explore the fleet and Little Supra miner in Essentials and Full View, along with Network, Energy, Achievements, Reports, Backup, Settings and About.
+- **iPhone:** eight lossless captures from the iPhone simulator. Explore the fleet in Essentials and Full View, the Fleet Menu, miner cards and detail, App settings, Fleet preferences and About.
+- **Apple Watch:** five original native PNGs show the fleet, miner readings, miner health, discovery results and manual setup. Step buttons, Next, history-aware Back, Reset and outlined captured navigation are interactive. Transcripts, current-step announcements and image-failure recovery support inspection. The native app requires watchOS 26.5+.
 - **CLI:** an allowlisted browser simulation backed by output captured from the actual current `hashfleet` binary. Colored status, the transparent pixel logo, `--details`, full `--json` and native help use current binary captures. `hashfleet watch --demo` opens a keyboard-and-button dashboard: select miners, inspect four detail sections, navigate five settings sections, pause/resume, sort, view the logo, and quit back to the same command prompt. Command history and the existing suggestions remain interactive.
-- The hero reuses the same actual native images and real CLI status header. Original artwork, branding, light/dark themes, FAQ, keyboard tabs, modal focus handling and responsive layout remain.
+- The hero uses the same native images and opens the terminal walkthrough from the `hashfleet status` command preview.
 
 **The GUI previews are captured-screen walkthroughs, not native apps running in the browser.** Only outlined navigation, the screen picker and tour tools are active. Switches, add-miner, refresh, exports and hardware controls inside an image are not functional browser controls. Fit/enlarge, readable descriptions, Back and Reset support inspection without implying a live app stream.
+
+The Clickable areas setting controls outlines across the Mac, iPhone, and Apple Watch walkthroughs. Keyboard focus identifies the available navigation controls when the outlines are hidden.
 
 Every miner reading is fictional. Captured stale labels and timestamps remain unchanged, not recast as current telemetry. No discovery, miner connections, notifications, settings writes, file exports, restart, tuning or firmware operations occur. Terminal `help` and `clear` are explicitly browser-only utilities. Status input is restricted to documented syntax and reserved `*.invalid` sample hosts. Watch/settings commands use the native CLI’s built-in fictional demo fleet (`*.example`). Its settings remain preview-only, matching native `--demo`. Captured snapshot ages and readings are not live polling.
 
@@ -141,7 +143,7 @@ The React-entry update was published at 05:55 UTC on October 25, 2026. Its 134 u
 
 ### Capture provenance
 
-`src/lib/native-captures.json` records source PNG, published WebP and decoded RGBA SHA-256, full dimensions and byte counts. Reviewed source PNGs remain in private local task evidence, not the website. With those screenshots available:
+`src/lib/native-captures.json` records the tour refresh date and each capture's source PNG, published WebP and decoded RGBA SHA-256, full dimensions and byte count. Stage the reviewed source PNGs under their manifest IDs before verifying:
 
 ```sh
 python3.12 -B Tools/prepare-native-captures.py --source /path/to/reviewed/native-pngs --verify
@@ -149,7 +151,7 @@ python3.12 -B Tools/prepare-native-captures.py --source /path/to/reviewed/native
 
 The tool requires ImageMagick. Preparing new lossless derivatives also requires `cwebp`. It compares exact decoded 8-bit RGBA bytes and never repaints or rearranges app content.
 
-The separate `src/lib/watch-captures.json` preserves all five original Watch PNG hashes and dimensions, tied to native release revision `a10fec115ba3f74ceed100f023eb235d4a009cd1`. `Tools/prepare-watch-captures.py --source /path/to/native-watch-attachments --verify` checks exact source/public byte identity. No image model was needed: genuine app captures already existed. CSS supplies only the decorative Watch case and strap. Captured times, sample-data notices, stale/empty labels and app pixels are unchanged. The local Watch suite checks real served bytes, tour controls, keyboard/focus, both themes at 320/390/768/1024/1440px, reduced motion and a separate deliberately invalid-image fixture. Public normal-operation checks do not intercept responses.
+`src/lib/watch-captures.json` records the refresh date, dimensions and SHA-256 of all five Watch PNGs. `Tools/prepare-watch-captures.py --source /path/to/native-watch-pngs --verify` compares the served files with the original PNGs staged under their manifest IDs. CSS supplies the decorative Watch case and strap. The local Watch suite checks served bytes, tour controls, keyboard navigation, both themes at 320, 390, 768, 1024 and 1440px, reduced motion and image load failures.
 
 The Watch tour is selected through the hero or Apple Watch tab. It does not add a new `/demo/watch` server route or alter the existing route/security policy.
 
