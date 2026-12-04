@@ -2,14 +2,99 @@
 """Offline release policy tests. No GitHub calls, signing, builds or publication."""
 import base64
 import copy
+import os
+import plistlib
 import re
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 import release as r
 from signing import decode_certificate
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class DirectMacPreparationContracts(unittest.TestCase):
+    def setUp(self):
+        # Drive the real preparation script without a build, signing tools, or network access.
+        scratch = os.environ.get('JCODE_SCRATCH_DIR') or os.environ.get('RUNNER_TEMP')
+        temp = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.stage = self.root / 'hashfleet-unsigned'
+        tools = self.root / 'tools'
+        tools.mkdir()
+        (self.root / 'version.txt').write_text('1.0.2\n')
+        (self.root / 'LICENSE').write_text('fixture license\n')
+        driver = tools / 'release-fixture'
+        driver.write_text(f'#!{sys.executable}\n' + '''import os, plistlib, shutil, sys
+from pathlib import Path
+
+tool = Path(sys.argv[0]).name
+args = sys.argv[1:]
+if tool == 'uname':
+    print({'-m': 'arm64', '-s': 'Darwin'}[args[0]])
+elif tool == 'git':
+    print(os.environ['RELEASE_SHA'])
+elif tool == 'xcodebuild':
+    derived = Path(args[args.index('-derivedDataPath') + 1])
+    contents = derived / 'Build/Products/Release/Hash Fleet.app/Contents'
+    contents.mkdir(parents=True)
+    prefix = 'PRODUCT_BUNDLE_IDENTIFIER='
+    bundle_id = next((arg[len(prefix):] for arg in args if arg.startswith(prefix)), 'app.hashfleet')
+    if os.environ['FORCE_STORE_ID'] == '1':
+        bundle_id = 'app.hashfleet'
+    (contents / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': bundle_id}))
+elif tool == 'ditto':
+    shutil.copytree(*args)
+elif tool == 'swift':
+    scratch = Path(args[args.index('--scratch-path') + 1])
+    products = scratch / 'products'
+    if '--show-bin-path' in args:
+        print(products)
+    else:
+        (products / 'GRDB_GRDB.bundle').mkdir(parents=True)
+        (products / 'hashfleet').write_text('fixture CLI')
+        notices = scratch / 'checkouts/GRDB.swift/LICENSE'
+        notices.parent.mkdir(parents=True)
+        notices.write_text('fixture notice')
+''')
+        driver.chmod(0o755)
+        for name in ('uname', 'git', 'xcodebuild', 'ditto', 'swift'):
+            (tools / name).symlink_to(driver.name)
+        self.env = {
+            'PATH': f'{tools}:{Path(sys.executable).parent}:/usr/bin:/bin', 'HOME': str(self.root),
+            'RUNNER_TEMP': str(self.root), 'RELEASE_VERSION': '1.0.2', 'RELEASE_SHA': 'a' * 40,
+        }
+
+    def prepare(self, *, force_store_id=False):
+        return subprocess.run(
+            ['/bin/bash', str(ROOT / 'Scripts/release/prepare.sh')], cwd=self.root,
+            env=dict(self.env, FORCE_STORE_ID='1' if force_store_id else '0'),
+            text=True, capture_output=True, timeout=20,
+        )
+
+    def test_direct_download_keeps_published_mac_identity_and_separate_cli(self):
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        app = self.stage / 'Hash Fleet.app'
+        info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+        self.assertEqual(info['CFBundleIdentifier'], 'app.hashfleet.mac')
+        self.assertFalse((app / 'Contents/MacOS/hashfleet').exists())
+        cli = self.stage / 'hashfleet-cli-1.0.2-macos-arm64'
+        self.assertTrue((cli / 'hashfleet').is_file())
+        self.assertTrue((cli / 'GRDB_GRDB.bundle').is_dir())
+        self.assertEqual((self.stage / 'source-sha.txt').read_text().strip(), self.env['RELEASE_SHA'])
+
+    def test_store_identity_is_rejected_before_preparing_cli_or_marking_stage_ready(self):
+        result = self.prepare(force_store_id=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('Direct-download Mac bundle must use app.hashfleet.mac', result.stderr)
+        self.assertFalse((self.stage / 'cli-build').exists())
+        self.assertFalse((self.stage / 'source-sha.txt').exists())
 
 
 class SigningInputContracts(unittest.TestCase):
