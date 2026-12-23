@@ -15,12 +15,19 @@ describe('addressable dialogs through the real site entry', () => {
     expect(html).toContain('<dialog class="site-dialog site-dialog--download" aria-labelledby="dialog-title">')
     expect(html).toContain('<h2 id="dialog-title">Download Hash Fleet</h2>')
     expect(html).toContain('aria-label="Close dialog" autofocus=""')
-    expect(html).toContain('Awaiting approval')
+    expect(html).toMatch(/data-download="mac-store"[^]*?href="https:\/\/apps\.apple\.com\/us\/app\/hash-fleet\/id6812623943\?platform=mac"/)
     expect(html).toContain('Hash Fleet FAQ.')
     if (pathname === '/demo/iphone' || pathname === '/demo/terminal') {
       const platform = pathname.split('/').at(-1)
       expect(html).toContain(`id="tab-${platform}" role="tab" aria-selected="true"`)
     }
+  })
+
+  it('links directly to the Mac App Store from the homepage without opening a dialog', () => {
+    const html = renderLocation('/', '')
+    expect(html).toContain('class="text-link hero-mac-release" href="https://apps.apple.com/us/app/hash-fleet/id6812623943?platform=mac"')
+    expect(html).toContain('Now on the Mac App Store')
+    expect(html).not.toContain('<dialog')
   })
 
   it('preserves the privacy dialog and contact content at #privacy', () => {

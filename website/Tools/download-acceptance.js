@@ -1,6 +1,7 @@
 // Real browser acceptance with request isolation, never mocked/fulfilled responses.
 async (page) => {
   const origin = __DOWNLOAD_ORIGIN__
+  const macAppStoreUrl = 'https://apps.apple.com/us/app/hash-fleet/id6812623943?platform=mac'
   const requestIsolation = await (__DOWNLOAD_NETWORK_INSTALL__)(page, origin)
   const checks = []
   const browserErrors = []
@@ -40,9 +41,10 @@ async (page) => {
     check(!layout.pageOverflow && !layout.dialogOverflow, `${width}x${height}: no horizontal page/dialog overflow`)
     check(layout.bounds.x >= 0 && layout.bounds.x + layout.bounds.width <= width + 1 && layout.bounds.y >= 0 && layout.bounds.y + layout.bounds.height <= height + 1, `${width}x${height}: dialog stays inside viewport`)
     check(JSON.stringify(layout.sectionOrder) === JSON.stringify(['App Store', 'Native Mac', 'Terminal CLI']), `${width}x${height}: compact App Store-first section order`)
-    check(await page.locator('[data-download="mac-store"] a, [data-download="mac-store"] button').count() === 0, `${width}x${height}: pending Mac Store has no download action`)
-    const pendingText = await page.locator('[data-download="mac-store"]').innerText()
-    check(pendingText.includes('Awaiting approval') && pendingText.includes('not yet released'), `${width}x${height}: native Mac approval is explicit`)
+    const macStore = page.locator('[data-download="mac-store"]')
+    check(await macStore.getByRole('link', { name: 'Download on the Mac App Store', exact: true }).count() === 1, `${width}x${height}: native Mac Store has a download action`)
+    const macText = await macStore.innerText()
+    check(macText.includes('Native Mac app · macOS 14+') && !/awaiting approval|not yet released|iPad/i.test(macText), `${width}x${height}: native Mac compatibility is explicit without stale approval copy`)
     check((await page.locator('.download-options').innerText()).includes('Apple Watch included with the iOS app · watchOS 26.5+'), `${width}x${height}: Watch inclusion and compatibility are clear`)
     check(!/Designed for iPad|iPad version on Mac|unsigned/i.test(await page.locator('.download-options').innerText()), `${width}x${height}: no misleading native Mac or signing copy`)
     for (const selector of ['.dialog-close', '.download-options a']) {
@@ -57,6 +59,7 @@ async (page) => {
     }
     const links = await page.locator('.download-options a').evaluateAll(items => items.map(item => ({ label: item.textContent.trim(), href: item.href, target: item.target, rel: item.rel })))
     check(links[0].href === 'https://apps.apple.com/us/app/hash-fleet/id6812623943', `${width}x${height}: first action is the released iOS listing`)
+    check(links[1].href === macAppStoreUrl, `${width}x${height}: second action selects the verified Mac storefront`)
     check(links.find(link => link.label.startsWith('Download .zip'))?.href === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/HashFleet-macos-arm64.zip', `${width}x${height}: native Mac points at real ZIP alias`)
     check(links.find(link => link.label.startsWith('Download .tar.gz'))?.href === 'https://github.com/SMWARREN/HashFleet/releases/latest/download/hashfleet-cli-macos-arm64.tar.gz', `${width}x${height}: CLI points at separate real tarball alias`)
     check(links.some(link => link.label.startsWith('Checksums') && link.href.endsWith('/SHA256SUMS.txt')), `${width}x${height}: checksum manifest is discoverable`)
@@ -66,6 +69,9 @@ async (page) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(origin)
   await page.waitForLoadState('networkidle')
+  const heroLink = page.locator('.hero-section').getByRole('link', { name: 'Now on the Mac App Store', exact: true })
+  check(await heroLink.isVisible() && await heroLink.getAttribute('href') === macAppStoreUrl, 'Homepage announcement links to the native Mac storefront')
+  check(await heroLink.getAttribute('target') === '_blank' && await heroLink.getAttribute('rel') === 'noopener noreferrer', 'Homepage announcement preserves external-link boundaries')
   const invoker = page.locator('header.site-header').getByRole('button', { name: 'Get Hash Fleet', exact: true })
   await invoker.click()
   check(new URL(page.url()).hash === '#download', 'Homepage CTA updates the addressable fragment')
@@ -76,10 +82,13 @@ async (page) => {
   check(await page.locator('.download-options__footer a').last().evaluate(item => item === document.activeElement), 'Shift+Tab wraps to last dialog link')
   await page.keyboard.press('Tab')
   check(await page.locator('.dialog-close').evaluate(item => item === document.activeElement), 'Tab wraps to first dialog control')
+  let reachedMac = false
   for (let index = 0; index < 10; index++) {
     await page.keyboard.press('Tab')
     check(await page.evaluate(() => Boolean(document.activeElement?.closest('dialog[open]'))), `Tab ${index + 1}: focus remains contained`)
+    reachedMac ||= await page.evaluate(() => document.activeElement?.matches('[data-download="mac-store"] a'))
   }
+  check(reachedMac, 'Keyboard traversal reaches the Mac App Store link')
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('dialog[open]'))
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Get Hash Fleet')
