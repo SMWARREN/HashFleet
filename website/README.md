@@ -30,8 +30,8 @@ npm run dev
 
 The development preview listens only on loopback, port 4173. Open
 `http://127.0.0.1:4173/#download` for the interactive download dialog. It lists
-App Store first, distinguishes the native Mac App Store review state from the
-signed direct Mac download, and keeps the CLI a separate installation. Closing
+the iPhone/iPad and native Mac App Store options first, keeps the signed direct
+Mac download available, and keeps the CLI a separate installation. Closing
 the dialog returns to the existing homepage. This fragment needs no new server
 route. Store availability is a dated operational fact, not an automatic feed.
 
@@ -55,12 +55,15 @@ node Tools/run-download-acceptance.mjs http://127.0.0.1:4173
 node Tools/run-download-acceptance.mjs http://127.0.0.1:4174
 ```
 
-This runner keeps the 185 functional checks against real responses: all five
-viewport sizes, 44px controls, exact release links and pending Mac Store state,
+This runner checks real responses at all five viewport sizes, including 44px
+controls, exact release links, the homepage Mac announcement and Mac Store row,
 Tab containment, Escape/close/backdrop focus restoration, browser history,
 privacy, themes, FAQ and the existing iPhone walkthrough route. It never clicks
 an external download. Request isolation is enabled, but responses are not
 fulfilled, mocked, rewritten or replaced with fixtures.
+
+If system Chrome is not installed, set `HASHFLEET_CHROMIUM_EXECUTABLE` to an
+installed compatible Chromium binary. The proxy and acceptance checks are unchanged.
 
 Each run creates a fresh isolated Chrome context with service workers blocked
 at creation. Autofill server communication is disabled in that test browser
@@ -173,8 +176,8 @@ For a frontend-only update, do not install that full package when private/backen
 
 ## Release links and privacy
 
-Mac and CLI downloads default to the existing GitHub latest-release assets. The iPhone/iPad download defaults to the public App Store listing `https://apps.apple.com/us/app/hash-fleet/id6812623943`, verified through Apple's public lookup on November 16, 2026 against app ID `6812623943`, developer Sean Warren and bundle `app.hashfleet`.
+Direct Mac and CLI downloads default to the existing GitHub latest-release assets. The iPhone/iPad App Store listing is `https://apps.apple.com/us/app/hash-fleet/id6812623943`. The native Mac release uses the same app ID with `?platform=mac`, verified against Apple's public U.S. Mac storefront on December 23, 2026. The store lists macOS 14 or later.
 
-Only set verified public HTTPS overrides in ignored `.env.local`: `VITE_MAC_DOWNLOAD_URL`, `VITE_CLI_DOWNLOAD_URL`, `VITE_IOS_DOWNLOAD_URL` and `VITE_SOURCE_URL`. Rebuild afterward. Empty overrides retain the defaults. Invalid, non-HTTPS or credential-bearing overrides disable the corresponding link rather than navigating to an unsafe destination. A domain or capture does not prove release availability.
+Only set verified public HTTPS overrides in ignored `.env.local`: `VITE_MAC_APP_STORE_URL`, `VITE_MAC_DOWNLOAD_URL`, `VITE_CLI_DOWNLOAD_URL`, `VITE_IOS_DOWNLOAD_URL` and `VITE_SOURCE_URL`. Rebuild afterward. Empty overrides retain the defaults. Invalid, non-HTTPS or credential-bearing overrides disable the corresponding link rather than navigating to an unsafe destination. A domain or capture does not prove release availability.
 
 All `VITE_` inputs are public. Never include passwords, tokens, wallets, keys, real LAN endpoints or raw private responses. The site has no analytics, account forms, advertising, cookies or persisted demo choices. Hosting request logs follow the provider's policy. Optional native push settings and their activation gates remain separate from this website.

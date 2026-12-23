@@ -32,6 +32,7 @@ const demoHints = {
 
 const releaseLinks = resolveReleaseLinks({
   mac: import.meta.env.VITE_MAC_DOWNLOAD_URL,
+  macAppStore: import.meta.env.VITE_MAC_APP_STORE_URL,
   ios: import.meta.env.VITE_IOS_DOWNLOAD_URL,
   cli: import.meta.env.VITE_CLI_DOWNLOAD_URL,
   source: import.meta.env.VITE_SOURCE_URL,
@@ -238,6 +239,7 @@ export default function App({ initialPlatform = 'mac', startAtDemo = false }: Re
               <button className="button button-primary" onClick={() => openDialog('download')}>Get the app</button>
               <button className="button button-text" onClick={() => explore('mac')}>Take it for a spin</button>
             </div>
+            {releaseLinks.macAppStore && <a className="text-link hero-mac-release" href={releaseLinks.macAppStore} target="_blank" rel="noopener noreferrer">Now on the Mac App Store <Icon name="external" size={14} /></a>}
           </div>
           <HeroScene explore={explore} />
         </div>

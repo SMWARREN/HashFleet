@@ -21,10 +21,10 @@ export default function DownloadOptions({ links }: Readonly<{ links: ReleaseLink
           {links.ios ? <a className="download-options__action download-options__action--primary" href={links.ios} target="_blank" rel="noopener noreferrer">Download on the App Store <Icon name="external" size={15} /></a> : <span className="download-options__status">App Store link unavailable</span>}
         </div>
         <p className="download-options__watch"><Icon name="watch" size={16} /><span>Apple Watch included with the iOS app · watchOS 26.5+</span></p>
-        <div className="download-options__row" data-download="mac-store">
+        <div className="download-options__row download-options__row--primary" data-download="mac-store">
           <Icon name="mac" size={23} />
-          <div className="download-options__label"><strong>Mac App Store</strong><span>Native Mac app · not yet released</span></div>
-          <span className="download-options__status">Awaiting approval</span>
+          <div className="download-options__label"><strong>Mac</strong><span>Native Mac app · macOS 14+</span></div>
+          {links.macAppStore ? <a className="download-options__action download-options__action--primary" href={links.macAppStore} target="_blank" rel="noopener noreferrer">Download on the Mac App Store <Icon name="external" size={15} /></a> : <span className="download-options__status">Mac App Store link unavailable</span>}
         </div>
       </div>
     </section>

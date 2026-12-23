@@ -45,7 +45,11 @@ async function cli(name, args) {
 const denyProxy = await startDownloadDenyProxy()
 let result
 await withDownloadCleanup(async () => {
-  fs.writeFileSync(configPath, JSON.stringify(downloadBrowserConfig(origin, denyProxy.server), null, 2) + '\n')
+  const config = downloadBrowserConfig(origin, denyProxy.server)
+  if (process.env.HASHFLEET_CHROMIUM_EXECUTABLE) {
+    config.browser.launchOptions.executablePath = process.env.HASHFLEET_CHROMIUM_EXECUTABLE
+  }
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
   await cli('open', ['open', 'about:blank', '--browser', 'chrome'])
   let code = fs.readFileSync(path.join(root, 'Tools/download-acceptance.js'), 'utf8')
   for (const [placeholder, value] of [
