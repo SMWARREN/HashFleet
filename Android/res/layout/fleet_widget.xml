@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="#102024">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffb32b" android:text="Hash Fleet" android:textStyle="bold" />
+    <TextView android:id="@+id/total" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Open fleet" android:textColor="#ffffff" android:textSize="20sp" android:textStyle="bold" />
+    <TextView android:id="@+id/stamp" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#c7d5d8" android:textSize="12sp" />
+</LinearLayout>
