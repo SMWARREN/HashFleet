@@ -25,14 +25,13 @@ def load_guard(name, filename):
 
 NAVIGATION = load_guard("navigation_guard_under_test", "check-native-navigation.py")
 SHELLS = load_guard("page_shell_guard_under_test", "check-shared-page-shells.py")
-NAVIGATION_FILES = (
-    "App/Features/Dashboard/DashboardView+WideLayout.swift",
-    "App/Features/Dashboard/DashboardView.swift",
-    "App/Design/FleetDesktopBranding.swift",
-    "App/Design/FleetHeaderTitle.swift",
-    "App/Features/Miner/MinerDetailView.swift",
-    "App/Features/Miner/MinerDetailView+QuickActions.swift",
-)
+SIDEBAR = "App/DesktopShared/FleetSidebarView.swift"
+DASHBOARD = "App/Features/Dashboard/DashboardView.swift"
+BRANDING = "App/Design/FleetDesktopBranding.swift"
+WORDMARK = "App/Design/FleetHeaderTitle.swift"
+MINER_DETAIL = "App/Features/Miner/MinerDetailView.swift"
+MINER_ACTIONS = "App/Features/Miner/MinerDetailView+QuickActions.swift"
+NAVIGATION_FILES = (SIDEBAR, DASHBOARD, BRANDING, WORDMARK, MINER_DETAIL, MINER_ACTIONS)
 
 
 class NativeNavigationGuardTests(unittest.TestCase):
@@ -58,36 +57,36 @@ class NativeNavigationGuardTests(unittest.TestCase):
         self.assertEqual(NAVIGATION.check(self.root), [])
 
     def test_missing_sidebar_surface_is_detected(self):
-        self.replace(NAVIGATION_FILES[0], ".fleetMacSidebarSurface(fill: FleetTheme.sidebarSurface)", "")
+        self.replace(SIDEBAR, ".fleetMacSidebarSurface(fill: FleetTheme.sidebarSurface)", "")
         self.assertEqual(len(NAVIGATION.check_dashboard(self.root)), 1)
 
     def test_toolbar_style_override_is_detected(self):
-        self.replace(NAVIGATION_FILES[1], ".fleetToolbarMenu()",
+        self.replace(DASHBOARD, ".fleetToolbarMenu()",
                      ".fleetDesignedMenu()\n                .fleetToolbarMenu()")
         self.assertTrue(any("inner plain style" in error for error in NAVIGATION.check_dashboard(self.root)))
 
     def test_missing_shared_or_principal_toolbar_brands_are_detected(self):
-        self.replace(NAVIGATION_FILES[1], "FleetHeaderTitle(", "MissingHeaderTitle(")
-        self.replace(NAVIGATION_FILES[1], "FleetMacToolbarBrand()", "MissingToolbarBrand()")
+        self.replace(DASHBOARD, "FleetHeaderTitle(", "MissingHeaderTitle(")
+        self.replace(DASHBOARD, "FleetMacToolbarBrand()", "MissingToolbarBrand()")
         self.assertEqual(len(NAVIGATION.check_dashboard(self.root)), 2)
 
     def test_missing_page_branding_contracts_are_detected(self):
-        self.replace(NAVIGATION_FILES[2], "placement: .principal", "placement: .automatic")
-        self.replace(NAVIGATION_FILES[2], "FleetHeaderArtwork()", "MissingArtwork()")
-        self.replace(NAVIGATION_FILES[2], "includesPrincipalBrand", "duplicateBrand")
+        self.replace(BRANDING, "placement: .principal", "placement: .automatic")
+        self.replace(BRANDING, "FleetHeaderArtwork()", "MissingArtwork()")
+        self.replace(BRANDING, "includesPrincipalBrand", "duplicateBrand")
         self.assertEqual(len(NAVIGATION.check_branding(self.root)), 3)
 
     def test_missing_shared_wordmark_returns_a_clear_error(self):
-        (self.root / NAVIGATION_FILES[3]).unlink()
+        (self.root / WORDMARK).unlink()
         self.assertTrue(any("Missing shared original" in error for error in NAVIGATION.check_branding(self.root)))
 
     def test_wordmark_contract_and_replacement_typeface_are_detected(self):
-        (self.root / NAVIGATION_FILES[3]).write_text("Text(\"Replacement\") .font(.system(size: 25))")
+        (self.root / WORDMARK).write_text("Text(\"Replacement\") .font(.system(size: 25))")
         self.assertEqual(len(NAVIGATION.check_branding(self.root)), 5)
 
     def test_miner_action_and_destination_seams_are_both_required(self):
-        self.replace(NAVIGATION_FILES[4], ".navigationDestination(for: MinerEndpoint.self)", "")
-        self.replace(NAVIGATION_FILES[5], "NavigationLink(value: endpoint)", "MissingNavigationLink()")
+        self.replace(MINER_DETAIL, ".navigationDestination(for: MinerEndpoint.self)", "")
+        self.replace(MINER_ACTIONS, "NavigationLink(value: endpoint)", "MissingNavigationLink()")
         self.assertEqual(len(NAVIGATION.check_miner_detail(self.root)), 2)
 
     def test_real_command_line_guard_runs_without_launching_an_app(self):
@@ -108,9 +107,9 @@ class SharedPageShellGuardTests(unittest.TestCase):
         self.layout = self.root / "App/Design/FleetAdaptiveLayout.swift"
         self.layout.parent.mkdir(parents=True)
         self.layout.write_text(
-            "private struct FleetPageContainerModifier: ViewModifier {\n"
+            "private struct FleetPageContainer<Content: View>: View {\n"
             " .padding(FleetLayout.pagePadding)\n .fleetFont(.body)\n}\n"
-            "private struct FleetMacScreenSizingModifier: ViewModifier {}\n"
+            "#if HASHFLEET_DESKTOP_ADAPTER\n#endif\n"
         )
         examples = {
             SHELLS.PAGE_CONTAINER: "content.fleetPageContainer()",
@@ -143,27 +142,21 @@ class SharedPageShellGuardTests(unittest.TestCase):
         self.assertIn("Example/Example.swift:2:", errors[0])
         self.assertIn("Example/Example.swift:3:", errors[1])
 
-    def test_only_sidebar_list_owns_the_raw_container_exception(self):
+    def test_feature_files_cannot_claim_the_old_sidebar_list_exception(self):
         source = (
             "struct FleetSidebarList<T> {\n List { content }\n}\n"
             "struct FleetSidebarSearchModifier: ViewModifier {}\n"
             "List { unrelatedPage }\n"
         )
         path = self.feature("Dashboard/FleetSidebarControls.swift", source)
-        self.assertEqual(len(SHELLS.feature_file_violations(path)), 1)
+        self.assertEqual(len(SHELLS.feature_file_violations(path)), 2)
         self.assertEqual(len(SHELLS.feature_file_violations(self.feature("Other.swift", source))), 2)
 
-    def test_sidebar_bounds_and_missing_or_reversed_markers(self):
-        source = "struct FleetSidebarList<T> {} struct FleetSidebarSearchModifier: M {}"
-        end = source.index("struct FleetSidebarSearchModifier:")
-        self.assertTrue(SHELLS.sidebar_owns_offset(source, 0))
-        self.assertTrue(SHELLS.sidebar_owns_offset(source, end - 1))
-        self.assertFalse(SHELLS.sidebar_owns_offset(source, -1))
-        self.assertFalse(SHELLS.sidebar_owns_offset(source, end))
-        self.assertFalse(SHELLS.sidebar_owns_offset("no markers", 0))
-        self.assertFalse(SHELLS.sidebar_owns_offset("struct FleetSidebarList<T> {}", 1))
-        reversed_markers = "struct FleetSidebarSearchModifier: M {} struct FleetSidebarList<T> {}"
-        self.assertFalse(SHELLS.sidebar_owns_offset(reversed_markers, len(reversed_markers) - 1))
+    def test_original_sidebar_view_cannot_create_a_raw_container(self):
+        path = self.root / SIDEBAR
+        path.parent.mkdir(parents=True)
+        path.write_text("struct FleetSidebarView: View {\n List { content }\n}\n")
+        self.assertIn(f"{SIDEBAR}:2:", SHELLS.violations()[0])
 
     def test_private_readable_form_adapter_is_rejected(self):
         path = self.feature("Example.swift", "content.fleetReadableForm()")
@@ -173,7 +166,7 @@ class SharedPageShellGuardTests(unittest.TestCase):
         source = self.layout.read_text().replace(".fleetFont(.body)", "")
         source = source.replace(".padding(FleetLayout.pagePadding)",
                                 ".padding(FleetLayout.pagePadding) .padding(FleetLayout.pagePadding)")
-        self.layout.write_text(source.replace(" ViewModifier {", " ViewModifier { .scaleEffect(1) .transformEffect(x) .dynamicTypeSize(x)", 1))
+        self.layout.write_text(source.replace(" .padding(", " .scaleEffect(1) .transformEffect(x) .dynamicTypeSize(x)\n .padding(", 1))
         self.assertEqual(len(SHELLS.shell_violations()), 5)
 
     def test_missing_feature_boundary_is_detected(self):

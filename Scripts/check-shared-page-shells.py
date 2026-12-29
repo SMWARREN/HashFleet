@@ -30,18 +30,10 @@ PAGE_ROOTS = {
 }
 
 
-def sidebar_owns_offset(source: str, offset: int) -> bool:
-    start = source.find("struct FleetSidebarList<")
-    end = source.find("struct FleetSidebarSearchModifier:", start)
-    return start >= 0 and end > start and start <= offset < end
-
-
 def feature_file_violations(path: Path) -> list[str]:
     errors = []
     source = path.read_text()
     for match in RAW_CONTAINER.finditer(source):
-        if path.name == "FleetSidebarControls.swift" and sidebar_owns_offset(source, match.start()):
-            continue
         line = source.count("\n", 0, match.start()) + 1
         errors.append(f"{path.relative_to(ROOT)}:{line}: raw page container bypasses the common shell")
     if ".fleetReadableForm(" in source:
@@ -52,8 +44,8 @@ def feature_file_violations(path: Path) -> list[str]:
 def shell_violations() -> list[str]:
     errors = []
     layout = (ROOT / "App/Design/FleetAdaptiveLayout.swift").read_text()
-    shell = layout.split("private struct FleetPageContainerModifier:", 1)[1].split(
-        "private struct FleetMacScreenSizingModifier:", 1
+    shell = layout.split("private struct FleetPageContainer<Content: View>:", 1)[1].split(
+        "#if HASHFLEET_DESKTOP_ADAPTER", 1
     )[0]
     if shell.count(".padding(FleetLayout.pagePadding)") != 1:
         errors.append("Common shell must apply the shared outer padding exactly once")
@@ -72,6 +64,11 @@ def violations() -> list[str]:
     errors = []
     for path in sorted(features.rglob("*.swift")):
         errors.extend(feature_file_violations(path))
+    # The production sidebar moved outside Features. Its platform List belongs in
+    # FleetSidebarShell, not in the view or a second copy of the section tree.
+    sidebar = ROOT / "App/DesktopShared/FleetSidebarView.swift"
+    if sidebar.exists():
+        errors.extend(feature_file_violations(sidebar))
     errors.extend(
         f"App/Features/{relative}: shared page boundary is missing"
         for relative, boundary in PAGE_ROOTS.items()
@@ -88,9 +85,6 @@ def self_test() -> None:
     assert not RAW_CONTAINER.search("    FleetSettingsList { content }")
     assert SETTINGS_LIST.search("FleetSettingsList { content }")
     assert SETTINGS_LIST.search("FleetSettingsList(minimumRows: 1) { content }")
-    source = "struct FleetSidebarList<T> {\n List { content }\n}\nstruct FleetSidebarSearchModifier: ViewModifier {}"
-    assert sidebar_owns_offset(source, source.index(" List"))
-    assert not sidebar_owns_offset(source, len(source) - 1)
 
 
 if __name__ == "__main__":

@@ -14,12 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check_dashboard(root: Path) -> list[str]:
     errors: list[str] = []
-    wide = (root / "App/Features/Dashboard/DashboardView+WideLayout.swift").read_text()
-    sidebar = wide.split("struct FleetSidebarView: View {", 1)[1].split(
-        "private var minerSectionHeading:", 1
+    sidebar_source = (root / "App/DesktopShared/FleetSidebarView.swift").read_text()
+    sidebar = sidebar_source.split("struct FleetSidebarView: View {", 1)[1].split(
+        "private func minerSectionHeading(", 1
     )[0]
     if ".fleetMacSidebarSurface(fill: FleetTheme.sidebarSurface)" not in sidebar:
         errors.append("The actual Fleet sidebar must clip its whole list/footer with the rounded native surface")
+    if "FleetSidebarSections(" not in sidebar:
+        errors.append("The actual Fleet sidebar must mount the same section tree as the compatibility target")
+    if "FleetSidebarShell {" not in sidebar or "FleetSidebarList(" not in sidebar:
+        errors.append("The actual Fleet sidebar must use the shared scroll and footer shell")
 
     dashboard = (root / "App/Features/Dashboard/DashboardView.swift").read_text()
     toolbar = dashboard.split("private var dashboardToolbar:", 1)[1].split(

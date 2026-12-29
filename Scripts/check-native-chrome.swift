@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 // Compile with the real production source, without launching the app/test host:
-// xcrun swiftc -parse-as-library App/Design/FleetTypography.swift App/Design/FleetHeaderTitle.swift \
-//   App/Design/FleetHeaderArtwork.swift MacApp/FleetMacChrome.swift Shared/FleetToolbarLocation.swift \
+// xcrun swiftc -parse-as-library App/DesktopShared/FleetTypography.swift App/DesktopShared/FleetSurfaceStyle.swift \
+//   App/Design/FleetHeaderTitle.swift App/Design/FleetHeaderArtwork.swift MacApp/FleetMacChrome.swift Shared/FleetToolbarLocation.swift \
 //   Scripts/check-native-chrome.swift -o "$JCODE_SCRATCH_DIR/check-native-chrome"
 // The process prohibits activation, never creates/orders a window and renders only
 // its own SwiftUI components. This is not a live fullscreen or native-menu review.
