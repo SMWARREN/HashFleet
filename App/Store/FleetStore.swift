@@ -1,15 +1,36 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Observation
 import HashFleetCore
 
 @MainActor @Observable
 final class FleetStore {
+    typealias TelemetryReader = @Sendable (MinerDevice) async throws -> MinerInfo
+    /// The guided tour uses a permanently simulated store. Ordinary demo sessions can exit.
+    let isGuidedDemo: Bool
     let preferences: FleetPreferences
     let temperatureAlerts: FleetTemperatureAlertPreferences
     let powerAlerts: FleetPowerAlertPreferences
     let capabilities: MinerCapabilitiesStore
     let firmwareUpdates: FirmwareUpdateStore
-    var devices: [MinerDevice] = []
+    var devices: [MinerDevice] = [] {
+        didSet {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if devices != oldValue {
+                inventoryRevision = UUID()
+                // A saved UUID can outlive its endpoint. Do not carry telemetry across a move.
+                for current in devices {
+                    guard let previous = oldValue.first(where: { $0.id == current.id }),
+                          current.address != previous.address || current.kind != previous.kind else { continue }
+                    snapshots.removeValue(forKey: current.id)
+                    capabilities.remove(current.id)
+                }
+            }
+            #endif
+        }
+    }
     /// Whole-fleet view. Reading this observes every miner, so a view that shows one miner should
     /// use `snapshot(for:)` instead; otherwise each live frame from any miner re-renders it.
     var snapshots: [UUID: MinerSnapshot] = [:] {
@@ -17,8 +38,22 @@ final class FleetStore {
     }
     /// Per-miner observation cells, created lazily for miners that some view actually reads.
     @ObservationIgnored private var snapshotCells: [UUID: MinerSnapshotCell] = [:]
+    #if HASHFLEET_DESKTOP_ADAPTER
+    /// A real-fleet draft cannot survive even a demo round-trip between view updates.
+    #if DEBUG
+    @ObservationIgnored var virtualSettings: VirtualMinerSettings?
+    #endif
+    private(set) var inventorySessionID = UUID()
+    /// A destructive whole-roster review expires on every saved roster change, even if undone.
+    private(set) var inventoryRevision = UUID()
+    #endif
     var isDemo = false {
-        didSet { hardwareControlGate?.update(isDemo: isDemo) }
+        didSet {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if oldValue != isDemo { inventorySessionID = UUID() }
+            #endif
+            hardwareControlGate?.update(isDemo: isDemo)
+        }
     }
     var isPoolIconDemo = false
     var isRefreshing = false
@@ -65,8 +100,10 @@ final class FleetStore {
     @ObservationIgnored var notificationInboxEncoder = FleetNotificationInboxEncoder()
     @ObservationIgnored private let hardwareControlGate: FleetHardwareControlGate?
     @ObservationIgnored let session: URLSession
+    @ObservationIgnored private let scopedTelemetryReader: TelemetryReader?
     @ObservationIgnored let achievementMerger: @MainActor (UUID, UUID) async throws -> Void
     @ObservationIgnored let achievementDeletion: @MainActor (UUID) async -> Void
+    @ObservationIgnored private let removePresentedAlerts: (@MainActor (UUID) -> Void)?
     @ObservationIgnored var achievementAliases: [UUID: UUID] = [:]
     @ObservationIgnored var achievementMergeProtectedIDs: Set<UUID> = []
     @ObservationIgnored var isDeduplicatingDevices = false
@@ -110,7 +147,10 @@ final class FleetStore {
     init(
         defaults: UserDefaults = .standard,
         session: URLSession = .shared,
+        scopedTelemetryReader: TelemetryReader? = nil,
         hardwareControlGate: FleetHardwareControlGate? = nil,
+        isGuidedDemo: Bool = false,
+        removePresentedAlerts: (@MainActor (UUID) -> Void)? = nil,
         achievementMerger: @escaping @MainActor (UUID, UUID) async throws -> Void = { source, target in
             _ = try await MinerTelemetryDatabase.shared.mergeAchievementsChecked(
                 fromMinerId: source.uuidString, intoMinerId: target.uuidString
@@ -120,11 +160,19 @@ final class FleetStore {
             await MinerTelemetryDatabase.shared.deleteAchievements(minerId: id.uuidString)
         }
     ) {
+        self.isGuidedDemo = isGuidedDemo
         self.defaults = defaults
-        self.hardwareControlGate = hardwareControlGate
+        self.hardwareControlGate = isGuidedDemo ? nil : hardwareControlGate
         self.session = session
+        self.scopedTelemetryReader = scopedTelemetryReader
         self.achievementMerger = achievementMerger
         self.achievementDeletion = achievementDeletion
+        // The durable inbox is always updated here. Presentation surfaces are owned by the host.
+        #if HASHFLEET_DESKTOP_ADAPTER
+        self.removePresentedAlerts = isGuidedDemo ? nil : removePresentedAlerts
+        #else
+        self.removePresentedAlerts = isGuidedDemo ? nil : (removePresentedAlerts ?? Self.removeApplePresentedAlerts)
+        #endif
 
         // If a checkpoint exists from a mid-demo relaunch, restore it before creating preferences
         Self.restorePreferencesFromCheckpointIfNeeded(defaults: defaults)
@@ -160,19 +208,20 @@ final class FleetStore {
             let observations = try? JSONDecoder().decode([String: MinerFleetStateObservation].self, from: data) {
             stateObservations = observations
         }
-        let isLaunchDemo =
-            ProcessInfo.processInfo.arguments.contains("--demo")
-            || ProcessInfo.processInfo.arguments.contains("--pool-icon-demo")
+        let arguments = ProcessInfo.processInfo.arguments
+        let isLaunchDemo = isGuidedDemo || arguments.contains("--demo") || arguments.contains("--pool-icon-demo")
         if !isLaunchDemo {
             restoreCachedReadings()
             restoreNotificationInbox()
         }
-        if ProcessInfo.processInfo.arguments.contains("--pool-icon-demo") {
+        if isGuidedDemo {
+            loadDemo()
+        } else if arguments.contains("--pool-icon-demo") {
             loadPoolIconDemo()
-        } else if ProcessInfo.processInfo.arguments.contains("--demo") {
+        } else if arguments.contains("--demo") {
             loadDemo()
         }
-        hardwareControlGate?.update(isDemo: isDemo)
+        self.hardwareControlGate?.update(isDemo: isDemo)
     }
 
     /// UI projection only. Hidden release features must never delete persisted fleet entries.
@@ -222,15 +271,6 @@ final class FleetStore {
 
     /// Per-miner Mac rows remain useful even if an online miner omits power or hashrate.
     var canPublishMenuBar: Bool { visibleDevices.isEmpty || lastRefresh != nil }
-
-    var menuBarSnapshot: FleetMenuBarSnapshot {
-        var result = FleetGlanceCoordinator.menuBarSnapshot(
-            devices: visibleDevices, snapshots: snapshots,
-            updatedAt: lastRefresh ?? .distantPast, isDemo: isDemo
-        )
-        result.notifications = FleetActivityPresentation.notifications(from: self)
-        return result
-    }
 
     /// Sum of usable reported hashrate in GH/s. Excludes online miners that did not report one.
     var totalHashrate: Double { totals.hashrate.value }
@@ -340,12 +380,10 @@ final class FleetStore {
             if deleteAchievementHistory {
                 Task { @MainActor in await achievementDeletion(device.id) }
             }
-            // A removed miner's offline/temperature/power alerts would otherwise linger in
-            // Notification Center and could never be replaced by a recovery.
+            // A removed miner's alerts must be cleared from both the journal and any host surfaces.
             notificationInbox.removeAll { $0.event.deviceID == device.id }
             persistNotificationInbox()
-            FleetLocalNotifications.removeStatusNotifications(for: device.id)
-            FleetInAppAlertCenter.shared.removeAll(for: device.id)
+            removePresentedAlerts?(device.id)
         }
     }
 
@@ -450,7 +488,7 @@ final class FleetStore {
         // Network work and JSON decoding run in a nonisolated helper. Only the completed batch
         // crosses back to FleetStore's main actor, so a slow response cannot repeatedly invalidate
         // the visible dashboard while the other miners are still being fetched.
-        let results = await FleetTelemetryBatchFetcher.fetch(batch, session: session)
+        let results = await FleetTelemetryBatchFetcher.fetch(batch, session: session, reader: scopedTelemetryReader)
         guard !Task.isCancelled, token == generation else { return }
         for result in results {
             guard let target = batch.first(where: { $0.id == result.id }),
@@ -478,6 +516,7 @@ final class FleetStore {
         }
         guard let device = devices.first(where: { $0.id == result.id }), device.kind == .espMiner else { return }
         updateDetectedFirmwareFamily(for: device.id, info: info)
+        guard scopedTelemetryReader == nil else { return }
         Task { [weak self] in
             guard let self, !Task.isCancelled, token == self.generation, !self.isDemo,
                 self.visibleDevices.contains(where: { $0.id == device.id })
@@ -532,16 +571,18 @@ final class FleetStore {
 /// but keeping request construction and JSON decoding in this nonisolated type prevents a large
 /// fleet refresh from inheriting the UI actor for the synchronous portions of each request.
 internal enum FleetTelemetryBatchFetcher {
-    static func fetch(_ devices: [MinerDevice], session: URLSession) async -> [PollResult] {
+    static func fetch(_ devices: [MinerDevice], session: URLSession,
+                      reader: FleetStore.TelemetryReader? = nil) async -> [PollResult] {
         let indexedResults = await withTaskGroup(of: (Int, PollResult).self, returning: [(Int, PollResult)].self) { group in
             for (index, device) in devices.enumerated() {
                 group.addTask(priority: .utility) {
                     do {
                         let info: MinerInfo
-                        switch device.kind {
-                        case .espMiner:
+                        if let reader {
+                            info = try await reader(device)
+                        } else if device.kind == .espMiner {
                             info = try await MinerFirmwareAdapter(device: device, session: session).info()
-                        case .xmrig:
+                        } else {
                             let token = MinerCredentialStore.token(for: device.keychainCredentialReference)
                             info = try await XMRigAPIClient(
                                 device: device,

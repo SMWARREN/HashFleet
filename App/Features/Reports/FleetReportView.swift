@@ -1,7 +1,15 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
+#if !HASHFLEET_DESKTOP_ADAPTER
 import UniformTypeIdentifiers
+#endif
 
 /// Document wrapper enabling native system file save/export via .fileExporter
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct FleetReportDocument: FileDocument, Sendable {
     static let readableContentTypes: [UTType] = [.pdf, .commaSeparatedText]
 
@@ -31,6 +39,7 @@ struct FleetReportDocument: FileDocument, Sendable {
         return FileWrapper(regularFileWithContents: data)
     }
 }
+#endif
 
 /// Settings integration: `FleetReportView(store: store)`. Reads the existing live store only.
 @MainActor
@@ -38,10 +47,39 @@ struct FleetReportView: View {
     private static let exportActionsAnchor = "fleetReport.exportActions"
 
     let store: FleetStore
+#if !HASHFLEET_DESKTOP_ADAPTER
     @Environment(\.dynamicTypeSize) private var typeSize
+#endif
     @State private var report: FleetReportSnapshot?
-    @State private var presentation: Presentation?
+#if !HASHFLEET_DESKTOP_ADAPTER
     @State private var showingAddMiner = false
+#endif
+#if HASHFLEET_DESKTOP_ADAPTER
+    let allowsFileAccess: Bool
+    let onAddMiner: (@MainActor @Sendable () -> Void)?
+    private let onOpenGuidedPDF: (@MainActor @Sendable () -> Void)?
+    @Environment(\.fleetGuidedDemo) private var isGuided
+    private let chooseExportDestination: @MainActor (String, FleetReportTemporaryFile.Format) throws -> URL?
+
+    init(
+        store: FleetStore,
+        allowsFileAccess: Bool = false,
+        onAddMiner: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenGuidedPDF: (@MainActor @Sendable () -> Void)? = nil,
+        chooseExportDestination: @escaping @MainActor (String, FleetReportTemporaryFile.Format) throws -> URL? = {
+            try DesktopFilePicker.save(suggestedFilename: $0, fileExtension: $1.rawValue, typeName: $1.rawValue.uppercased())
+        }
+    ) {
+        self.store = store
+        self.allowsFileAccess = allowsFileAccess
+        self.onAddMiner = onAddMiner
+        self.onOpenGuidedPDF = onOpenGuidedPDF
+        self.chooseExportDestination = chooseExportDestination
+        _report = State(wrappedValue: FleetReportSnapshot.capture(store: store))
+    }
+#endif
+#if !HASHFLEET_DESKTOP_ADAPTER
+    @State private var presentation: Presentation?
     // Retain the lease independently until onDismiss, even after the sheet binding becomes nil.
     @State private var sharedFile: FleetReportTemporaryFile?
     @State private var exportError: ExportFailure?
@@ -53,6 +91,10 @@ struct FleetReportView: View {
     @State private var simulatedShareFailure = false
     @State private var simulatedSaveFailure = false
     #endif
+#else
+    @State private var exportError: ExportFailure?
+    @State private var desktopPDF: FleetReportPortablePDF?
+#endif
 
     private struct ExportFailure: Identifiable {
         enum Operation {
@@ -77,6 +119,7 @@ struct FleetReportView: View {
         let operation: Operation
     }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     /// Content and presentation are one atomic value, avoiding a blank first sheet caused by
     /// SwiftUI capturing an optional payload before an independent presentation flag changes.
     private enum Presentation: Identifiable {
@@ -94,8 +137,15 @@ struct FleetReportView: View {
             if case .share = self { true } else { false }
         }
     }
+#endif
 
     var body: some View {
+#if HASHFLEET_DESKTOP_ADAPTER
+        reportContent
+            .sheet(isPresented: Binding(get: { desktopPDF != nil }, set: { if !$0 { desktopPDF = nil } })) {
+                if let desktopPDF { FleetReportDesktopPDFPreview(document: desktopPDF) }
+            }
+#else
         ScrollViewReader { proxy in
             reportContent
                 .task(id: exportError?.id) {
@@ -162,24 +212,39 @@ struct FleetReportView: View {
             }
             exportDocument = nil
         }
+#endif
     }
 
     private var reportContent: some View {
         FleetSettingsList(minimumRows: 1) {
             if let report {
                 captureSection(report)
+#if HASHFLEET_DESKTOP_ADAPTER
+                if report.miners.isEmpty {
+                    emptySection
+                    exportSection(report)
+                } else {
+                    DesktopSettingsPair {
+                        summarySection(report)
+                    } second: {
+                        exportSection(report)
+                    }
+                }
+#else
                 if report.miners.isEmpty {
                     emptySection
                 } else {
                     summarySection(report)
                 }
                 exportSection(report)
+#endif
                 if !report.miners.isEmpty { minerSection(report) }
             }
         }
     }
 
     /// Keep native share panels separate from app-owned full-window PDF pages.
+#if !HASHFLEET_DESKTOP_ADAPTER
     private var sheetPresentation: Binding<Presentation?> {
         Binding(
             get: { FleetPagePresentationPolicy.usesInAppPages && presentation?.isSharing == false ? nil : presentation },
@@ -193,13 +258,16 @@ struct FleetReportView: View {
             set: { presentation = $0 }
         )
     }
+#endif
 
     private func captureSection(_ report: FleetReportSnapshot) -> some View {
         FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
-            FleetReportHeader(report: report, capture: capture)
+            FleetReportHeader(report: report) { capture() }
         }
         .fleetSettingsSectionIdentifier("fleetReport.captureSection")
+#if !HASHFLEET_DESKTOP_ADAPTER
         .fleetSectionFullWidth()
+#endif
     }
 
     private func summarySection(_ report: FleetReportSnapshot) -> some View {
@@ -213,6 +281,24 @@ struct FleetReportView: View {
 
     private var emptySection: some View {
         let canAddMiner = !store.isDemo && store.visibleDevices.isEmpty
+#if HASHFLEET_DESKTOP_ADAPTER
+        return FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            FleetSettingsRow(showsSeparator: false) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("No miners to report").font(.headline)
+                    Text(canAddMiner
+                         ? "Add a miner, then capture a new snapshot."
+                         : "Capture a new snapshot to include your miners.")
+                    if canAddMiner, let onAddMiner {
+                        Button("Add a miner", action: onAddMiner)
+                            .fleetOverviewID("fleetReport.addMiner")
+                    }
+                    Text("You can still capture this empty report.")
+                }
+                .fleetOverviewID("fleetReport.empty")
+            }
+        }
+#else
         let layout = FleetLayout.isMac && !typeSize.isAccessibilitySize
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 16))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -255,9 +341,19 @@ struct FleetReportView: View {
             .fleetCard(padding: 16, border: FleetTheme.accent.opacity(0.25), cornerRadius: 18)
         }
         .fleetSectionFullWidth()
+#endif
     }
 
     private func minerSection(_ report: FleetReportSnapshot) -> some View {
+#if HASHFLEET_DESKTOP_ADAPTER
+        FleetSettingsSection("Miner readings", surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            DesktopAdaptiveGrid(report.miners, minimumWidth: 278, columnSpacing: 12,
+                                rowSpacing: 12, maximumColumns: 3) { miner in
+                FleetReportMinerPreview(miner: miner)
+            }
+        }
+        .fleetSettingsSectionIdentifier("fleetReport.previewSection")
+#else
         FleetSettingsSection("Miner readings", surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
             FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
                                  minimumColumnWidth: 278, spacing: 12) {
@@ -268,11 +364,28 @@ struct FleetReportView: View {
         }
         .fleetSettingsSectionIdentifier("fleetReport.previewSection")
         .fleetSectionFullWidth()
+#endif
     }
 
     private func exportSection(_ report: FleetReportSnapshot) -> some View {
         FleetSettingsSection("Preview & export") {
             FleetSettingsRow(showsSeparator: false) {
+#if HASHFLEET_DESKTOP_ADAPTER
+                FleetReportDesktopExportControls(
+                    exportError: exportError?.operation.message,
+                    fileAccessMessage: report.isDemo
+                        ? "File export is disabled for demo or sample data."
+                        : (allowsFileAccess ? nil : "File export is disabled because this runtime has no approved file access."),
+                    preview: {
+                        if isGuided || store.isGuidedDemo {
+                            if isGuided, store.isGuidedDemo { onOpenGuidedPDF?() }
+                        } else if desktopPDF == nil {
+                            desktopPDF = FleetReportPortablePDF(report: report)
+                        }
+                    },
+                    save: { save(report, format: $0) }
+                )
+#else
                 VStack(alignment: .leading, spacing: 12) {
                     Button("Preview PDF", systemImage: "doc.richtext") {
                         openPreview(report)
@@ -297,13 +410,17 @@ struct FleetReportView: View {
                         message: FleetReportSnapshot.privacyNote, tint: FleetTheme.ink
                     )
                 }
+#endif
             }
+#if !HASHFLEET_DESKTOP_ADAPTER
             .fleetTourTarget("guide.reportPreviewRow")
             .id(Self.exportActionsAnchor)
+#endif
         }
         .fleetSettingsSectionIdentifier("fleetReport.exportSection")
     }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     private func exportFormat(
         _ report: FleetReportSnapshot, format: FleetReportTemporaryFile.Format, title: String, symbol: String,
         shortcutModifiers: (save: EventModifiers, share: EventModifiers)
@@ -335,7 +452,9 @@ struct FleetReportView: View {
             .keyboardShortcut("e", modifiers: shortcutModifiers.share)
         }
     }
+#endif
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     private func openPreview(_ report: FleetReportSnapshot) {
         guard presentation == nil else { return }
         #if DEBUG
@@ -349,18 +468,38 @@ struct FleetReportView: View {
         #endif
         presentation = .pdf(id: UUID(), data: FleetReportPDF.render(report))
     }
+#endif
 
     func capture() {
+#if HASHFLEET_DESKTOP_ADAPTER
+        guard desktopPDF == nil else { return }
+#else
         guard presentation == nil else { return }
         clearSharedFile()
+#endif
         exportError = nil
         report = FleetReportSnapshot.capture(store: store)
     }
 
     func save(_ report: FleetReportSnapshot, format: FleetReportTemporaryFile.Format) {
+#if HASHFLEET_DESKTOP_ADAPTER
+        guard desktopPDF == nil, allowsFileAccess, !report.isDemo else { return }
+#else
         guard presentation == nil else { return }
         clearSharedFile()
+#endif
         exportError = nil
+#if HASHFLEET_DESKTOP_ADAPTER
+        let stamp = FleetReportSnapshot.timestamp(report.capturedAt)
+            .filter { $0.isASCII && ($0.isNumber || $0 == "T" || $0 == "Z") }.prefix(20)
+        do {
+            _ = try FleetReportFileExport.write(report, format: format) {
+                try chooseExportDestination("hash-fleet-snapshot-\(stamp)", format)
+            }
+        } catch {
+            exportError = ExportFailure(operation: .save)
+        }
+#else
         let data = format == .pdf ? FleetReportPDF.render(report) : FleetReportCSV.encode(report)
         let stamp = FleetReportSnapshot.timestamp(report.capturedAt)
             .filter { $0.isASCII && ($0.isNumber || $0 == "T" || $0 == "Z") }.prefix(20)
@@ -378,8 +517,10 @@ struct FleetReportView: View {
         #endif
         exportFilename = filename
         isExporterPresented = true
+#endif
     }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     func share(_ report: FleetReportSnapshot, format: FleetReportTemporaryFile.Format) {
         guard presentation == nil else { return }
         clearSharedFile()
@@ -394,10 +535,12 @@ struct FleetReportView: View {
         }
     }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     private func showExportError(_ operation: ExportFailure.Operation) {
         exportError = ExportFailure(operation: operation)
         AccessibilityNotification.Announcement(operation.message).post()
     }
+#endif
 
     private func prepareShareFile(
         data: Data, format: FleetReportTemporaryFile.Format, capturedAt: Date
@@ -419,8 +562,10 @@ struct FleetReportView: View {
         sharedFile?.remove()
         sharedFile = nil
     }
+#endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 private struct FleetReportExportNotice: View {
     let message: String
     let symbol: String
@@ -442,7 +587,48 @@ private struct FleetReportExportNotice: View {
         .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.warning.opacity(0.42), cornerRadius: 12)
     }
 }
+#endif
 
+#if HASHFLEET_DESKTOP_ADAPTER
+@MainActor
+private struct FleetReportHeader: View {
+    let report: FleetReportSnapshot
+    let capture: @MainActor @Sendable () -> Void
+    @Environment(\.desktopTextScale) private var textScale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Fleet snapshot")
+                        .desktopTextAccessibility(id: "fleetReport.title", isHeading: true)
+                        .fleetFont(.largeTitle, weight: .bold)
+                    Text("Capture the readings already in Hash Fleet. The preview and exports use that same snapshot.")
+                        .fleetFont(.subheadline).foregroundColor(FleetTheme.secondary)
+                    Text("Captured \(FleetReportDesktopFormat.date(report.capturedAt))")
+                        .desktopTextAccessibility(id: "fleetReport.capturedAt")
+                        .fleetFont(.caption, weight: .semibold).foregroundColor(FleetTheme.secondary)
+                    if report.isDemo {
+                        Text("Demo / simulated readings")
+                            .fleetFont(.caption, weight: .semibold).foregroundColor(FleetTheme.warning)
+                            .fleetOverviewID("fleetReport.demo")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if textScale < FleetTypography.expandedTextScale {
+                    FleetReportDesktopGlyph(symbol: "doc.text.fill", tint: FleetTheme.accent, size: 42)
+                        .frame(width: 96, height: 82)
+                        .fleetCard(padding: 0, fill: FleetTheme.accent.opacity(0.10), borderWidth: 0, cornerRadius: 16)
+                }
+            }
+            FleetReportDesktopButton(title: "Capture latest stored readings", identifier: "fleetReport.capture",
+                                    symbol: "arrow.triangle.2.circlepath", action: capture)
+        }
+        .padding(22)
+        .background { FleetWelcomeLighting(placement: .wideHero) }
+    }
+}
+#else
 private struct FleetReportHeader: View {
     let report: FleetReportSnapshot
     let capture: () -> Void
@@ -494,7 +680,52 @@ private struct FleetReportHeader: View {
         .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
     }
 }
+#endif
 
+#if HASHFLEET_DESKTOP_ADAPTER
+private struct FleetReportOverview: View {
+    let report: FleetReportSnapshot
+
+    private enum Subtotal: String, CaseIterable, Identifiable {
+        case hashrate = "Hashrate subtotal", power = "Power subtotal"
+        var id: Self { self }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DesktopAdaptiveGrid(Subtotal.allCases, minimumWidth: 140, columnSpacing: 8,
+                                rowSpacing: 8, maximumColumns: 2) { kind in
+                let total = kind == .hashrate ? report.hashrate : report.power
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 5) {
+                        FleetReportDesktopGlyph(symbol: kind == .hashrate ? "gauge.with.needle" : "bolt.fill",
+                                               tint: FleetTheme.secondary, size: 13)
+                        Text(kind.rawValue).fleetFont(.caption, weight: .semibold)
+                            .foregroundColor(FleetTheme.secondary)
+                    }
+                    Text(kind == .hashrate ? FleetReportSnapshot.formattedHashrate(total.value)
+                         : FleetReportDesktopFormat.metric(total.value, unit: "W"))
+                        .fleetFont(.title3, weight: .bold)
+                    Text(total.coverage).fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fleetCard(padding: 10, fill: FleetTheme.raised, borderWidth: 0, cornerRadius: 12)
+            }
+            DesktopSettingsValue(title: "Fleet size", value: "\(report.miners.count)")
+            DesktopDisclosure(title: "Connection & freshness", identifier: "fleetReport.freshness") {
+                VStack(alignment: .leading, spacing: 8) {
+                    DesktopSettingsValue(title: "Online at last response", value: "\(report.onlineCount)")
+                    DesktopSettingsValue(title: "Offline at last check", value: "\(report.offlineCount)")
+                    DesktopSettingsValue(title: "Connection unconfirmed", value: "\(report.unconfirmedCount)")
+                    DesktopSettingsValue(title: "Fresh online readings", value: "\(report.currentCount)")
+                    DesktopSettingsValue(title: "Readings outside the freshness window", value: "\(report.nonFreshCount)")
+                    Text(FleetReportSnapshot.freshnessNote).fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                }
+            }
+        }
+    }
+}
+#else
 private struct FleetReportOverview: View {
     let report: FleetReportSnapshot
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -560,3 +791,4 @@ private struct FleetReportOverview: View {
         .accessibilityElement(children: .combine)
     }
 }
+#endif

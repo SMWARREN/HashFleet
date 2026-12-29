@@ -1,8 +1,78 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
 extension AddMinerView {
     func manualInputSection(stretchesVertically: Bool, compactSpacing: Bool = false,
                             collapsesForAccess: Bool = false) -> some View {
+#if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add by address")
+                .fleetFont(.headline, weight: .bold)
+                .desktopSidebarText(id: "addMiner.manualDisclosure", isHeading: true)
+            TextField("Miner name (optional)", text: $name)
+                .addMinerInput(id: "addMiner.name", label: "Miner name (optional)")
+                .disabled(isValidating)
+            TextField(minerKind == .espMiner ? "IP address or hostname" : "Hostname or IP with XMRig port",
+                      text: $address)
+                .addMinerInput(id: "addMiner.address", label: "Network address")
+                .textContentType(.url)
+                .onSubmit { if minerKind == .espMiner { addMiner() } }
+                .disabled(isValidating)
+            if minerKind == .xmrig {
+                SecureField("XMRig bearer token (optional)", text: $bearerToken)
+                    .addMinerSecureInput(id: "addMiner.xmrigToken", label: "XMRig bearer token (optional)")
+                    .disabled(isValidating)
+            }
+            if let fixture {
+                Text(fixture.notice)
+                    .fleetFont(.footnote)
+                    .foregroundColor(FleetTheme.secondary)
+                    .desktopSidebarText(id: "addMiner.fixtureNotice")
+            } else if !connectionFormEnabled {
+                Text("This offline preview cannot discover or connect to miners.")
+                    .fleetFont(.footnote)
+                    .foregroundColor(FleetTheme.secondary)
+                    .desktopSidebarText(id: "addMiner.offlineNotice")
+            }
+            if let validationError {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Unable to add miner")
+                        .desktopSidebarText(id: "addMiner.validationErrorHeading", isHeading: true)
+                        .fleetFont(.subheadline, weight: .semibold)
+                    Text(validationError)
+                        .desktopSidebarText(id: "addMiner.validationError")
+                        .fleetFont(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundColor(FleetTheme.warning)
+            }
+            Button(action: addMiner) {
+                if isValidating {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Checking miner…")
+                    }
+                } else {
+                    Text("Add miner")
+                }
+            }
+            .desktopSidebarControl("Add miner", id: "addMiner.save",
+                                   status: isValidating ? "Checking" : "")
+            .disabled(!connectionFormEnabled || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isValidating)
+            Text(minerKind == .espMiner
+                 ? "Hash Fleet checks the miner’s read-only system information before saving it."
+                : "Hash Fleet checks the XMRig summary before saving the endpoint and optional token.")
+                .fleetFont(.footnote)
+                .foregroundColor(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .desktopSidebarText(id: "addMiner.validationDescription")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 16, border: FleetTheme.ink.opacity(0.10), cornerRadius: 20)
+#else
         VStack(alignment: .leading, spacing: compactSpacing ? 10 : 14) {
             if collapsesForAccess || (!stretchesVertically && minerKind == .espMiner
                                      && (discovery.isScanning || !discovery.candidates.isEmpty)) {
@@ -22,8 +92,10 @@ extension AddMinerView {
         .fleetCard(padding: compactSpacing ? 12 : 16, border: FleetTheme.ink.opacity(0.10), cornerRadius: 20)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("addMiner.manualCard")
+#endif
     }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
     private func manualForm(centersDescription: Bool, compactSpacing: Bool) -> some View {
         let hasAddress = !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: compactSpacing ? 8 : 14) {
@@ -163,8 +235,10 @@ extension AddMinerView {
         }
         .fixedSize(horizontal: false, vertical: true)
     }
+#endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 private struct AddMinerValidationNotice: View {
     let reason: String
 
@@ -216,3 +290,4 @@ private struct AddMinerFieldSurface: ViewModifier {
             }
     }
 }
+#endif

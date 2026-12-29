@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 extension NetworkInsightsView {
@@ -8,6 +13,22 @@ extension NetworkInsightsView {
         let name = MiningCoin(rawValue: coin.ticker)?.fullName ?? coin.ticker
         let identifier = "insights.poolNetwork.\(coin.ticker)"
         return InsightsSourceCard(title: name, result: result, isDemo: insights.isDemo, now: now, coin: coin) { value in
+#if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: 8) {
+                poolNetworkMetricGroup("Network", symbol: "point.3.connected.trianglepath.dotted") {
+                    poolNetworkMetric("Block height", value: value.blockHeight.map(FleetFormat.blockHeight) ?? "Not reported")
+                        .accessibilityIdentifier("\(identifier).height")
+                    poolNetworkMetric("Difficulty", value: value.networkDifficulty.map(InsightsFormat.compact) ?? "Not reported")
+                        .accessibilityIdentifier("\(identifier).difficulty")
+                }
+                poolNetworkMetricGroup("SoloFury pool", symbol: "square.stack.3d.up") {
+                    poolNetworkMetric("Hashrate · 1h", value: InsightsFormat.hashrate(value.totalHashRate1hrHPS))
+                        .accessibilityIdentifier("\(identifier).hashrate")
+                    poolNetworkMetric("Miners / workers", value: "\(value.totalMiners?.formatted() ?? "?") / \(value.totalWorkers?.formatted() ?? "?")")
+                        .accessibilityIdentifier("\(identifier).counts")
+                }
+            }
+#else
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
@@ -25,6 +46,7 @@ extension NetworkInsightsView {
                         .accessibilityIdentifier("\(identifier).counts")
                 }
             }
+#endif
         }
     }
 
@@ -32,18 +54,31 @@ extension NetworkInsightsView {
         _ title: String, symbol: String, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
+#if HASHFLEET_DESKTOP_ADAPTER
+            NetworkDesktopLabel(title: title, symbol: symbol)
+                .fleetFont(.caption, weight: .semibold)
+                .foregroundColor(FleetTheme.accent)
+#else
             Label(title, systemImage: symbol)
                 .fleetFont(.caption, weight: .semibold)
                 .foregroundStyle(FleetTheme.accent)
                 .accessibilityAddTraits(.isHeader)
+#endif
             content()
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
+#if HASHFLEET_DESKTOP_ADAPTER
+        .background(FleetTheme.canvas.opacity(0.72))
+#else
         .background(FleetTheme.canvas.opacity(0.72), in: RoundedRectangle(cornerRadius: 11))
+#endif
     }
 
     private func poolNetworkMetric(_ title: String, value: String) -> some View {
+#if HASHFLEET_DESKTOP_ADAPTER
+        NetworkDesktopMetricRow(title: title, value: value)
+#else
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .fleetFont(.caption)
@@ -53,6 +88,7 @@ extension NetworkInsightsView {
                 .monospacedDigit()
         }
         .accessibilityRepresentation { Text("\(title), \(value)") }
+#endif
     }
 
     internal func additionalCoinCard(
@@ -134,6 +170,19 @@ extension NetworkInsightsView {
 
     internal var toolsAndLookupsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
+#if HASHFLEET_DESKTOP_ADAPTER
+            NetworkDesktopSectionLabel(title: "Tools & pool lookups")
+            if let onOpenConnectedPools {
+                desktopInsightsTile(title: "Connected pool stats", subtitle: "Hashrate & shares from your configured pools",
+                                    id: "insights.poolHub", action: onOpenConnectedPools)
+            }
+            if let onOpenCKPoolLookup {
+                desktopInsightsTile(title: "CKPool statistics", subtitle: "Look up solo worker stats for any address",
+                                    id: "insights.lookup", action: onOpenCKPoolLookup)
+            }
+            desktopInsightsTile(title: "Pool network data", subtitle: "SoloFury network stats for multiple coins",
+                                id: "insights.poolNetworks", action: { showingPoolNetworks = true })
+#else
             FleetSectionLabel(title: "Tools & pool lookups")
             FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
                                  minimumColumnWidth: 224, spacing: 12) {
@@ -159,9 +208,24 @@ extension NetworkInsightsView {
                     identifier: "insights.poolNetworks"
                 )
             }
+#endif
         }
     }
 
+#if HASHFLEET_DESKTOP_ADAPTER
+    private func desktopInsightsTile(title: String, subtitle: String, id: String,
+                                     action: @escaping @MainActor @Sendable () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fleetFont(.headline, weight: .semibold)
+                Text(subtitle).fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+        }
+        .desktopSidebarControl(title, id: id, help: subtitle)
+    }
+#else
     private func insightsActionTile(
         title: String,
         subtitle: String,
@@ -174,12 +238,16 @@ extension NetworkInsightsView {
         } label: {
             HStack(spacing: 12) {
                 ZStack {
+#if HASHFLEET_DESKTOP_ADAPTER
+                    NetworkDesktopSymbol(name: icon, size: 22)
+#else
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(FleetTheme.accent.opacity(0.12))
                         .frame(width: 36, height: 36)
                     Image(systemName: icon)
                         .fleetFont(.callout, weight: .semibold)
                         .foregroundStyle(FleetTheme.accent)
+#endif
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -201,5 +269,6 @@ extension NetworkInsightsView {
         }
         .accessibilityIdentifier(identifier)
     }
+#endif
 
 }

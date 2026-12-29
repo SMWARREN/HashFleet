@@ -6,10 +6,10 @@ public struct CadenceAccumulator: Sendable {
     public static let defaultMaxSamples = 600
 
     public struct FrameSample: Sendable {
-        public let gap: CFTimeInterval
+        public let gap: TimeInterval
         public let isSlow: Bool
 
-        public init(gap: CFTimeInterval, isSlow: Bool) {
+        public init(gap: TimeInterval, isSlow: Bool) {
             self.gap = gap
             self.isSlow = isSlow
         }
@@ -41,8 +41,8 @@ public struct CadenceAccumulator: Sendable {
     }
 
     private let maxSamples: Int
-    private var lastTimestamp: CFTimeInterval?
-    private var lastTargetInterval: CFTimeInterval?
+    private var lastTimestamp: TimeInterval?
+    private var lastTargetInterval: TimeInterval?
     public private(set) var samples: [FrameSample] = []
     public private(set) var totalSlowGaps: Int = 0
 
@@ -69,9 +69,9 @@ public struct CadenceAccumulator: Sendable {
     ///   - targetTimestamp: Next scheduled callback timestamp supplied by the driver.
     ///   - duration: Driver interval (for example, a display-link or timer interval).
     public mutating func recordFrame(
-        timestamp: CFTimeInterval,
-        targetTimestamp: CFTimeInterval,
-        duration: CFTimeInterval
+        timestamp: TimeInterval,
+        targetTimestamp: TimeInterval,
+        duration: TimeInterval
     ) {
         guard timestamp.isFinite, targetTimestamp.isFinite, duration.isFinite,
               timestamp >= 0, targetTimestamp > timestamp, duration > 0 else {
@@ -112,9 +112,9 @@ public struct CadenceAccumulator: Sendable {
         guard !samples.isEmpty else { return nil }
 
         let count = samples.count
-        var totalGap: CFTimeInterval = 0
-        var maxGap: CFTimeInterval = 0
-        var gaps: [CFTimeInterval] = []
+        var totalGap: TimeInterval = 0
+        var maxGap: TimeInterval = 0
+        var gaps: [TimeInterval] = []
         gaps.reserveCapacity(count)
 
         var slowCount = 0

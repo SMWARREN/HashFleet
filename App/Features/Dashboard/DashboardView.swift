@@ -1,17 +1,32 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
-import HashFleetCore
 import LucideSwift
+#endif
+import HashFleetCore
 
 struct DashboardView: View {
     @Environment(\.fleetGuidedDemo) private var guidedDemo
     @Environment(\.fleetGuidedEssentials) private var guidedEssentials
-    let store: FleetStore
-    let insights: MiningInsightsStore
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Environment(\.desktopTextScale) private var desktopTextScale
+    @Environment(\.desktopReduceMotion) var reduceMotion
+    @State var macMinerColumns: Int
+    @Binding var searchText: String
+    var onToggleSidebar: (@MainActor @Sendable () -> Void)?
+    var onSelectSidebarDestination: (@MainActor @Sendable (FleetSidebarDestination) -> Void)?
+    var requestMinerSettings: (@MainActor @Sendable (MinerDevice, UUID) -> Void)?
+    var requestAddMiner: @MainActor @Sendable () -> Void
+    var requestMinerActions: @MainActor @Sendable (@escaping @MainActor @Sendable (Bool) -> Void) -> Void
+    var allowsSavedHistory: Bool
+    var voiceOver: Bool { false }
+    #else
     var coordinator: FleetGlanceCoordinator?
     var startupReady: Bool
     var onToggleSidebar: (() -> Void)?
     var onSelectSidebarDestination: ((FleetSidebarDestination) -> Void)?
-    @State var showingAddMiner = false
     @State var showingSettings = false
     @State var showingAbout = false
     @State var showingSupport = false
@@ -27,46 +42,55 @@ struct DashboardView: View {
     @State var showsSearch = false
     @FocusState var searchIsFocused: Bool
     @State var showingAchievements = false
-    @State var showsFleetDetails = false
-    @State var minerExpansion: [UUID: Bool] = [:]
-    @State var numberFirstCompactCards = true
-    private static let macMinerColumnLimitKey = "dashboard.responsiveColumnLimit"
     @AppStorage(DashboardView.macMinerColumnLimitKey) var macMinerColumns = 0
     @State var minerSettingsRoute: DashboardMinerSettingsRoute?
     @State var minerTuningSessionDevice: MinerDevice?
     @State var minerXMRigControlDevice: MinerDevice?
     @State var pendingPageDestination: DashboardPageDestination?
     @State private var appearanceToggle = 0
-    @State var confirmingDeleteAll = false
-    @State var showingMinerActions = false
     @State private var reviewDeleteAfterMinerActions = false
     /// Tour previews finish their lesson before showing a celebration. Settings previews and
     /// real notification celebrations preserve the current screen under the app-wide window.
     @State var pendingCelebrationPreview: FleetCelebration.Kind?
     @Namespace var minerTransitionNamespace
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) var voiceOver
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
+
+    let store: FleetStore
+    let insights: MiningInsightsStore
+    @State var showingAddMiner = false
+    @State var showsFleetDetails = false
+    @State var minerExpansion: [UUID: Bool] = [:]
+    @State var numberFirstCompactCards = true
+    #if !HASHFLEET_DESKTOP_ADAPTER
+    @State var confirmingDeleteAll = false
+    @State var showingMinerActions = false
+    #endif
+    private static let macMinerColumnLimitKey = "dashboard.responsiveColumnLimit"
+
     #if !os(macOS)
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     #endif
+    #endif
     var usesCompactHorizontalLayout: Bool {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         false
         #else
         horizontalSizeClass == .compact
         #endif
     }
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) var voiceOver
-    @Environment(\.scenePhase) private var scenePhase
-
     var dashboardMode: FleetPreferences.DashboardMode { guidedDemo && !guidedEssentials ? .full : store.preferences.dashboardMode }
 
     var usesDemoDashboardPresentation: Bool { store.isDemo && !store.isPoolIconDemo && !guidedDemo && !NumberFirstPreview.overview }
 
     /// Live and sample fleets use the same compact phone layout.
     var usesNumberFirstOverview: Bool {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         !store.isPoolIconDemo && (!guidedDemo || guidedEssentials)
         #else
         (guidedEssentials || NumberFirstPreview.usesLivePhoneLayouts || NumberFirstPreview.overview)
@@ -74,6 +98,44 @@ struct DashboardView: View {
         #endif
     }
 
+    var overviewUsesLargeText: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        desktopTextScale >= FleetTypography.expandedTextScale
+        #else
+        overviewTypeSize.isAccessibilitySize
+        #endif
+    }
+
+    var prefersStackedMinerActions: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        overviewUsesLargeText
+        #else
+        overviewTypeSize >= .xxxLarge
+        #endif
+    }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    init(
+        store: FleetStore,
+        insights: MiningInsightsStore,
+        searchText: Binding<String>,
+        onSelectSidebarDestination: @escaping @MainActor @Sendable (FleetSidebarDestination) -> Void,
+        requestAddMiner: @escaping @MainActor @Sendable () -> Void,
+        requestMinerActions: @escaping @MainActor @Sendable (@escaping @MainActor @Sendable (Bool) -> Void) -> Void,
+        requestMinerSettings: (@MainActor @Sendable (MinerDevice, UUID) -> Void)? = nil,
+        allowsSavedHistory: Bool = false
+    ) {
+        self.store = store
+        self.insights = insights
+        _searchText = searchText
+        self.onSelectSidebarDestination = onSelectSidebarDestination
+        self.requestAddMiner = requestAddMiner
+        self.requestMinerActions = requestMinerActions
+        self.requestMinerSettings = requestMinerSettings
+        self.allowsSavedHistory = allowsSavedHistory
+        _macMinerColumns = State(wrappedValue: store.defaults.integer(forKey: Self.macMinerColumnLimitKey))
+    }
+    #else
     /// Use the same size for overview text and for layout branches in DashboardView itself.
     var overviewTypeSize: DynamicTypeSize {
         usesNumberFirstOverview && store.isDemo && !usesDemoDashboardPresentation ? min(dynamicTypeSize, .xLarge) : dynamicTypeSize
@@ -133,14 +195,30 @@ struct DashboardView: View {
         _searchText = State(initialValue: searchText)
     }
     #endif
+    #endif
 
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
-                dashboardContent(viewport: viewport)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                // The Mac scroll view reserves a trailing gutter. WinUI overlays its scroll bar.
+                let gutter = 12.0
+                dashboardContent(viewportWidth: max(0, viewport.size.width - gutter))
+                    .padding(.trailing, Int(gutter))
+                #else
+                dashboardContent(viewportWidth: viewport.size.width)
                     // Bound the compact preview only. Toolbar and presentations stay at the system size.
                     .environment(\.dynamicTypeSize, overviewTypeSize)
+                    #endif
             }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .background { dashboardBackground }
+            .foregroundColor(FleetTheme.ink)
+            .onChange(of: macMinerColumns) {
+                store.defaults.set(macMinerColumns, forKey: Self.macMinerColumnLimitKey)
+            }
+            .onChange(of: store.preferences.compactCards) { minerExpansion.removeAll() }
+            #else
             .id(store.isDemo)
             .id(store.isPoolIconDemo)
             .fleetPauseUpdatesOnScroll(store: store)
@@ -327,9 +405,15 @@ struct DashboardView: View {
             .sheet(item: $minerToRemove) { device in
                 MinerRemoveConfirmation(store: store, device: device)
             }
+            #endif
         }
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    func openDesktopMinerActions() {
+        requestMinerActions(setMinerCardsExpanded)
+    }
+    #else
     func dismissMinerActions() {
         reviewDeleteAfterMinerActions = false
         showingMinerActions = false
@@ -341,15 +425,22 @@ struct DashboardView: View {
         guard !store.isDemo, !store.devices.isEmpty else { return }
         confirmingDeleteAll = true
     }
+    #endif
 
     private func setMinerCardsExpanded(_ expanded: Bool) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+        let update = {
             for device in store.visibleDevices {
                 minerExpansion[device.id] = expanded
             }
         }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        update()
+        #else
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2), update)
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @ToolbarContentBuilder
     private var dashboardToolbar: some ToolbarContent {
         #if os(macOS)
@@ -406,9 +497,11 @@ struct DashboardView: View {
         }
         .fleetUnadornedToolbarBackground()
     }
+    #endif
 
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 extension DashboardView {
     var dashboardSettingsMenu: some View {
         Menu {
@@ -550,3 +643,4 @@ extension DashboardView {
     store.loadDemo()
     return NavigationStack { DashboardView(store: store) }
 }
+#endif

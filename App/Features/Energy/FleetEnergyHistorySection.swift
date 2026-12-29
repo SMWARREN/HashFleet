@@ -1,5 +1,12 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+#if !HASHFLEET_DESKTOP_ADAPTER
 import Charts
+#endif
+import Foundation
 import HashFleetCore
 
 /// Stat card adapted from ShipSwift's `SWKPICard`: tinted icon and title, a bold value, and a
@@ -18,6 +25,20 @@ struct FleetEnergyStatCard: View {
     let identifier: String
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+            Text(value).fleetFont(.title3, weight: .bold).foregroundColor(FleetTheme.ink)
+            if let change {
+                FleetEnergyChangeTag(change: change, comparison: comparison, increaseIsBad: increaseIsBad)
+            } else if let note {
+                Text(note).fleetFont(.caption2).foregroundColor(FleetTheme.secondary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(FleetTheme.raised)
+        #else
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
@@ -48,6 +69,7 @@ struct FleetEnergyStatCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(tint.opacity(0.18), lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
+        #endif
     }
 }
 
@@ -70,6 +92,12 @@ struct FleetEnergyChangeTag: View {
     }
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        HStack(spacing: 4) {
+            Text(Self.text(change)).font(FleetTheme.mono(10).weight(.semibold))
+            Text(comparison).fleetFont(.caption2).foregroundColor(FleetTheme.secondary).lineLimit(1)
+        }.foregroundColor(tint)
+        #else
         HStack(spacing: 4) {
             Image(systemName: change > 0 ? "arrow.up.right" : (change < 0 ? "arrow.down.right" : "equal"))
                 .font(.system(size: 9, weight: .bold))
@@ -81,7 +109,14 @@ struct FleetEnergyChangeTag: View {
                 .lineLimit(1)
         }
         .foregroundStyle(tint)
+        #endif
     }
+}
+
+@MainActor
+private final class FleetEnergyDesktopAction: @unchecked Sendable {
+    let perform: () -> Void
+    init(_ action: @escaping () -> Void) { perform = action }
 }
 
 /// "Measured use" section: what the miners actually drew, from readings saved on this device.
@@ -91,8 +126,15 @@ struct FleetEnergyHistorySection: View {
     let rate: Double?
     let currency: String
     var onOpenTelemetrySettings: (() -> Void)?
+    var allowsSavedTelemetry = false
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Environment(\.desktopTextScale) private var desktopTextScale
+    private var usesAccessibilityLayout: Bool { desktopTextScale >= FleetTypography.expandedTextScale }
+    #else
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var usesAccessibilityLayout: Bool { typeSize.isAccessibilitySize }
+    #endif
     @State private var days: [FleetDailyEnergy] = []
     @State private var loaded = false
 
@@ -102,8 +144,18 @@ struct FleetEnergyHistorySection: View {
     private var dayBefore: FleetDailyEnergy? { days.dropLast(2).last }
     private var previousSix: [FleetDailyEnergy] { Array(days.dropLast().suffix(6)) }
     private var hasSavedPowerReadings: Bool { days.contains { $0.coveredMinerMinutes > 0 } }
+    private var canReadSavedTelemetry: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        allowsSavedTelemetry && !store.isDemo
+        #else
+        !store.isDemo
+        #endif
+    }
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        desktopBody
+        #else
         let liveWatts = FleetEnergyEstimate.capture(store: store).watts
         let efficiency = store.efficiencyReading.value
         FleetSettingsSection(content: {
@@ -128,15 +180,101 @@ struct FleetEnergyHistorySection: View {
         })
         .fleetSettingsSectionIdentifier("energy.historySection")
         .task(id: store.visibleDevices.map(\.id)) { await refreshLoop() }
+        #endif
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private var desktopBody: some View {
+        let liveWatts = FleetEnergyEstimate.capture(store: store).watts
+        let efficiency = store.efficiencyReading.value
+        let yesterdayKWh = yesterday.flatMap { $0.isWellCovered ? $0.kWh : nil }
+        let dayBeforeKWh = dayBefore.flatMap { $0.isWellCovered ? $0.kWh : nil }
+        let covered = previousSix.filter(\.isWellCovered)
+        let weekAverageWatts = covered.isEmpty ? nil : covered.compactMap(\.averageWatts).reduce(0, +) / Double(covered.count)
+        return FleetSettingsSection("Measured use") {
+            FleetSettingsRow(showsSeparator: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if hasSavedPowerReadings || liveWatts != nil || efficiency != nil {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if hasSavedPowerReadings {
+                                FleetEnergyStatCard(title: "Yesterday",
+                                    value: yesterdayKWh.map { Self.kWh($0) }
+                                        ?? (yesterday.flatMap { $0.coveredMinerMinutes > 0 ? Self.kWh($0.kWh) + " partial" : nil } ?? "—"),
+                                    symbol: "bolt", tint: FleetTheme.warning,
+                                    change: FleetEnergyComparison.percentChange(current: yesterdayKWh, baseline: dayBeforeKWh),
+                                    comparison: "vs day before",
+                                    note: yesterdayKWh == nil ? "Not enough readings for a full day yet" : "Day before not fully covered",
+                                    identifier: "energy.history.yesterday")
+                                FleetEnergyStatCard(title: "Yesterday's cost", value: costText(yesterdayKWh),
+                                    symbol: "currency", tint: FleetTheme.positive,
+                                    change: rate == nil ? nil : FleetEnergyComparison.percentChange(current: yesterdayKWh, baseline: dayBeforeKWh),
+                                    comparison: "vs day before", note: rate == nil ? "Set your rate above" : "Needs two full days",
+                                    identifier: "energy.history.yesterdayCost")
+                            }
+                            if hasSavedPowerReadings || liveWatts != nil {
+                                FleetEnergyStatCard(title: "Power now", value: liveWatts.map { Self.watts($0) } ?? "—",
+                                    symbol: "gauge", tint: FleetTheme.warning,
+                                    change: FleetEnergyComparison.percentChange(current: liveWatts, baseline: weekAverageWatts),
+                                    comparison: "vs 7-day avg", note: hasSavedPowerReadings ? "Needs a full day of readings" : nil,
+                                    identifier: "energy.history.powerNow")
+                            }
+                            if hasSavedPowerReadings || efficiency != nil {
+                                FleetEnergyStatCard(title: "Efficiency", value: efficiency.map { $0.formatted(.number.precision(.fractionLength(1))) + " J/TH" } ?? "—",
+                                    symbol: "leaf", tint: FleetTheme.positive,
+                                    change: nil, comparison: "", note: "Lower is better",
+                                    identifier: "energy.history.efficiency")
+                            }
+                        }
+                        Divider()
+                    }
+                    desktopChart
+                    if hasSavedPowerReadings {
+                        Text("Measured from power readings saved on this device. Partial days may read low. This is not a utility meter or bill.")
+                            .fleetFont(.footnote).foregroundColor(FleetTheme.secondary)
+                    }
+                }
+            }
+        }
+        .fleetSettingsSectionIdentifier("energy.historySection")
+        .task(id: store.visibleDevices.map(\.id)) { await refreshLoop() }
+    }
+
+    @ViewBuilder private var desktopChart: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Last 7 days").fleetFont(.subheadline, weight: .semibold)
+            let total = days.map(\.kWh).reduce(0, +)
+            if total > 0 { Text(Self.kWh(total) + " measured").fleetFont(.caption2).foregroundColor(FleetTheme.secondary) }
+            if !loaded {
+                ProgressView("Loading measured use").frame(maxWidth: .infinity, minHeight: 140)
+            } else if !hasSavedPowerReadings {
+                let storageOff = !store.isDemo && !store.preferences.telemetryStorageEnabled
+                Text(storageOff ? "Telemetry storage is off" : "No saved power readings yet")
+                    .fleetFont(.subheadline, weight: .semibold)
+                Text(storageOff
+                    ? "Turn on Store telemetry history to save future power readings on this device."
+                    : (store.isDemo
+                       ? "Demo shows simulated power. Measured use comes from readings saved from connected miners."
+                       : "The chart fills in as Hash Fleet saves power readings from your connected miners."))
+                    .fleetFont(.footnote).foregroundColor(FleetTheme.secondary)
+                if storageOff, let onOpenTelemetrySettings {
+                    let preferencesAction = FleetEnergyDesktopAction(onOpenTelemetrySettings)
+                    Button("Open telemetry settings") { preferencesAction.perform() }
+                        .desktopSidebarControl("Open telemetry settings", id: "energy.history.empty.preferences")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            } else {
+                FleetEnergyHistoryChart(days: days)
+            }
+        }
+    }
+    #else
     private func cards(liveWatts: Double?, efficiency: Double?) -> some View {
         let yesterdayKWh = yesterday.flatMap { $0.isWellCovered ? $0.kWh : nil }
         let dayBeforeKWh = dayBefore.flatMap { $0.isWellCovered ? $0.kWh : nil }
         let covered = previousSix.filter(\.isWellCovered)
         let weekAverageWatts = covered.isEmpty ? nil : covered.compactMap(\.averageWatts).reduce(0, +) / Double(covered.count)
         let maximumColumns = hasSavedPowerReadings ? 4 : 2
-        return FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : maximumColumns,
+        return FleetMinerDetailGrid(maximumColumns: usesAccessibilityLayout ? 1 : maximumColumns,
                                     minimumColumnWidth: 140, spacing: 10) {
             if hasSavedPowerReadings {
                 FleetEnergyStatCard(
@@ -212,6 +350,10 @@ struct FleetEnergyHistorySection: View {
             } else if !hasSavedPowerReadings {
                 emptyHistory
             } else {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetEnergyHistoryChart(days: days)
+                    .accessibilityIdentifier("energy.history.chart")
+                #else
                 Chart(days) { day in
                     BarMark(
                         x: .value("Day", day.day, unit: .day),
@@ -248,6 +390,7 @@ struct FleetEnergyHistorySection: View {
                         + (day.isWellCovered ? "" : (day.isToday ? " so far" : ", partial"))
                 }.joined(separator: "; "))
                 .accessibilityIdentifier("energy.history.chart")
+                #endif
             }
         }
     }
@@ -260,7 +403,7 @@ struct FleetEnergyHistorySection: View {
             : (store.isDemo
                ? "Demo shows simulated power. Measured use comes from readings saved from connected miners."
                : "The chart fills in as Hash Fleet saves power readings from your connected miners.")
-        let layout = FleetLayout.isMac && !typeSize.isAccessibilitySize
+        let layout = FleetLayout.isMac && !usesAccessibilityLayout
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
         return layout {
@@ -287,10 +430,17 @@ struct FleetEnergyHistorySection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if storageOff, let onOpenTelemetrySettings {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Button("Open telemetry settings", action: onOpenTelemetrySettings)
+                    .desktopSidebarControl("Open telemetry settings", id: "energy.history.empty.preferences",
+                                           help: "Open telemetry storage preferences")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                #else
                 Button("Open telemetry settings", systemImage: "slider.horizontal.3", action: onOpenTelemetrySettings)
                     .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
-                                                        fullWidth: !FleetLayout.isMac || typeSize.isAccessibilitySize))
+                                                        fullWidth: !FleetLayout.isMac || usesAccessibilityLayout))
                     .accessibilityIdentifier("energy.history.empty.preferences")
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -299,6 +449,7 @@ struct FleetEnergyHistorySection: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("energy.history.empty")
     }
+    #endif
 
     private func costText(_ kWh: Double?) -> String {
         guard let rate else { return "—" }
@@ -316,7 +467,7 @@ struct FleetEnergyHistorySection: View {
 
     private func load() async {
         let devices = store.visibleDevices
-        guard !store.isDemo else {
+        guard canReadSavedTelemetry, !devices.isEmpty else {
             days = FleetDailyEnergyBuilder.build(minutes: [], minerCount: devices.count)
             loaded = true
             return
@@ -328,6 +479,7 @@ struct FleetEnergyHistorySection: View {
         let minutes = await MinerTelemetryDatabase.shared.getPowerMinutes(
             minerIds: devices.map(\.id.uuidString), since: start, until: now
         )
+        guard !Task.isCancelled else { return }
         days = FleetDailyEnergyBuilder.build(minutes: minutes, minerCount: devices.count, now: now, calendar: calendar)
         loaded = true
     }

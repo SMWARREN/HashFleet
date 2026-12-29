@@ -1,3 +1,72 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+
+/// The original endpoint page presents the result, not replacement telemetry.
+struct DesktopDashboardStatisticsPage: View {
+    enum Result: Equatable {
+        case idle, reading, received(DesktopDashboardStatisticsReceipt), unavailable, failed
+    }
+
+    let deviceName: String
+    let readPath: String?
+    let result: Result
+    let read: (@MainActor @Sendable () -> Void)?
+
+    private var receipt: DesktopDashboardStatisticsReceipt? {
+        if case .received(let value) = result { return value }
+        return nil
+    }
+
+    private var status: String {
+        switch result {
+        case .idle: read == nil ? "No saved dashboard statistics response" : "No response yet"
+        case .reading: "Waiting for the miner"
+        case .received(let value): value.byteCount == 0 ? "No content" : "Response received"
+        case .unavailable: "Dashboard statistics endpoint unavailable"
+        case .failed: "Dashboard statistics read failed"
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Dashboard statistics").desktopTextAccessibility(id: "endpoint.dashboardStats.title", isHeading: true)
+                    .fleetFont(.title2, weight: .bold).fleetOverviewInk(FleetTheme.ink)
+                Text(deviceName).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                MinerControlsCard {
+                    Text(readPath.map { "GET \($0)" } ?? "No verified route for this miner")
+                        .desktopTextAccessibility(id: "endpoint.dashboardStats.request")
+                        .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
+                        .fleetOverviewInk(FleetTheme.accent)
+                    Text(receipt.map { "Captured \($0.capturedAt.formatted(date: .abbreviated, time: .shortened))" }
+                         ?? "Exact endpoint only. No history fallback.")
+                        .desktopTextAccessibility(id: "endpoint.dashboardStats.source")
+                        .fleetFont(.footnote).fleetOverviewInk(FleetTheme.secondary)
+                    if let read, readPath != nil {
+                        let label = result == .reading ? "Reading…" : "Read dashboard statistics"
+                        Button(action: read, label: { Text(label) })
+                            .desktopSidebarControl(label, id: "endpoint.dashboardStats.run")
+                            .frame(minHeight: 44)
+                            .disabled(result == .reading)
+                    }
+                }
+                MinerControlsCard {
+                    Text(status).desktopTextAccessibility(id: "endpoint.dashboardStats.result", isHeading: true)
+                        .fleetFont(.headline).fleetOverviewInk(FleetTheme.ink)
+                    if let receipt {
+                        Text("\(receipt.byteCount.formatted()) bytes")
+                            .desktopTextAccessibility(id: "endpoint.dashboardStats.byteCount")
+                            .fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                    }
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+}
+#else
 import SwiftUI
 import HashFleetCore
 
@@ -143,3 +212,4 @@ extension MinerEndpointView {
         }
     }
 }
+#endif

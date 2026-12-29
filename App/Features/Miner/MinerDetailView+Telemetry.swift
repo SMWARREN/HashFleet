@@ -1,3 +1,130 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+import HashFleetCore
+
+extension MinerDetailView {
+    func desktopReadingCards(_ info: MinerInfo, columns: Int) -> some View {
+        DesktopOverviewAxis(stacked: columns < 2, rowSpacing: 10, stackSpacing: 10) {
+            desktopBestShares(info, paired: columns >= 2)
+            desktopDeviceReadings(info)
+        }
+    }
+
+    private func desktopBestShares(_ info: MinerInfo, paired: Bool) -> some View {
+        let best = MiningDifficultyFormat.short(info.raw["bestDiff"])
+        let session = MiningDifficultyFormat.short(info.raw["bestSessionDiff"])
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                FleetOverviewSecondarySymbol(name: "trophy.fill")
+                    .stroke(FleetTheme.accent, style: .init(width: 1.4))
+                    .frame(width: 14, height: 14).desktopDecorativeArtwork()
+                Text("BEST SHARES").desktopTextAccessibility(id: "detail.bestShare.heading", isHeading: true)
+                    .fleetFont(.caption2, weight: .medium, design: .monospaced).foregroundColor(FleetTheme.accent)
+                Spacer(minLength: 4)
+                Text(store.isDemo ? "Demo sample" : "Reported by miner").fleetFont(.caption2)
+                    .foregroundColor(FleetTheme.secondary)
+            }
+            HStack(spacing: 12) {
+                desktopShareReading("Best", value: best, id: "detail.bestShare.ever")
+                Rectangle().fill(FleetTheme.separator).frame(width: 1, height: 34).desktopDecorativeArtwork()
+                desktopShareReading("Best this session", value: session, id: "detail.bestShare.session")
+            }
+            Text("A higher difficulty share is a stronger share, not a mined block.")
+                .fleetFont(.caption2).foregroundColor(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, maxHeight: paired ? .infinity : nil, alignment: .leading)
+        .fleetCard(padding: 10, border: FleetTheme.comparisonBorder.opacity(0.25), borderWidth: 0.5)
+    }
+
+    private func desktopShareReading(_ title: String, value: String?, id: String) -> some View {
+        let display = value ?? "Not reported"
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(title).desktopDecorativeText().fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+            Text(display).desktopTextAccessibility(id: id, spokenText: "\(title), \(display)")
+                .fleetFont(.title3, weight: .bold).foregroundColor(FleetTheme.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func desktopDeviceReadings(_ info: MinerInfo) -> some View {
+        let model = MinerDiagnosticsModel(info: info)
+        let thermal = model.thermal, electrical = model.electrical
+        let family = info.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily
+        let isCanaan = ["canaan", "canaannano3"].contains(family?.lowercased() ?? "")
+        let rows = [
+            DesktopDeviceReading("Fan speed", thermal.fan1RPM, "RPM"),
+            DesktopDeviceReading("Fan 2 speed", thermal.fan2RPM, "RPM"),
+            DesktopDeviceReading("Fan duty", thermal.fanSpeedPercent, "%"),
+            DesktopDeviceReading("Voltage regulator", thermal.vrTempCelsius, "°C"),
+            DesktopDeviceReading("Temperature 2", thermal.secondaryChipTempCelsius, "°C"),
+            DesktopDeviceReading("Target temperature", thermal.targetTempCelsius, "°C"),
+            DesktopDeviceReading("Input voltage", electrical.inputVoltageMV.map { $0 / 1_000 }, "V", decimals: 2),
+            DesktopDeviceReading(isCanaan ? "Frequency" : "Configured frequency", electrical.configuredFrequencyMHz, "MHz"),
+            DesktopDeviceReading("Actual frequency", electrical.actualFrequencyMHz, "MHz"),
+            // Canaan's normalized coreVoltage is a measured chip average, not a setpoint.
+            DesktopDeviceReading("Configured core voltage", isCanaan ? nil : electrical.configuredCoreVoltageMV, "mV"),
+            DesktopDeviceReading("Actual core voltage", electrical.actualCoreVoltageMV ?? (isCanaan ? electrical.configuredCoreVoltageMV : nil), "mV"),
+            DesktopDeviceReading("Efficiency", electrical.efficiencyJoulesPerTerahash, "J/TH", decimals: 1),
+            DesktopDeviceReading("Wi-Fi signal", model.system.wifiRSSI, "dBm"),
+            DesktopDeviceReading(device.kind == .xmrig ? "XMRig version" : "Firmware version", model.system.firmwareVersion)
+        ].compactMap { $0 }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Device readings").desktopTextAccessibility(id: "detail.deviceReadings.heading", isHeading: true)
+                .fleetFont(.subheadline, weight: .semibold)
+            if rows.isEmpty {
+                Text("No device readings reported.").fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+            }
+            ForEach(rows, id: \.title) { row in
+                HStack(alignment: .top, spacing: 8) {
+                    Text(row.title).desktopDecorativeText()
+                    Spacer(minLength: 4)
+                    Text(row.value).desktopTextAccessibility(id: "detail.previewReading.\(row.title)",
+                                                            spokenText: "\(row.title), \(row.value)")
+                        .multilineTextAlignment(.trailing)
+                }.fleetFont(.caption)
+            }
+        }
+        .foregroundColor(FleetTheme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 10, borderWidth: 0, cornerRadius: 16)
+    }
+
+    func firmwareTelemetryView(_ info: MinerInfo) -> some View {
+        let snapshot = store.snapshot(for: device.id)
+        let observedAt = snapshot?.completeSnapshotAt ?? snapshot?.updatedAt
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Firmware telemetry").fleetFont(.headline)
+                .fleetOverviewID("detail.firmwareTelemetry.heading", heading: true)
+            if let onOpenFirmwareTelemetry {
+                Button("Open firmware telemetry", action: onOpenFirmwareTelemetry)
+                    .desktopSidebarControl("Open firmware telemetry", id: "detail.firmwareTelemetry.open")
+            }
+            FirmwareTelemetryView(
+                info: info, observedAt: observedAt, minerIdentity: device.id.uuidString,
+                isCached: snapshot?.isCached ?? true, error: snapshot?.error,
+                isReconnecting: snapshot?.isReconnecting ?? true,
+                freshness: MinerSnapshotFreshness(updatedAt: observedAt)
+            )
+        }
+    }
+}
+
+private struct DesktopDeviceReading {
+    let title: String
+    let value: String
+
+    init?(_ title: String, _ value: String?) {
+        guard let value else { return nil }
+        self.title = title
+        self.value = value
+    }
+
+    init?(_ title: String, _ value: Double?, _ unit: String, decimals: Int = 0) {
+        self.init(title, value.map { FleetFormat.measurement($0, unit: unit, decimals: decimals) })
+    }
+}
+#else
 import HashFleetCore
 import SwiftUI
 
@@ -166,3 +293,4 @@ extension MinerDetailView {
     }
     #endif
 }
+#endif

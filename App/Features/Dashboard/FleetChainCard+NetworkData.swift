@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 extension ChainObservation {
@@ -193,46 +198,30 @@ extension FleetChainCard {
 }
 
 struct FleetCoinSelectionView: View {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let preferences: FleetPreferences
+    @Environment(\.desktopTextScale) private var textScale
+    #else
     @Bindable var preferences: FleetPreferences
-    let automaticCoins: [MiningPoolCoin]
     @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
+    let automaticCoins: [MiningPoolCoin]
 
     private var isAutomatic: Bool { preferences.dashboardCoins == nil }
     private var visibleCount: Int { preferences.dashboardCoins?.count ?? automaticCoins.count }
+    private var summaryText: String { visibleCount == 1 ? "1 coin shown" : "\(visibleCount) coins shown" }
+    private var sectionTitle: String { isAutomatic ? "Automatically shown" : "Choose visible coins" }
+    private var coins: [MiningPoolCoin] { isAutomatic ? automaticCoins : FleetCoinVisibility.order }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                introduction
-                automaticControl
-
-                VStack(alignment: .leading, spacing: 10) {
-                    FleetSectionLabel(
-                        title: isAutomatic ? "Automatically shown" : "Choose visible coins",
-                        subtitle: visibleCount == 1 ? "1 coin shown" : "\(visibleCount) coins shown"
-                    )
-                    .accessibilityIdentifier("coinSelection.summary")
-                    if !isAutomatic { selectionActions }
-                    if isAutomatic && automaticCoins.isEmpty {
-                        MonitoringNoteRow(symbol: "circle.dashed", message: "No active or configured coins to show.")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fleetCard(padding: 14, cornerRadius: 16)
-                    } else {
-                        FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
-                                             minimumColumnWidth: 248, spacing: 9) {
-                            ForEach(isAutomatic ? automaticCoins : FleetCoinVisibility.order, id: \.self) { coin in
-                                coinTile(coin)
-                            }
-                        }
-                    }
-                }
-
-                MonitoringNoteRow(symbol: "info.circle", message: FleetDeviceCopy.current.coinSelectionFooter)
-            }
-            .fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        DesktopScrollableSheet(id: "coinSelection", height: 500, doneAlignment: .leading) {
+            sheetContent
         }
+        #else
+        ScrollView { sheetContent.fleetPageContainer(compactMaxWidth: FleetLayout.listContentWidth) }
         .background(FleetTheme.canvas)
-        .foregroundStyle(FleetTheme.ink)
+        .fleetOverviewInk(FleetTheme.ink)
         .tint(FleetTheme.accent)
         #if os(macOS)
         .toggleStyle(FleetSettingsSwitchStyle())
@@ -241,22 +230,70 @@ struct FleetCoinSelectionView: View {
         #endif
         .fleetAppNavigation { $0.navigationTitle("Coins to show") }
         .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+
+    private var sheetContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            introduction
+            automaticControl
+
+            VStack(alignment: .leading, spacing: 10) {
+                selectionSummary
+                if !isAutomatic { selectionActions }
+                if isAutomatic && automaticCoins.isEmpty {
+                    note("No active or configured coins to show.", symbol: "circle.dashed")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fleetCard(padding: 14, cornerRadius: 16)
+                } else {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    DesktopAdaptiveGrid(coins.map(CoinItem.init), minimumWidth: 248,
+                                        columnSpacing: 9, rowSpacing: 9, maximumColumns: 3) { item in
+                        coinTile(item.coin)
+                    }
+                    #else
+                    FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 3,
+                                         minimumColumnWidth: 248, spacing: 9) {
+                        ForEach(coins, id: \.self) { coin in
+                            coinTile(coin)
+                        }
+                    }
+                    #endif
+                }
+            }
+
+            note(FleetDeviceCopy.current.coinSelectionFooter, symbol: "info.circle")
+        }
+    }
+
+    private var selectionSummary: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 3) {
+            Text(sectionTitle).fleetFont(.headline).fleetOverviewID("coinSelection.section", heading: true)
+            Text(summaryText).fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
+                .fleetOverviewID("coinSelection.summary")
+        }
+        #else
+        FleetSectionLabel(title: sectionTitle, subtitle: summaryText)
+            .accessibilityIdentifier("coinSelection.summary")
+        #endif
     }
 
     private var introduction: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Coins to show").fleetFont(.caption, weight: .semibold).fleetOverviewInk(FleetTheme.accent)
+            introductionCopy
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 16, border: FleetWelcomeLighting.amber.opacity(0.30))
+        #else
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 14))
         return layout {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your Solo odds lineup")
-                    .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Choose which coins appear on your fleet dashboard.")
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
+            introductionCopy
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "line.3.horizontal.decrease.circle.fill")
@@ -269,34 +306,98 @@ struct FleetCoinSelectionView: View {
         .padding(FleetLayout.isMac ? 22 : 16)
         .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
         .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+        #endif
     }
 
-    private var automaticControl: some View {
-        Toggle(isOn: Binding(get: { isAutomatic }, set: {
+    private var introductionCopy: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your Solo odds lineup")
+                .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
+                .fleetOverviewID("coinSelection.title", heading: true)
+            Text("Choose which coins appear on your fleet dashboard.")
+                .fleetFont(.subheadline)
+                .fleetOverviewInk(FleetTheme.secondary)
+        }
+    }
+
+    private func note(_ message: String, symbol: String) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Text(message).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        #else
+        MonitoringNoteRow(symbol: symbol, message: message)
+        #endif
+    }
+
+    private var automaticBinding: Binding<Bool> {
+        Binding(get: { isAutomatic }, set: {
             preferences.dashboardCoins = $0 ? nil : Set(automaticCoins)
-        })) {
+        })
+    }
+
+    private let automaticHelp = "Use active coins first, with configured coins as a fallback."
+
+    private var automaticControl: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Automatic selection").desktopDecorativeText().fleetFont(.headline)
+                Text(automaticHelp).desktopDecorativeText().fleetFont(.caption)
+                    .fleetOverviewInk(FleetTheme.secondary)
+            }
+            Spacer(minLength: 0)
+            DesktopLabeledSwitch(title: "Automatic selection", id: "coinSelection.automatic", help: automaticHelp,
+                               isOn: automaticBinding)
+        }
+        .frame(minHeight: 44)
+        .fleetCard(padding: 13, cornerRadius: 18)
+        #else
+        Toggle(isOn: automaticBinding) {
             FleetSettingsCardHeader(title: "Automatic selection",
-                subtitle: "Use active coins first, with configured coins as a fallback.",
+                subtitle: automaticHelp,
                 symbol: "sparkles")
         }
         .frame(minHeight: 44)
         .fleetCard(padding: 13, cornerRadius: 18)
         .accessibilityLabel("Automatic selection")
-        .accessibilityHint("Use active coins first, with configured coins as a fallback.")
+        .accessibilityHint(automaticHelp)
         .accessibilityIdentifier("coinSelection.automatic")
+        #endif
     }
 
     private var selectionActions: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        DesktopOverviewAxis(stacked: textScale >= FleetTypography.expandedTextScale) { selectionButtons }
+        #else
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Button("Select all") { preferences.dashboardCoins = Set(FleetCoinVisibility.order) }
-                .accessibilityIdentifier("coinSelection.all")
-            Button("Clear selection") { preferences.dashboardCoins = [] }
-                .accessibilityIdentifier("coinSelection.none")
-        }
+        return layout { selectionButtons }
         .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
+        #endif
+    }
+
+    @ViewBuilder private var selectionButtons: some View {
+        Button("Select all") { preferences.dashboardCoins = Set(FleetCoinVisibility.order) }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .desktopSidebarControl("Select all", id: "coinSelection.all")
+            #else
+            .accessibilityIdentifier("coinSelection.all")
+            #endif
+        Button("Clear selection") { preferences.dashboardCoins = [] }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .desktopSidebarControl("Clear selection", id: "coinSelection.none")
+            #else
+            .accessibilityIdentifier("coinSelection.none")
+            #endif
+    }
+
+    private func coinBinding(_ coin: MiningPoolCoin) -> Binding<Bool> {
+        Binding(get: { preferences.dashboardCoins?.contains(coin) == true }, set: { enabled in
+            var selected = preferences.dashboardCoins ?? []
+            if enabled { selected.insert(coin) } else { selected.remove(coin) }
+            preferences.dashboardCoins = selected
+        })
     }
 
     @ViewBuilder private func coinTile(_ coin: MiningPoolCoin) -> some View {
@@ -304,27 +405,51 @@ struct FleetCoinSelectionView: View {
             coinLabel(coin).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .fleetCard(padding: 8, cornerRadius: 15)
         } else {
-            Toggle(isOn: Binding(get: { preferences.dashboardCoins?.contains(coin) == true }, set: { enabled in
-                var selected = preferences.dashboardCoins ?? []
-                if enabled { selected.insert(coin) } else { selected.remove(coin) }
-                preferences.dashboardCoins = selected
-            })) { coinLabel(coin) }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            HStack(spacing: 8) {
+                coinLabel(coin)
+                Spacer(minLength: 0)
+                DesktopLabeledSwitch(title: "\(coinName(coin)), \(coin.ticker)", id: "coinSelection.\(coin.ticker)",
+                                   isOn: coinBinding(coin))
+                    .fleetTourTarget("guide.coin.\(coin.ticker)")
+            }
+            .frame(minHeight: 44)
+            .fleetCard(padding: 8, cornerRadius: 15)
+            #else
+            Toggle(isOn: coinBinding(coin)) { coinLabel(coin) }
                 .frame(minHeight: 44)
                 .fleetCard(padding: 8, cornerRadius: 15)
                 .accessibilityIdentifier("coinSelection.\(coin.ticker)")
                 .fleetTourTarget("guide.coin.\(coin.ticker)")
+            #endif
         }
     }
 
     private func coinLabel(_ coin: MiningPoolCoin) -> some View {
         HStack(spacing: 9) {
-            CoinGeckoIcon(coin: coin, fallbackTicker: coin.ticker, size: 34)
+            FleetChainCoinIcon(coin: coin, ticker: coin.ticker, size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(MiningCoin(rawValue: coin.ticker)?.fullName ?? coin.ticker)
-                    .fleetFont(.subheadline, weight: .semibold)
-                Text(coin.ticker).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                coinLabelText(coinName(coin)).fleetFont(.subheadline, weight: .semibold)
+                coinLabelText(coin.ticker).fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
     }
+
+    private func coinName(_ coin: MiningPoolCoin) -> String { MiningCoin(rawValue: coin.ticker)?.fullName ?? coin.ticker }
+
+    @ViewBuilder private func coinLabelText(_ label: String) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        if isAutomatic { Text(label) } else { Text(label).desktopDecorativeText() }
+        #else
+        Text(label)
+        #endif
+    }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private struct CoinItem: Identifiable {
+        let coin: MiningPoolCoin
+        var id: MiningPoolCoin { coin }
+    }
+    #endif
 }

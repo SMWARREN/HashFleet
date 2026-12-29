@@ -1,12 +1,74 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 /// The compact Essentials route lets people choose a connection by purpose, not by firmware ID.
 struct MinerEssentialsPoolsView: View {
     let device: MinerDevice
     let store: FleetStore
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+
+    var body: some View {
+        // Unlike the cached telemetry keyed only by UUID, this report verifies the exact endpoint.
+        let report = store.isDemo ? nil : store.capabilities.report(for: device)
+        let checked = report.flatMap { $0.infoStatus == .supported && $0.info != nil ? $0 : nil }
+        let info = store.isDemo ? store.snapshot(for: device.id)?.info : checked?.info
+        let resolved = info.map { ConfiguredMiningPool.resolve(info: $0) } ?? []
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerPoolsMasthead(minerName: device.name, isDemo: store.isDemo, showsReviewNote: false)
+                MinerPoolsFallbackNotice(info: info)
+                if !store.isDemo {
+                    Text(checked.map { "Last checked: \($0.checkedAt.formatted(date: .abbreviated, time: .standard))" }
+                         ?? "No reading from this endpoint. Use Check compatibility from the miner page when available.")
+                        .fleetFont(.subheadline)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("settings.pools.source")
+                    Text("Pool editing is not available on Windows yet.")
+                        .fleetFont(.caption)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("settings.pools.readOnly")
+                }
+                Text("Connections")
+                    .fleetFont(.headline)
+                    .fleetOverviewInk(FleetTheme.ink)
+                    .fleetOverviewID("settings.pools.essentials", heading: true)
+                DesktopAdaptiveGrid(MinerPoolRole.allCases, minimumWidth: 300, columnSpacing: 12, rowSpacing: 12,
+                                    maximumColumns: 2) { role in
+                    poolRow(role, info: info, resolved: resolved)
+                }
+                .fleetTourTarget("guide.ordinaryPools")
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .fleetOverviewInk(FleetTheme.ink)
+    }
+
+    private func poolRow(_ role: MinerPoolRole, info: MinerInfo?,
+                         resolved: [ConfiguredMiningPool]) -> some View {
+        let reading = MinerPoolRoleReading(role: role, info: info, resolved: resolved)
+        let card = MinerPoolRoleCard(
+            reading: reading,
+            showsChevron: false,
+            showsActivity: store.isDemo
+        )
+        return DesktopMinerCardAccessibility(content: card, hint: "")
+            .desktopMinerCardIdentifier("settings.pools.\(role.rawValue)")
+    }
+
+    #else
     @State private var editorRoute: EditorRoute?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var snapshot: MinerSnapshot? { store.snapshot(for: device.id) }
+    private var canWrite: Bool {
+        MinerWriteAvailability.allows(snapshot, device: device, currentDevices: store.visibleDevices, isDemo: store.isDemo)
+    }
 
     private struct EditorRoute: Hashable {
         let id = UUID()
@@ -15,11 +77,6 @@ struct MinerEssentialsPoolsView: View {
 
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
-    }
-
-    private var snapshot: MinerSnapshot? { store.snapshot(for: device.id) }
-    private var canWrite: Bool {
-        MinerWriteAvailability.allows(snapshot, device: device, currentDevices: store.visibleDevices, isDemo: store.isDemo)
     }
 
     var body: some View {
@@ -88,8 +145,10 @@ struct MinerEssentialsPoolsView: View {
             .accessibilityIdentifier(id)
         }
     }
+    #endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct MinerEssentialsPoolEditor: View {
     private enum Field: String, Hashable { case server, port, worker, password }
 
@@ -548,3 +607,4 @@ struct MinerPoolChangeReview: View {
             .accessibilityIdentifier("settings.pool.cancelReview")
     }
 }
+#endif

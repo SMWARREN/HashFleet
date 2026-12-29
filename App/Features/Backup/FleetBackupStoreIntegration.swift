@@ -31,6 +31,7 @@ extension FleetStore {
         data: Data,
         expectedPreview: FleetBackupRestorePreview
     ) throws -> Int {
+        guard !isGuidedDemo else { throw FleetError.demoReadOnly }
         guard unreadableStorage == nil, persistenceError == nil else {
             throw FleetBackupError.storageUnavailable
         }

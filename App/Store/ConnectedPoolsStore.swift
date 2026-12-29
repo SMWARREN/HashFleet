@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Observation
 import HashFleetCore
 
@@ -65,13 +68,26 @@ final class ConnectedPoolsStore {
     ) -> [ConfiguredMiningPool] {
         fleet.devices.flatMap { device -> [ConfiguredMiningPool] in
             guard deviceID == nil || device.id == deviceID else { return [] }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            return configuredPools(in: fleet.snapshot(for: device.id), isDemo: fleet.isDemo, now: now)
+            #else
             guard let snapshot = fleet.snapshots[device.id], snapshot.error == nil,
                 let info = snapshot.info, let date = snapshot.updatedAt,
                 fleet.isDemo || (-60...300).contains(now.timeIntervalSince(date))
             else { return [] }
             return ConfiguredMiningPool.resolve(info: info)
+            #endif
         }
     }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    static func configuredPools(in snapshot: MinerSnapshot?, isDemo: Bool, now: Date) -> [ConfiguredMiningPool] {
+        guard let snapshot, snapshot.error == nil, let info = snapshot.info, let date = snapshot.updatedAt,
+              isDemo || (!snapshot.isCached && !snapshot.isReconnecting && (-60...300).contains(now.timeIntervalSince(date)))
+        else { return [] }
+        return ConfiguredMiningPool.resolve(info: info)
+    }
+    #endif
 
     private struct Configuration: Equatable {
         let pools: Set<PoolKey>
@@ -185,6 +201,15 @@ final class ConnectedPoolsStore {
         generation = UUID()
         isRefreshing = false
     }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    /// Sample data is local and needs neither the live preference nor transport permission.
+    func loadDesktopDemo(fleet: FleetStore, deviceID: UUID? = nil) {
+        guard fleet.isDemo else { return }
+        loadDemo(fleet: fleet, deviceID: deviceID)
+        lastWasDemo = true
+    }
+    #endif
 
     private func loadDemo(fleet: FleetStore, deviceID: UUID? = nil) {
         clear()

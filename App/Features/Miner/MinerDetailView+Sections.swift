@@ -1,3 +1,48 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+import HashFleetCore
+
+extension MinerDetailView {
+    func identity(_ info: MinerInfo) -> some View {
+        MinerDetailIdentityReadings(
+            device: store.devices.first(where: { $0.id == device.id }) ?? device,
+            info: info
+        )
+    }
+
+    var poolsSection: some View {
+        DesktopDisclosure(title: "Pool status", identifier: "detail.poolsDisclosure",
+                              help: "Read-only configured slots and public statistics") {
+            FleetPoolsCard(fleet: store, deviceID: device.id, marketData: insights?.coinMarkets ?? [:],
+                           allowsExternalData: allowsExternalData)
+        }
+    }
+
+    var fleetManagementControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fleet management").fleetFont(.headline).fleetOverviewID("detail.fleetManagement", heading: true)
+            Text("These actions only change Hash Fleet's local list. They never change miner settings.")
+                .fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+            if !store.isDemo, let onOpenLocalManagement {
+                Button("Rename in app") { onOpenLocalManagement(.rename) }
+                    .desktopSidebarControl("Rename in app", id: "detail.rename",
+                                           help: "Changes the app's display name, not the firmware hostname.")
+                    .frame(minHeight: 44)
+                Button("Remove from fleet") { onOpenLocalManagement(.remove) }
+                    .desktopSidebarControl("Remove from fleet", id: "detail.removeFromFleet",
+                                           help: "Review removal from the app. No hardware settings change.")
+                    .frame(minHeight: 44)
+            } else {
+                Text(store.isDemo ? "Demo mode: fleet changes are disabled." : "The offline workspace cannot change the saved fleet.")
+                    .fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                    .fleetOverviewID("detail.fleetActionsUnavailable")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: FleetSurfaceSpacing.cardInset)
+    }
+}
+#else
 import SwiftUI
 import HashFleetCore
 
@@ -540,3 +585,4 @@ struct MinerLocalManagementDialogs: ViewModifier {
     }
 
 }
+#endif

@@ -1,4 +1,32 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
+
+#if HASHFLEET_DESKTOP_ADAPTER
+private enum SettingColumn: CaseIterable, Identifiable {
+    case first, second
+    var id: Self { self }
+}
+
+/// Two related sections from the Mac section grid. Each is measured at its
+/// actual column width so wrapped labels contribute to the next row's origin.
+struct DesktopSettingsPair<First: View, Second: View>: View {
+    @ViewBuilder var first: First
+    @ViewBuilder var second: Second
+
+    var body: some View {
+        let gap = Double(FleetLayout.sectionSpacing)
+        DesktopAdaptiveGrid(SettingColumn.allCases, minimumWidth: 320,
+                            columnSpacing: gap, rowSpacing: gap, maximumColumns: 2) { column in
+            if column == .first { first } else { second }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+#endif
 
 /// Keep the same semantic sections on both platforms. A native Mac List is an outline,
 /// not the rounded, grouped settings surface used by the iPad app.
@@ -7,7 +35,7 @@ struct FleetSettingsList<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         FleetSettingsColumn(minimumRows: minimumRows) { content }
         #else
         List { content }
@@ -26,7 +54,7 @@ struct FleetSettingsForm<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         FleetSettingsColumn(minimumRows: minimumRows) { content }
             .environment(\.fleetSettingsIsForm, true)
         #else
@@ -59,6 +87,7 @@ extension View {
         #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @ViewBuilder func fleetRevealEditingField<ID: Hashable>(
         _ field: ID?, using proxy: ScrollViewProxy
     ) -> some View {
@@ -68,6 +97,7 @@ extension View {
         self
         #endif
     }
+    #endif
 
     /// A full-height multiline box can be taller than a landscape editing viewport.
     /// Shorten only the focused editor in that layout; the text inside remains scrollable.
@@ -138,23 +168,31 @@ private struct FleetMultilineInputHeight: ViewModifier {
 }
 #endif
 
-#if os(macOS)
+#if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
 private struct FleetSettingsColumn<Content: View>: View {
     var minimumRows = 2
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: Int(FleetLayout.sectionSpacing)) { content }
+                .fleetPageContainer()
+                .fleetOverviewInk(FleetTheme.ink)
+            #else
             FleetSectionGrid(spacing: FleetLayout.sectionSpacing, minimumRows: minimumRows) {
                 content
             }
             .fleetPageContainer()
+            #endif
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .scrollIndicators(.visible)
         .fleetFont(.body)
         .labeledContentStyle(FleetSettingsValueStyle())
         .buttonStyle(FleetSettingsActionStyle())
         .toggleStyle(FleetSettingsSwitchStyle())
+        #endif
     }
 }
 #endif

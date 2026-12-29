@@ -300,8 +300,7 @@ extension MinerSettingsView {
         fanSpeed = MinerTuningDraft.integerDraft(from: info.raw["manualFanSpeed"])
         minFanSpeed = MinerTuningDraft.integerDraft(from: info.raw["minFanSpeed"])
         temperatureTarget = MinerTuningDraft.integerDraft(from: info.raw["temptarget"])
-        if let reported = info.raw["statsFrequency"]?.doubleValue, let seconds = Int(exactly: reported),
-            (0...65_535).contains(seconds) {
+        if let seconds = MinerTuningDraft.reportedStatsFrequency(info.raw["statsFrequency"]) {
             statsFrequency = seconds
         }
         if let rotation = info.raw["rotation"]?.intValue, [0, 90, 180, 270].contains(rotation) {

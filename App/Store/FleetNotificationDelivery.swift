@@ -6,6 +6,15 @@ import HashFleetCore
 /// same event without treating it as a second detection.
 @MainActor
 enum FleetNotificationDelivery {
+    enum SystemPostOutcome {
+        /// The platform accepted the request, not necessarily that it displayed an alert.
+        case accepted
+        /// Nothing was handed off. The journal entry remains available for a later replay.
+        case rejected
+    }
+
+    typealias SystemPost = @MainActor (FleetNotificationEvent) -> SystemPostOutcome
+
     // A synchronous acceptance callback may re-enter delivery. Do not drain or replay this
     // owner again until the first handoff has returned and its journal flag is committed.
     private static var acceptingStores: Set<ObjectIdentifier> = []
@@ -42,6 +51,7 @@ enum FleetNotificationDelivery {
         return task
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private struct PostHandlers {
         let block: (MinerBlockFoundEvent) -> Void
         let bestShare: (MinerBestShareEvent) -> Void
@@ -51,11 +61,7 @@ enum FleetNotificationDelivery {
         let power: (MinerPowerAlertEvent) -> Void
     }
 
-    /// Routes every drained event to exactly one channel. While the app is active the in-app
-    /// surface owns it (status alerts and illustrated record popups via `presentInApp`,
-    /// temperatures via the returned list) and nothing is posted to
-    /// iOS. Otherwise a system notification is posted and the event is marked as already shown,
-    /// so opening the app later never repeats it as an in-app banner.
+    /// Apple retains its existing fire-and-forget notification submission contract.
     @discardableResult
     static func consume(
         from store: FleetStore,
@@ -69,6 +75,39 @@ enum FleetNotificationDelivery {
         presentInApp: @MainActor (FleetNotificationEvent) -> Void = { _ in },
         acceptInApp: (@MainActor (FleetNotificationEvent) -> Bool)? = nil
     ) -> [MinerTemperatureAlertEvent] {
+        let postHandlers = PostHandlers(
+            block: postBlock, bestShare: postBestShare, temperature: postTemperature,
+            stateChange: postStateChange, metricAlert: postMetricAlert, power: postPower
+        )
+        return consume(from: store, isActive: isActive, postSystem: { event in
+            post(event, using: postHandlers)
+            return .accepted
+        }, presentInApp: presentInApp, acceptInApp: acceptInApp)
+    }
+
+    static func replayUndeliveredSystemNotifications(
+        from store: FleetStore,
+        isActive: Bool = false,
+        presentInApp: @MainActor (FleetNotificationEvent) -> Void = { _ in },
+        acceptInApp: (@MainActor (FleetNotificationEvent) -> Bool)? = nil
+    ) {
+        replayUndeliveredSystemNotifications(from: store, isActive: isActive, postSystem: { event in
+            postSystemNotification(event)
+            return .accepted
+        }, presentInApp: presentInApp, acceptInApp: acceptInApp)
+    }
+    #endif
+
+    /// Give the foreground to in-app presentation. In the background, settle only a system
+    /// request whose adapter explicitly accepts it. A later replay can retry a rejected request.
+    @discardableResult
+    static func consume(
+        from store: FleetStore,
+        isActive: Bool,
+        postSystem: SystemPost,
+        presentInApp: @MainActor (FleetNotificationEvent) -> Void = { _ in },
+        acceptInApp: (@MainActor (FleetNotificationEvent) -> Bool)? = nil
+    ) -> [MinerTemperatureAlertEvent] {
         guard !acceptingStores.contains(ObjectIdentifier(store)) else { return [] }
         let pending = store.drainPendingNotificationEvents()
         guard !store.isDemo else { return [] }
@@ -78,10 +117,7 @@ enum FleetNotificationDelivery {
         if isActive, let acceptInApp {
             acceptanceBlocked = retryPendingAcceptances(from: store, acceptInApp: acceptInApp)
         }
-        let postHandlers = PostHandlers(
-            block: postBlock, bestShare: postBestShare, temperature: postTemperature,
-            stateChange: postStateChange, metricAlert: postMetricAlert, power: postPower
-        )
+        var attemptedSystemEntries: Set<UUID> = []
 
         func route(_ event: FleetNotificationEvent) {
             guard deviceIDs.contains(event.deviceID), isEnabled(event, in: store) else {
@@ -92,8 +128,9 @@ enum FleetNotificationDelivery {
                 return
             }
             guard isActive else {
-                deliver(event, from: store) {
-                    post(event, using: postHandlers)
+                deliver(event, from: store) { canonical in
+                    guard attemptedSystemEntries.insert(canonical.id).inserted else { return .rejected }
+                    return postSystem(canonical)
                 }
                 return
             }
@@ -119,13 +156,14 @@ enum FleetNotificationDelivery {
         return inAppTemperatures
     }
 
-    /// Replays journal entries that were detected but not handed to iOS before a background task
-    /// expired or the process was suspended. Event IDs remain stable across launches.
+    /// Replays detected entries that were not accepted for system delivery. Event IDs remain
+    /// stable across launches.
     /// When `isActive`, the app is open, so unsent entries are shown in the app instead of being
     /// posted late as pushes. Every milestone uses the same illustrated presentation route.
     static func replayUndeliveredSystemNotifications(
         from store: FleetStore,
         isActive: Bool = false,
+        postSystem: SystemPost,
         presentInApp: @MainActor (FleetNotificationEvent) -> Void = { _ in },
         acceptInApp: (@MainActor (FleetNotificationEvent) -> Bool)? = nil
     ) {
@@ -160,27 +198,16 @@ enum FleetNotificationDelivery {
                 }
                 continue
             }
-            deliver(entry.event, from: store) { postSystemNotification(entry.event) }
+            deliver(entry.event, from: store, post: postSystem)
         }
     }
 
     /// Whether the user currently wants this kind of alert for this miner.
     static func isEnabled(_ event: FleetNotificationEvent, in store: FleetStore) -> Bool {
-        let preferences = store.preferences
-        switch event {
-        case .blockFound: return preferences.blockNotificationsEnabled
-        case .bestShare(let event):
-            return event.kind == .session
-                ? preferences.bestShareNotificationsEnabled && preferences.sessionBestNotificationsEnabled
-                : preferences.bestShareNotificationsEnabled
-        case .stateChange: return preferences.stateChangeNotificationsEnabled
-        case .metricAlert: return preferences.metricAlertNotificationsEnabled
-        case .power(let event):
-            return preferences.powerAlertNotificationsEnabled && store.powerAlerts.policy(for: event.deviceID).isEnabled
-        case .temperature(let event): return store.temperatureAlerts.policy(for: event.deviceID).isEnabled
-        }
+        event.isEnabled(in: store)
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private static func postSystemNotification(_ event: FleetNotificationEvent) {
         post(event, using: PostHandlers(
             block: FleetLocalNotifications.post, bestShare: FleetLocalNotifications.post,
@@ -199,6 +226,7 @@ enum FleetNotificationDelivery {
         case .power(let event): handlers.power(event)
         }
     }
+    #endif
 
     /// The notification slot a status alert occupies, matching the identifiers built by the
     /// notification content types. Milestones keep one notification per event and return nil.
@@ -293,13 +321,15 @@ enum FleetNotificationDelivery {
     private static func deliver(
         _ event: FleetNotificationEvent,
         from store: FleetStore,
-        post: () -> Void
+        post: SystemPost
     ) {
-        guard store.shouldPostSystemNotification(for: event) else { return }
-        post()
-        store.markSystemNotificationDelivered(for: event)
-        // A pushed event is never repeated as an in-app banner or celebration later.
-        store.markInAppNotificationDelivered(for: event)
+        let owner = ObjectIdentifier(store)
+        guard acceptingStores.insert(owner).inserted else { return }
+        defer { acceptingStores.remove(owner) }
+        let entry = store.ensureNotificationEntry(for: event)
+        guard !entry.systemDelivered else { return }
+        guard case .accepted = post(entry.event) else { return }
+        store.markSystemNotificationAccepted(id: entry.id)
     }
 }
 

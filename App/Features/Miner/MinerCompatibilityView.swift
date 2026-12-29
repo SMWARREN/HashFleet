@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 /// A friendly, manual compatibility check.
@@ -18,15 +23,27 @@ struct MinerCompatibilityView: View {
     let device: MinerDevice
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore?
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var canRunCheck: (@MainActor @Sendable () -> Bool)? = nil
+    var readClient: MinerAPIClient? = nil
+    @State private var isMounted = false
+    @State private var checkTask: Task<Void, Never>?
+    #else
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     /// Checks are user-driven. `.task(id:)` only acts once a tap has advanced the request counter,
     /// so appearing, returning from a child screen or a state change never triggers a request.
     @State private var checkRequest = 0
     @State private var handledRequest = 0
+    #endif
 
     private var report: MinerCapabilityReport? {
-        guard let report = store.capabilities.reports[device.id],
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let current = store.capabilities.report(for: device)
+        #else
+        let current = store.capabilities.reports[device.id]
+        #endif
+        guard let report = current,
               report.infoStatus != .notChecked || report.asicStatus != .notChecked else { return nil }
         return report
     }
@@ -34,6 +51,7 @@ struct MinerCompatibilityView: View {
     /// Demo mode never probes, so the sample telemetry is shown as a preview of the layout only.
     private var demoInfo: MinerInfo? { store.isDemo ? store.snapshot(for: device.id)?.info : nil }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var navigationIdentity: MinerNavigationIdentity {
         let context = MinerMiningContext.resolve(info: store.snapshot(for: device.id)?.info)
         let coin = context.pool?.coin
@@ -44,12 +62,17 @@ struct MinerCompatibilityView: View {
             market: coin.flatMap { insights?.coinMarkets[$0] }
         )
     }
+    #endif
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                desktopMasthead
+                #else
                 MinerToolMasthead(title: "Compatibility check", deviceName: device.name,
                                   symbol: "checkmark.seal", identifier: "compatibility.title")
+                #endif
                 summaryPanel
                 if let report, !store.isDemo {
                     if !lastCheckFailed {
@@ -57,16 +80,29 @@ struct MinerCompatibilityView: View {
                     }
                     if report.info != nil || report.asic != nil {
                         identitySection(info: report.info, asic: report.asic)
+                        #if !HASHFLEET_DESKTOP_ADAPTER
                         rawSection(info: report.info, asic: report.asic)
+                        #endif
                     }
                 } else if let demoInfo {
                     identitySection(info: demoInfo, asic: nil)
+                    #if !HASHFLEET_DESKTOP_ADAPTER
                     rawSection(info: demoInfo, asic: nil)
+                    #endif
                 }
                 footerSection
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .foregroundColor(FleetTheme.ink)
+        .background(FleetTheme.canvas)
+        .onAppear { isMounted = true }
+        .onDisappear {
+            isMounted = false
+            checkTask?.cancel()
+        }
+        #else
         .navigationTitle("Check compatibility")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
@@ -83,7 +119,23 @@ struct MinerCompatibilityView: View {
             handledRequest = checkRequest
             await store.capabilities.check(device: device, isDemo: store.isDemo)
         }
+        #endif
     }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private var desktopMasthead: some View {
+        HStack(alignment: .top, spacing: 12) {
+            FleetOverviewGlyph(kind: .check, tint: FleetTheme.accent, size: 27)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Compatibility check").fleetOverviewID("compatibility.title", heading: true)
+                    .fleetFont(.title2, weight: .bold)
+                Text(device.name).fleetFont(.subheadline).foregroundColor(FleetTheme.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+    }
+    #endif
 
     // MARK: - Summary
 
@@ -91,14 +143,22 @@ struct MinerCompatibilityView: View {
         if lastCheckFailed, let report {
             VStack(alignment: .leading, spacing: 14) {
                 summaryControls
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Divider()
+                #else
                 Divider().accessibilityHidden(true)
+                #endif
                 resultSection(report)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(FleetTheme.ink)
+            .fleetOverviewInk(FleetTheme.ink)
             .fleetCard(padding: 15, border: FleetTheme.warning.opacity(0.30), cornerRadius: 18)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetOverviewID("compatibility.incomplete")
+            #else
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("compatibility.incomplete")
+            #endif
         } else {
             compatibilityPanel { summaryControls }
         }
@@ -106,6 +166,25 @@ struct MinerCompatibilityView: View {
 
     private var summaryControls: some View {
         let status = summary
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let title = isChecking ? "Checking…" : buttonTitle
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                FleetOverviewGlyph(kind: status.glyph, tint: status.tint, size: 23)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(status.title).fleetOverviewID("compatibility.status", heading: true).fleetFont(.headline)
+                    Text(status.detail).fleetFont(.subheadline).foregroundColor(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button(title, action: startDesktopCheck)
+                .desktopSidebarControl(title, id: lastCheckFailed ? "compatibility.retry" : "compatibility.check",
+                                       help: "Reads system info and ASIC configuration from this miner.")
+                .frame(minHeight: 44)
+                .disabled(!isMounted || readClient?.device != device || canRunCheck?() != true
+                    || store.isDemo || isChecking || checkTask != nil)
+        }
+        #else
         return MinerToolCommand {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: status.symbol)
@@ -132,6 +211,7 @@ struct MinerCompatibilityView: View {
             .accessibilityIdentifier(lastCheckFailed ? "compatibility.retry" : "compatibility.check")
             .accessibilityHint("Reads system info and ASIC configuration from this miner.")
         }
+        #endif
     }
 
     private struct Summary {
@@ -139,6 +219,17 @@ struct MinerCompatibilityView: View {
         let detail: String
         let symbol: String
         let tint: Color
+
+        #if HASHFLEET_DESKTOP_ADAPTER
+        var glyph: FleetOverviewGlyph.Kind {
+            switch symbol {
+            case "checkmark.seal.fill", "checkmark.circle": .check
+            case "arrow.triangle.2.circlepath": .refreshing
+            case "exclamationmark.triangle", "slash.circle": .warning
+            default: .controls
+            }
+        }
+        #endif
     }
 
     private var summary: Summary {
@@ -159,6 +250,12 @@ struct MinerCompatibilityView: View {
             )
         }
         guard let report else {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if canRunCheck == nil {
+                return Summary(title: "Offline workspace", detail: "This workspace cannot contact miners.",
+                               symbol: "lock.fill", tint: FleetTheme.secondary)
+            }
+            #endif
             return Summary(
                 title: "Not checked yet",
                 detail: "Run a read-only check of system info and ASIC configuration.",
@@ -234,6 +331,17 @@ struct MinerCompatibilityView: View {
         return report == nil ? "Check compatibility" : "Check again"
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private func startDesktopCheck() {
+        guard isMounted, !store.isDemo, !isChecking, checkTask == nil,
+              let readClient, readClient.device == device, let canRunCheck, canRunCheck() else { return }
+        checkTask = Task {
+            defer { checkTask = nil }
+            guard !Task.isCancelled, isMounted, !store.isDemo, canRunCheck() else { return }
+            await store.capabilities.check(device: device, isDemo: false, using: readClient, whileAuthorized: canRunCheck)
+        }
+    }
+    #else
     private func rawSection(info: MinerInfo?, asic: JSONValue?) -> some View {
         compatibilityPanel {
             DisclosureGroup("Raw system info response") {
@@ -270,23 +378,37 @@ struct MinerCompatibilityView: View {
             .padding(.top, 8)
         }
     }
+    #endif
+
+    private var readsExplanation: String {
+        "Each manual check sends two read-only requests, GET /api/system/info and GET /api/system/asic. "
+            + "The results describe those two reads."
+    }
 
     private var footerSection: some View {
         compatibilityPanel {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopDisclosure(title: "How compatibility works", identifier: "compatibility.howItWorks") {
+                Text(readsExplanation + " Raw responses are not shown on Windows because they can contain credentials.")
+                    .fleetFont(.footnote).foregroundColor(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #else
             DisclosureGroup("How compatibility works") {
                 Text(
-                    "Each manual check sends two read-only requests, GET /api/system/info and GET /api/system/asic. "
-                        + "The results describe those two reads. Settings and tuning changes still require review "
+                    readsExplanation + " Settings and tuning changes still require review "
                         + "and APPLY confirmation."
                 )
                 .fleetFont(.footnote)
                 .foregroundStyle(FleetTheme.secondary)
                 .padding(.top, 8)
             }
+            #endif
         }
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 #Preview("Compatibility · demo") {
     let store = FleetStore(defaults: UserDefaults(suiteName: "app.hashfleet.compatibility-preview")!)
     store.loadDemo()
@@ -294,86 +416,4 @@ struct MinerCompatibilityView: View {
         MinerCompatibilityView(device: store.devices[0], store: store)
     }
 }
-
-/// Shared, presentation-only helpers so the settings screens describe capabilities with the same
-/// vocabulary as this page. Nothing here infers support from a model name.
-enum MinerCapabilityPresentation {
-    static let notReported = "Not reported"
-
-    /// Returns a count only when firmware reports it or its built-in board version
-    /// is in the audited device matrix. Temperature keys and ASIC model strings are
-    /// not evidence of chip count: `temp2` is emitted even without a second reading,
-    /// and BM1370 boards can have one, two, or six ASICs.
-    static func asicCount(info: MinerInfo?) -> Int? {
-        if let count = info?.raw["asicCount"]?.intValue, count > 0 {
-            return count
-        }
-        if let reported = text(info?.raw["asicCount"]).flatMap(Int.init), reported > 0 {
-            return reported
-        }
-        guard let board = boardVersion(info: info, asic: nil)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !board.isEmpty else {
-            return nil
-        }
-        return boardASICCounts[board]
-    }
-
-    static func asicDescriptor(info: MinerInfo?) -> String? {
-        let model = asicModel(info: info, asic: nil)
-        return asicCount(info: info).map { "\($0)× \(model ?? "ASIC")" } ?? model
-    }
-
-    private static let boardASICCounts: [String: Int] = [
-        "2.2": 1, "102": 1,
-        "0.11": 1, "201": 1, "202": 1, "203": 1, "204": 1, "205": 1, "207": 1,
-        "302": 6, "303": 6,
-        "400": 1, "401": 1, "402": 1, "403": 1,
-        "600": 1, "601": 1, "602": 1, "603": 1,
-        "650": 2, "801": 2, "1300": 6, "1201": 2,
-        "701": 6, "702": 6
-    ]
-
-    static func asicModel(info: MinerInfo?, asic: JSONValue?) -> String? {
-        text(info?.raw["ASICModel"]) ?? text(info?.raw["asicModel"])
-            ?? text(asic?["ASICModel"]) ?? text(asic?["asicModel"])
-    }
-
-    static func boardVersion(info: MinerInfo?, asic: JSONValue?) -> String? {
-        text(info?.raw["boardVersion"]) ?? text(asic?["boardVersion"])
-    }
-
-    static func firmwareVersion(info: MinerInfo?) -> String? {
-        text(info?.raw["version"]) ?? text(info?.raw["firmwareVersion"])
-    }
-
-    static func axeOSVersion(info: MinerInfo?) -> String? {
-        text(info?.raw["axeOSVersion"])
-    }
-
-    static func hostname(info: MinerInfo?) -> String? {
-        text(info?.raw["hostname"]) ?? text(info?.raw["fullHostname"])
-    }
-
-    /// A trimmed, non-empty reported string, or `nil` when the device did not report one.
-    /// Numbers are accepted because some firmware sends versions and identifiers unquoted.
-    static func text(_ value: JSONValue?) -> String? {
-        guard let value else { return nil }
-        switch value {
-        case .string(let raw):
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        case .number, .integer, .unsignedInteger:
-            return value.stringValue
-        default:
-            return nil
-        }
-    }
-
-    /// Wording for a form field the current telemetry does not include. Never says "unsupported":
-    /// a missing field can mean older firmware, a partial payload or simply no recent read.
-    static func missingFieldNote(_ label: String, key: String) -> String {
-        "This miner did not report \(label) (\(key)), so there is no current value to start from. " +
-            "That is not proof the firmware rejects it. Enter a value if you know this device accepts it, " +
-            "and review the exact change before sending."
-    }
-}
+#endif

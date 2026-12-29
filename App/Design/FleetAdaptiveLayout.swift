@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
 /// Shared responsive layout rules. Native Mac pages use the width offered by their window.
 /// The existing phone and iPad reading limits remain part of their presentation.
@@ -9,18 +14,6 @@ enum FleetLayout {
     /// but must not shrink typography, artwork, row spacing, or interaction targets.
     static func desktopPointSize(_ value: CGFloat) -> CGFloat {
         value
-    }
-
-    static var sidebarMinimumWidth: CGFloat {
-        260
-    }
-
-    static var sidebarIdealWidth: CGFloat {
-        300
-    }
-
-    static var sidebarMaximumWidth: CGFloat {
-        400
     }
 
     /// Unfolded foldable iPhones (iPhone Duo inner display, about 669 pt wide) are regular
@@ -138,12 +131,14 @@ enum FleetLayout {
     /// Keep the card's presenting Menu independent of changing telemetry, live errors,
     /// and miner names. Narrow cards put the controls below the readings rather than
     /// asking content-fit branches to create different instances of the same Menu.
+    #if !HASHFLEET_DESKTOP_ADAPTER
     static func dashboardMinerCardUsesHorizontalControls(
         availableWidth: CGFloat,
         dynamicTypeSize: DynamicTypeSize
     ) -> Bool {
         availableWidth < 480 || dynamicTypeSize >= .xxxLarge
     }
+    #endif
 
     static func macDetailColumns(for availableWidth: CGFloat, preferred: Int) -> Int {
         responsiveColumns(
@@ -179,7 +174,7 @@ enum FleetLayout {
     /// Launch arguments never change, so resolve once. This was re-read (a fresh bridged
     /// array plus two linear scans) from ~40 view bodies on every render pass.
     static let isMac: Bool = {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         usesMacLayout(nativeMac: true, arguments: ProcessInfo.processInfo.arguments)
         #else
         usesMacLayout(nativeMac: false, arguments: ProcessInfo.processInfo.arguments)
@@ -206,12 +201,14 @@ enum FleetLayout {
     }
 
     /// Preserve the selected category. Available space changes columns, never the user's text size.
+    #if !HASHFLEET_DESKTOP_ADAPTER
     static func preferredDynamicTypeSize(
         _ current: DynamicTypeSize,
         forMac: Bool = isMac
     ) -> DynamicTypeSize {
         current
     }
+    #endif
 
     /// Fixed artwork uses the same design metric on every platform.
     static func iconSize(_ base: CGFloat, forMac: Bool = isMac) -> CGFloat {
@@ -219,11 +216,11 @@ enum FleetLayout {
     }
 
     static var sidebarIconSize: CGFloat { 16 }
-    static var sidebarIconWidth: CGFloat { 20 }
+    static var sidebarIconWidth: CGFloat { FleetSidebarMetrics.iconWidth }
 
     /// One outer gutter for every page, independent of destination or platform.
     /// Card interiors and 44-point interaction targets are separate design metrics.
-    #if os(macOS)
+    #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
     static let pagePadding: CGFloat = 15
     #else
     static let pagePadding: CGFloat = 16
@@ -242,7 +239,7 @@ extension View {
     func fleetPageContainer(
         compactMaxWidth: CGFloat = .infinity
     ) -> some View {
-        modifier(FleetPageContainerModifier(compactMaxWidth: compactMaxWidth))
+        FleetPageContainer(content: self, compactMaxWidth: compactMaxWidth)
     }
 
     /// Caps phone/iPad content while Mac pages use their full detail-column width.
@@ -250,6 +247,7 @@ extension View {
         frame(maxWidth: FleetLayout.pageMaximumWidth(maxWidth)).frame(maxWidth: .infinity)
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     /// Native forms fill the available detail column. Phone/iPad reading caps stay unchanged.
     func fleetReadableForm(_ maxWidth: CGFloat = FleetLayout.readableWidth) -> some View {
         modifier(FleetReadableFormModifier(maxWidth: maxWidth))
@@ -268,9 +266,10 @@ extension View {
         hoverEffect(.highlight)
         #endif
     }
+    #endif
 }
 
-#if os(macOS)
+#if !HASHFLEET_DESKTOP_ADAPTER && os(macOS)
 private struct FleetNativePointerHoverModifier: ViewModifier {
     @State private var isHovered = false
 
@@ -283,10 +282,11 @@ private struct FleetNativePointerHoverModifier: ViewModifier {
 }
 #endif
 
-private struct FleetPageContainerModifier: ViewModifier {
+private struct FleetPageContainer<Content: View>: View {
+    let content: Content
     let compactMaxWidth: CGFloat
 
-    func body(content: Content) -> some View {
+    var body: some View {
         content
             .fleetFont(.body)
             .padding(FleetLayout.pagePadding)
@@ -295,6 +295,13 @@ private struct FleetPageContainerModifier: ViewModifier {
     }
 }
 
+#if HASHFLEET_DESKTOP_ADAPTER
+extension View {
+    fileprivate func padding(_ designPoints: CGFloat) -> some View {
+        padding(Int(designPoints.rounded()))
+    }
+}
+#else
 private struct FleetMacScreenSizingModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -357,3 +364,4 @@ extension View {
         }
     }
 }
+#endif

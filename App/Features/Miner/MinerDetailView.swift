@@ -1,3 +1,331 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+import Foundation
+import HashFleetCore
+
+/// The desktop detail shares the original status, history and local inventory management.
+/// It deliberately exposes no hardware-setting writes.
+struct MinerDetailView: View {
+    let device: MinerDevice
+    @Bindable var store: FleetStore
+    var insights: MiningInsightsStore?
+    var liveConnectionError: String?
+    var isLive: Bool
+    let allowsSavedHistory: Bool
+    let allowsExternalData: Bool
+    let onOpenFirmwareTelemetry: (@MainActor @Sendable () -> Void)?
+    let onOpenDiagnostics: (@MainActor @Sendable () -> Void)?
+    let onOpenCompatibility: (@MainActor @Sendable () -> Void)?
+    let onOpenGeneralSettings: (@MainActor @Sendable () -> Void)?
+    let onOpenMinerSettings: (@MainActor @Sendable () -> Void)?
+    let onOpenEndpointExplorer: (@MainActor @Sendable () -> Void)?
+    let onOpenLocalManagement: (@MainActor @Sendable (MinerLocalManagementAction) -> Void)?
+    @State var showsCooling = false
+    @State private var singleColumn = false
+    @Environment(\.desktopTextScale) private var textScale
+
+    private var currentDevice: MinerDevice {
+        store.devices.first(where: { $0.id == device.id }) ?? device
+    }
+
+    private var currentSnapshot: MinerSnapshot? {
+        store.snapshot(for: device.id)
+    }
+
+    init(
+        device: MinerDevice,
+        store: FleetStore,
+        insights: MiningInsightsStore? = nil,
+        liveConnectionError: String? = nil,
+        isLive: Bool = false,
+        allowsSavedHistory: Bool = false,
+        allowsExternalData: Bool = false,
+        onOpenFirmwareTelemetry: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenDiagnostics: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenCompatibility: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenGeneralSettings: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenMinerSettings: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenEndpointExplorer: (@MainActor @Sendable () -> Void)? = nil,
+        onOpenLocalManagement: (@MainActor @Sendable (MinerLocalManagementAction) -> Void)? = nil
+    ) {
+        self.device = device
+        self.store = store
+        self.insights = insights
+        self.liveConnectionError = liveConnectionError
+        self.isLive = isLive
+        self.allowsSavedHistory = allowsSavedHistory
+        self.allowsExternalData = allowsExternalData
+        self.onOpenFirmwareTelemetry = onOpenFirmwareTelemetry
+        self.onOpenDiagnostics = onOpenDiagnostics
+        self.onOpenCompatibility = onOpenCompatibility
+        self.onOpenGeneralSettings = onOpenGeneralSettings
+        self.onOpenMinerSettings = onOpenMinerSettings
+        self.onOpenEndpointExplorer = onOpenEndpointExplorer
+        self.onOpenLocalManagement = onOpenLocalManagement
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if currentDevice.kind != .xmrig {
+                    HStack {
+                        if store.isDemo {
+                            Text("Demo · read only").fleetFont(.caption, weight: .semibold).foregroundColor(FleetTheme.accent)
+                        }
+                        Spacer()
+                        if textScale < 1.5 {
+                            DesktopMinerPill(title: singleColumn ? "1 column" : "2 columns", id: "detail.macColumns", glyph: .columns) {
+                                singleColumn.toggle()
+                            }
+                        }
+                    }
+                }
+                MinerOverviewCard(
+                    device: currentDevice,
+                    snapshot: currentSnapshot,
+                    isDemo: store.isDemo,
+                    isLive: isLive,
+                    liveConnectionError: liveConnectionError,
+                    marketData: insights?.coinMarkets ?? [:],
+                    detailHero: currentDevice.kind != .xmrig
+                )
+                .fleetOverviewID("detail.readings")
+
+                FleetHistoryCard(
+                    devices: [currentDevice],
+                    snapshots: store.snapshots(for: [device.id]),
+                    isDemo: store.isDemo,
+                    initialDisplay: .miners,
+                    isMinerDetail: true,
+                    dashboardMode: store.preferences.dashboardMode,
+                    numberFirst: currentDevice.kind != .xmrig,
+                    allowsSavedHistory: allowsSavedHistory
+                )
+                .fleetOverviewID("detail.history")
+
+                if let info = currentSnapshot?.info {
+                    if currentDevice.kind != .xmrig {
+                        DesktopMinerActivity(history: currentSnapshot?.history ?? [])
+                        desktopReadingCards(info, columns: singleColumn || textScale >= 1.5 ? 1 : 2)
+                    }
+                    if let onOpenFirmwareTelemetry {
+                        DesktopMinerLink(title: "Firmware telemetry", subtitle: "ASIC hashrate and pool connection",
+                                         id: "detail.firmwareTelemetry.open", icon: .network, action: onOpenFirmwareTelemetry)
+                    } else {
+                        firmwareTelemetryView(info)
+                    }
+                    if let onOpenDiagnostics, currentDevice.kind != .xmrig {
+                        DesktopMinerLink(title: "Diagnostics", subtitle: "Clocks, cooling, energy and pool state",
+                                         id: "detail.diagnostics", icon: .controls, action: onOpenDiagnostics)
+                    }
+                    if currentDevice.kind != .xmrig {
+                        coolingCard(info).fleetTourTarget("guide.cooling")
+                    }
+                    identity(info).fleetCard(padding: 16)
+                    poolsSection
+                } else {
+                    Text("Firmware readings, identity, and pool configuration are unavailable until a snapshot is stored.")
+                        .fleetOverviewID("detail.readOnlySectionsUnavailable")
+                }
+
+                #if DEBUG
+                if let lab = store.virtualSettings, !store.isDemo, lab.permits(currentDevice) {
+                    VirtualSettingsPanel(lab: lab, store: store, device: currentDevice)
+                }
+                #endif
+                settingsLinks
+                fleetManagementControls
+
+                Text("Device-setting changes are not available on Windows yet.")
+                    .fleetFont(.caption)
+                    .foregroundColor(FleetTheme.secondary)
+                    .desktopSidebarText(id: "detail.controlsUnavailable")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetPageContainer(compactMaxWidth: FleetLayout.compactDetailWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+
+    @ViewBuilder private var settingsLinks: some View {
+        if let onOpenMinerSettings, currentDevice.kind == .espMiner {
+            DesktopMinerLink(title: "Miner settings", subtitle: "Opens settings for review. No change is sent.",
+                             id: "detail.previewControls.settings", icon: .settings, action: onOpenMinerSettings)
+                .fleetTourTarget("guide.minerSettings")
+        }
+        if let onOpenGeneralSettings, MinerGeneralSettingsReadingsPage.isAvailable(for: currentDevice) {
+            DesktopMinerLink(title: "General settings", subtitle: "Read the reported hostname and on-device history interval.",
+                             id: "detail.generalSettings", icon: .settings, action: onOpenGeneralSettings)
+        }
+        if let onOpenCompatibility, currentDevice.kind == .espMiner {
+            DesktopMinerLink(title: "Check compatibility", subtitle: "Review which read-only firmware endpoints are supported.",
+                             id: "detail.compatibility", icon: .check, action: onOpenCompatibility)
+        }
+        if let onOpenEndpointExplorer, currentDevice.kind == .espMiner {
+            DesktopMinerLink(title: "Endpoint explorer", subtitle: "Browse operations and inspect supported read-only firmware requests.",
+                             id: "detail.endpointExplorer", icon: .find, action: onOpenEndpointExplorer)
+        }
+    }
+}
+
+struct DesktopMinerActivity: View {
+    let history: [HashratePoint]
+
+    /// The most recent 24 clock hours, based only on retained readings. An empty
+    /// hour isn't evidence that the miner was off or running at zero.
+    static func buckets(_ points: [HashratePoint], now: Date, calendar: Calendar = .current) -> [Int] {
+        var result = Array(repeating: -1, count: 24)
+        guard let hour = calendar.dateInterval(of: .hour, for: now) else { return result }
+        let start = hour.start.addingTimeInterval(-23 * 3600)
+        for point in points where point.date >= start && point.date <= now && point.value.isFinite && point.value >= 0 {
+            let index = Int(point.date.timeIntervalSince(start) / 3600)
+            guard result.indices.contains(index) else { continue }
+            result[index] = max(result[index], point.value > 0 ? 1 : 0)
+        }
+        return result
+    }
+
+    var body: some View {
+        let hours = Self.buckets(history, now: Date())
+        let hashing = hours.filter { $0 > 0 }.count
+        let zero = hours.filter { $0 == 0 }.count
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mining activity").fleetFont(.headline, weight: .semibold)
+                    Text("Last 24 hours").fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(hashing) / 24").fleetFont(.headline, weight: .semibold, design: .monospaced)
+                    Text("Hours hashing").fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                }
+            }
+            HStack(spacing: 3) {
+                ForEach(Array(hours.indices), id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(hours[index] > 0 ? FleetTheme.positive : hours[index] == 0 ? FleetTheme.accent : FleetTheme.ink.opacity(0.10))
+                        .frame(maxWidth: .infinity, minHeight: 17, maxHeight: 17)
+                }
+            }
+            Text("Hashing · \(hashing)    Zero hashrate · \(zero)    No readings · \(24 - zero - hashing)")
+                .fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+        }
+        .fleetCard(padding: 16, cornerRadius: 20)
+        .fleetOverviewID("detail.uptimeHeatmap")
+    }
+}
+
+/// A single native button and focus stop for the entire navigation surface.
+struct DesktopMinerLink: View {
+    let title: String
+    let subtitle: String
+    let id: String
+    let icon: FleetOverviewGlyph.Kind
+    var expanded: Bool? = nil
+    let action: @MainActor @Sendable () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                FleetOverviewGlyph(kind: icon, tint: FleetTheme.accent, size: 20)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).fleetFont(.headline, weight: .semibold).foregroundColor(FleetTheme.ink)
+                    Text(subtitle).fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                }
+                Spacer(minLength: 8)
+                if let expanded {
+                    FleetOverviewGlyph(kind: expanded ? .up : .down, tint: FleetTheme.secondary)
+                } else {
+                    DetailChevron().stroke(FleetTheme.secondary, style: .init(width: 1.6, cap: .round, join: .round))
+                        .frame(width: 12, height: 12).desktopDecorativeArtwork()
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .fleetCard(padding: 14, cornerRadius: 20)
+        }
+        .desktopSidebarControl(title, id: id, help: subtitle,
+                               status: expanded.map { $0 ? "Expanded" : "Collapsed" } ?? "")
+        .buttonStyle(.plain)
+    }
+
+    private struct DetailChevron: Shape {
+        func path(in rect: Path.Rect) -> Path {
+            Path().move(to: .init(rect.x + 3, rect.y + 1))
+                .addLine(to: .init(rect.x + 8, rect.y + 6))
+                .addLine(to: .init(rect.x + 3, rect.y + 11))
+        }
+    }
+}
+
+struct DesktopMinerPill: View {
+    let title: String
+    let id: String
+    var primary = false
+    var glyph: FleetOverviewGlyph.Kind? = nil
+    let action: @MainActor @Sendable () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let glyph { FleetOverviewGlyph(kind: glyph, size: 14) }
+                Text(title).fleetFont(.caption, weight: .semibold)
+                    .foregroundColor(primary ? FleetTheme.canvas : FleetTheme.ink)
+            }
+            .padding(.horizontal, 12).frame(minHeight: 30)
+            .background { Capsule().fill(primary ? FleetTheme.accent : FleetTheme.ink.opacity(0.09)) }
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .desktopSidebarControl(title, id: id).buttonStyle(.plain)
+    }
+}
+
+#if DEBUG
+struct VirtualSettingsPanel: View {
+    let lab: VirtualMinerSettings
+    let store: FleetStore
+    let device: MinerDevice
+    @State var draft: VirtualMinerSettings.Value?
+    @State var prior = VirtualMinerSettings.Value()
+    @State var message = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Virtual miner settings").fleetFont(.headline, weight: .semibold)
+            Text("Simulator only. No hardware changes or pool connections.").fleetFont(.caption)
+            Text("Saved: " + lab.current.summary).desktopSidebarText(id: "virtual.saved")
+            if let value = draft {
+                Text("Proposed: " + value.summary).desktopSidebarText(id: "virtual.proposed")
+                HStack {
+                    DesktopMinerPill(title: "−1 °C", id: "virtual.lower") { draft?.target = max(35, value.target - 1) }
+                    DesktopMinerPill(title: "+1 °C", id: "virtual.raise") { draft?.target = min(66, value.target + 1) }
+                    DesktopMinerPill(title: "Switch pool", id: "virtual.pool") { draft?.backup.toggle() }
+                }
+                HStack {
+                    DesktopMinerPill(title: "Cancel", id: "virtual.cancel") { draft = nil }
+                    DesktopMinerPill(title: "Apply to simulator", id: "virtual.apply", primary: true) {
+                        if !store.isDemo, store.devices.contains(device), store.virtualSettings === lab,
+                           lab.apply(value, replacing: prior, for: device) {
+                            message = "Saved to the simulator."
+                            Task { await store.refresh() }
+                        } else { message = "Settings changed. Reopen the editor." }
+                        draft = nil
+                    }
+                }
+            } else {
+                DesktopMinerPill(title: "Edit virtual settings", id: "virtual.edit", glyph: .controls) {
+                    prior = lab.current
+                    draft = lab.current
+                    message = ""
+                }
+                if !message.isEmpty { Text(message).fleetFont(.caption) }
+            }
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 16).fill(FleetTheme.surface) }
+    }
+}
+#endif
+#else
 import SwiftUI
 import HashFleetCore
 
@@ -590,3 +918,4 @@ extension MinerDetailView {
         reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top))
     }
 }
+#endif

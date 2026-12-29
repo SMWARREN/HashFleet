@@ -23,8 +23,7 @@ extension FleetReportSnapshot {
             let freshness = Freshness.classify(
                 observedAt: observedAt,
                 capturedAt: date,
-                isCached: snapshot?.isCached == true,
-                staleAfter: MinerSnapshotFreshness.staleAfterSeconds
+                isCached: snapshot?.isCached == true
             )
             let temperature = FleetMetricTotal.reading(info, keys: ["temp"])
             // A hashrate-only WebSocket update can merge old power into a newly dated snapshot.

@@ -1,4 +1,8 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 extension DashboardView {
@@ -6,7 +10,7 @@ extension DashboardView {
     /// for SwiftUI to finish dismissal before opening the requested page. This prevents a stale
     /// sheet from reopening over the new destination on iPad and macOS.
     func routeToDashboardPage(_ destination: DashboardPageDestination) {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         if let onSelectSidebarDestination {
             switch destination {
             case .overview:
@@ -44,6 +48,9 @@ extension DashboardView {
             }
         }
         #endif
+        #if HASHFLEET_DESKTOP_ADAPTER
+        if destination == .addMiner { requestAddMiner() }
+        #else
         let needsDismissal = showingAddMiner || showingSettings || showingAbout || showingSupport || showingFeatureTour
             || showingSideMenu || showingEnergy || showingNetwork || showingReports || showingBackup
             || showingAchievements || selectedMinerRoute != nil || minerSettingsRoute != nil
@@ -63,8 +70,10 @@ extension DashboardView {
             pendingPageDestination = nil
             presentDashboardPage(destination)
         }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private func clearDashboardPresentations() {
         pendingCelebrationPreview = nil
         showingAddMiner = false
@@ -114,4 +123,5 @@ extension DashboardView {
             showingAchievements = true
         }
     }
+    #endif
 }

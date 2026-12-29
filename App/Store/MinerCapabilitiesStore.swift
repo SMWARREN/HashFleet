@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Observation
 import HashFleetCore
 
@@ -12,11 +15,23 @@ final class MinerCapabilitiesStore {
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private var work: [UUID: Task<MinerCapabilityReport, Error>] = [:]
     @ObservationIgnored private var generations: [UUID: UUID] = [:]
+    #if HASHFLEET_DESKTOP_ADAPTER
+    // A saved UUID can survive an address change. Do not display a report from the old endpoint.
+    private var reportAddresses: [UUID: String] = [:]
+
+    func report(for device: MinerDevice) -> MinerCapabilityReport? {
+        guard device.kind == .espMiner, reportAddresses[device.id] == device.address else { return nil }
+        return reports[device.id]
+    }
+    #endif
 
     init(session: URLSession = .shared) { self.session = session }
 
-    func check(device: MinerDevice, isDemo: Bool) async {
-        guard !isDemo, !Task.isCancelled, !checking.contains(device.id) else { return }
+    func check(device: MinerDevice, isDemo: Bool, using readClient: MinerAPIClient? = nil,
+               whileAuthorized: (@MainActor () -> Bool)? = nil) async {
+        guard !isDemo, !Task.isCancelled, !checking.contains(device.id), whileAuthorized?() != false else { return }
+        let client = readClient ?? MinerAPIClient(device: device, session: session)
+        guard client.device == device else { return }
         let id = device.id
         let token = UUID()
         generations[id] = token
@@ -25,7 +40,6 @@ final class MinerCapabilitiesStore {
         probedIdentities.removeValue(forKey: id)
         // A new attempt must not leave previous success visible as current support.
         reports.removeValue(forKey: id)
-        let client = MinerAPIClient(device: device, session: session)
         let task = Task.detached(priority: .utility) {
             try await MinerCapabilityProbe(client: client).check()
         }
@@ -43,8 +57,8 @@ final class MinerCapabilitiesStore {
             } onCancel: {
                 task.cancel()
             }
-            guard !Task.isCancelled, generations[id] == token else { return }
-            reports[id] = result
+            guard !Task.isCancelled, generations[id] == token, whileAuthorized?() != false else { return }
+            publish(result, device: device)
             if let info = result.info {
                 let identity = DeviceIdentity(info: info)
                 if result.asicStatus.isFailed {
@@ -55,13 +69,13 @@ final class MinerCapabilitiesStore {
             }
         } catch {
             guard !Task.isCancelled, generations[id] == token,
-                !(error is CancellationError)
+                !(error is CancellationError), whileAuthorized?() != false
             else { return }
             // Unexpected probe failures must not become hardware non-support.
-            reports[id] = MinerCapabilityReport(
+            publish(MinerCapabilityReport(
                 infoStatus: .failed(message: "Compatibility check failed. Retry when the miner is reachable."),
                 asicStatus: .failed(message: "Compatibility check did not complete.")
-            )
+            ), device: device)
         }
     }
 
@@ -117,20 +131,21 @@ final class MinerCapabilitiesStore {
             } onCancel: {
                 probeTask.cancel()
             }
-            record(report, id: id, identity: identity, token: token, isDemo: isDemo)
+            record(report, device: device, identity: identity, token: token, isDemo: isDemo)
         } catch {
-            recordFailure(id: id, token: token, isDemo: isDemo, info: observedInfo)
+            recordFailure(device: device, token: token, isDemo: isDemo, info: observedInfo)
         }
     }
 
     /// Stores a completed probe result, unless the pass was cancelled or superseded.
     private func record(
         _ report: MinerCapabilityReport,
-        id: UUID,
+        device: MinerDevice,
         identity: DeviceIdentity,
         token: UUID,
         isDemo: Bool
     ) {
+        let id = device.id
         guard !Task.isCancelled, generations[id] == token, !isDemo else { return }
         if report.asicStatus.isFailed {
             failedIdentities[id] = identity
@@ -139,21 +154,29 @@ final class MinerCapabilitiesStore {
             probedIdentities[id] = identity
             failedIdentities.removeValue(forKey: id)
         }
-        reports[id] = report
+        publish(report, device: device)
     }
 
     /// Cancellation never marks an identity as failed; it is simply retried on the next pass.
-    private func recordFailure(id: UUID, token: UUID, isDemo: Bool, info: MinerInfo) {
+    private func recordFailure(device: MinerDevice, token: UUID, isDemo: Bool, info: MinerInfo) {
+        let id = device.id
         guard !Task.isCancelled, generations[id] == token, !isDemo else { return }
         failedIdentities[id] = DeviceIdentity(info: info)
         probedIdentities.removeValue(forKey: id)
-        reports[id] = MinerCapabilityReport(
+        publish(MinerCapabilityReport(
             info: info,
             asic: nil,
             infoStatus: .supported,
             asicStatus: .failed(message: "Automatic ASIC capability check did not complete."),
             checkedAt: Date()
-        )
+        ), device: device)
+    }
+
+    private func publish(_ report: MinerCapabilityReport, device: MinerDevice) {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        reportAddresses[device.id] = device.address
+        #endif
+        reports[device.id] = report
     }
 
     func remove(_ id: UUID) {
@@ -161,6 +184,9 @@ final class MinerCapabilitiesStore {
         generations.removeValue(forKey: id)
         checking.remove(id)
         reports.removeValue(forKey: id)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        reportAddresses.removeValue(forKey: id)
+        #endif
         probedIdentities.removeValue(forKey: id)
         failedIdentities.removeValue(forKey: id)
     }
@@ -178,6 +204,9 @@ final class MinerCapabilitiesStore {
     func reset() {
         cancelAll()
         reports.removeAll()
+        #if HASHFLEET_DESKTOP_ADAPTER
+        reportAddresses.removeAll()
+        #endif
         probedIdentities.removeAll()
         failedIdentities.removeAll()
     }

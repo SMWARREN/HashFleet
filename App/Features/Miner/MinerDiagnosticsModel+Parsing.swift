@@ -242,21 +242,71 @@ extension MinerDiagnosticsModel {
             isUsingFallback: fallbackFlag,
             primaryURL: primary.url,
             primaryPort: primary.port,
-            primaryProtocol: primary.protocolLabel,
+            primaryProtocol: safeProtocolLabel(primary.protocolLabel),
             primaryTLS: primary.tls,
             fallbackURL: fallback.url,
             fallbackPort: fallback.port,
-            fallbackProtocol: fallback.protocolLabel,
+            fallbackProtocol: safeProtocolLabel(fallback.protocolLabel),
             fallbackTLS: fallback.tls,
             responseTimeMs: respTime,
             responseShareBatch: batchSize,
             poolDifficulty: poolDiff,
             bestDiff: bestD,
             bestSessionDiff: bestSessD,
-            poolConnectionInfo: connInfo,
-            rejectionReasons: reasons
+            poolConnectionInfo: safeConnectionLabel(connInfo),
+            rejectionReasons: displayRejectionReasons(reasons)
         )
     }
+
+    private static func safeProtocolLabel(_ value: String?) -> String? {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard let value else { return nil }
+        switch value.lowercased() {
+        case "sv1", "stratumv1", "stratum v1", "v1", "tcp", "tls": return value
+        case "sv2", "stratumv2", "stratum v2", "v2", "stratum+tcp", "stratum+tls", "stratum+ssl": return value
+        default: return "Not recognized"
+        }
+        #else
+        return value
+        #endif
+    }
+
+    private static func safeConnectionLabel(_ value: String?) -> String? {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard let value else { return nil }
+        let labels = ["ipv4", "ipv6", "tls", "sv1", "sv2", "tcp", "ssl", "direct", "fallback"]
+        return labels.contains(value.lowercased()) ? value : "Not recognized"
+        #else
+        return value
+        #endif
+    }
+
+    private static func displayRejectionReasons(_ reasons: [ShareRejectionReason]) -> [ShareRejectionReason] {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        // Remote rejection messages can echo credentials or a private pool URL. Keep the counts
+        // and agreed labels, without mounting arbitrary remote text as diagnostic UI.
+        let labels = Set(["low difficulty", "low difficulty share", "stale share", "stale",
+                          "duplicate share", "duplicate", "invalid share", "job not found", "unauthorized worker"])
+        return reasons.prefix(32).map { reason in
+            .init(message: labels.contains(reason.message.lowercased()) ? reason.message : "Unrecognized reason (details hidden)",
+                  count: reason.count)
+        }
+        #else
+        return reasons
+        #endif
+    }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    /// Diagnostic endpoints are not navigation targets. Show only the parsed Stratum host and port.
+    static func desktopPoolHost(_ endpoint: String) -> String {
+        guard endpoint != "Not reported" && endpoint != "Unrecognized pool host" else { return endpoint }
+        guard let sanitized = sanitizeStratumURL(endpoint),
+              let host = ConfiguredMiningPool.extractHost(sanitized) else { return "Unrecognized pool host" }
+        let url = sanitized.contains("://") ? sanitized : "stratum+tcp://" + sanitized
+        let port = URLComponents(string: url)?.port
+        return port.map { "\(host):\($0)" } ?? host
+    }
+    #endif
 
     static func parseSystem(raw: [String: JSONValue]) -> SystemAndFirmware {
         // --- System & Firmware ---

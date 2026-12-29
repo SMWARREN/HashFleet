@@ -1,6 +1,12 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 /// Supporting view components and models used by MinerDetailView and its extensions.
 /// Moved out of MinerDetailView.swift for file-length hygiene; behavior unchanged.
 /// A real SwiftUI body boundary, not a computed `some View` helper. Keeping the
@@ -11,6 +17,7 @@ struct MinerDetailSection<Content: View>: View {
 
     var body: some View { content() }
 }
+#endif
 
 /// Store only metric data, rather than embedding the entire styled tile value into
 /// every grid and its ancestors before SwiftUI has a chance to evaluate the tile.
@@ -19,10 +26,22 @@ struct MinerDetailMetric: View {
     let value: Double?
     let unit: String
     let symbol: String
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
 
     var body: some View {
         let displayValue = value.map { $0.formatted(.number.precision(.fractionLength(0...1))) } ?? "N/A"
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).fleetFont(.caption2).fleetOverviewInk(FleetTheme.secondary)
+            Text(value == nil ? "Not reported" : "\(displayValue) \(unit)")
+                .fleetFont(.title3, weight: .semibold)
+                .fleetOverviewID("detail.metric.\(title)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: FleetSurfaceSpacing.cardInset)
+        #else
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol).fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -44,9 +63,11 @@ struct MinerDetailMetric: View {
             value.map { "\(title), \($0.formatted(.number.precision(.fractionLength(0...1)))) \(unit)" }
                 ?? "\(title), not reported"
         )
+        #endif
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 /// The content closure is evaluated by SwiftUI only inside this card's own body.
 /// A folded card does not eagerly construct its telemetry subtree.
 struct MinerDetailCollapsibleCard<Content: View>: View {
@@ -236,116 +257,6 @@ struct MinerNavigationTitle: View {
     }
 }
 
-/// The pool actually in use, rather than the legacy `stratumURL` field.
-///
-/// Audited ESP-Miner master system_api_json.c, 2026-09-06: `stratumURL` is emitted for backwards
-/// compatibility from the *primary* pool slot even while `isUsingFallbackStratum` is 1, so showing
-/// it unconditionally can name a pool the miner is not connected to. When the fallback flag is set
-/// this reads the fallback fields instead and labels the row accordingly. If the fallback flag is set
-/// but fallbackStratumURL is absent, it never falls back to stratumURL (which is primary). Firmware that
-/// reports neither flag nor URL simply shows "Not reported"; nothing is guessed.
-struct MinerActivePool: Equatable, Sendable {
-    let title: String
-    let value: String
-    let isUsingFallback: Bool
-
-    init(info: MinerInfo) {
-        let fallbackFlag = info.raw["isUsingFallbackStratum"]?.boolValue
-        let usingFallback = fallbackFlag == true
-        let reportsFlag = fallbackFlag != nil
-        isUsingFallback = usingFallback
-
-        // Rotation firmware reports the actual connection separately from configured primary/fallback.
-        // Do not use legacy URLs when the explicit active slot is invalid or missing from the table.
-        if info.raw["activePoolIndex"] != nil {
-            let selected = ConfiguredMiningPool.resolve(info: info).first(where: { $0.isActive == true })
-            if let selected, let slot = ConfiguredMiningPool.reportedActiveSlotID(info: info) {
-                title = "Pool · active slot \(slot)"
-                value = selected.host
-            } else {
-                title = "Pool · active not reported"
-                value = MinerCapabilityPresentation.notReported
-            }
-            return
-        }
-
-        let poolsArray = info.raw["pools"]?.arrayValue?.compactMap(\.objectValue)
-        let primarySlotId = info.raw["primaryPoolIndex"]?.intValue
-        let secondarySlotId = info.raw["secondaryPoolIndex"]?.intValue
-
-        func slotUrl(for slotId: Int?) -> String? {
-            guard let slotId, let pools = poolsArray else { return nil }
-            guard let match = pools.first(where: { $0["id"]?.intValue == slotId }) else { return nil }
-            return MinerCapabilityPresentation.text(match["url"])
-                ?? MinerCapabilityPresentation.text(match["stratumURL"])
-        }
-
-        if usingFallback {
-            title = "Pool · fallback in use"
-            // Missing fallback URL must never fall back to primary stratumURL.
-            let fallbackUrl = slotUrl(for: secondarySlotId)
-                ?? MinerCapabilityPresentation.text(info.raw["fallbackStratumURL"])
-            value = fallbackUrl ?? MinerCapabilityPresentation.notReported
-        } else if reportsFlag {
-            // Fallback flag is explicitly false: primary pool is in use.
-            title = "Pool · primary"
-            let primaryUrl = slotUrl(for: primarySlotId)
-                ?? MinerCapabilityPresentation.text(info.raw["stratumURL"])
-                ?? MinerCapabilityPresentation.text(info.raw["poolURL"])
-            value = primaryUrl ?? MinerCapabilityPresentation.notReported
-        } else {
-            // Flag is absent: we cannot claim primary is connected.
-            title = "Pool · configured primary"
-            let primaryUrl = slotUrl(for: primarySlotId)
-                ?? MinerCapabilityPresentation.text(info.raw["stratumURL"])
-                ?? MinerCapabilityPresentation.text(info.raw["poolURL"])
-            value = primaryUrl ?? MinerCapabilityPresentation.notReported
-        }
-    }
-}
-
-/// Fault, operational, and connection states the miner explicitly reports about itself.
-///
-/// Audited ESP-Miner master system_api_json.c, 2026-09-06:
-/// - `miningPaused` is explicitly reported as a boolean or 0/1; never inferred from temperature or model.
-/// - `power_fault` and `hardware_fault` are added only while a fault is active and carry a human-readable message.
-/// - `overheat_mode` is always present as 0/1.
-/// - `isUsingFallbackStratum` is 0/1.
-/// Share statistics note: uses "may reset" rather than a categorical reset claim unless proven by current observation.
-struct MinerReportedAlerts: Equatable, Sendable {
-    static let pausedMiningMessage = "Mining is paused by the miner. Hashes and shares are currently suspended."
-
-    let messages: [String]
-    var isEmpty: Bool { messages.isEmpty }
-
-    init?(info: MinerInfo, includesPause: Bool = true) {
-        var found: [String] = []
-
-        if includesPause, info.miningPaused {
-            found.append(Self.pausedMiningMessage)
-        }
-        if info.raw["overheat_mode"]?.boolValue == true {
-            found.append("Overheat protection is active. The miner reports it throttled or stopped itself. "
-            + "Check cooling before changing settings.")
-        }
-        if let fault = MinerCapabilityPresentation.text(info.raw["power_fault"]) {
-            found.append("Power fault reported: \(fault)")
-        }
-        if let fault = MinerCapabilityPresentation.text(info.raw["hardware_fault"]) {
-            found.append("Hardware fault reported: \(fault)")
-        }
-        if info.raw["isUsingFallbackStratum"]?.boolValue == true {
-            let pool = MinerCapabilityPresentation.text(info.raw["fallbackStratumURL"])
-            found.append(
-                "Mining on the fallback pool\(pool.map { " (\($0))" } ?? ""). "
-                    + "Share statistics may reset when switching pools."
-            )
-        }
-        guard !found.isEmpty else { return nil }
-        messages = found
-    }
-}
-
 /// Grouped parameters for the collapsible detail cards. Keeps helpers under the parameter limit.
 struct MinerDetailCardSpec {
     let title: String
@@ -370,33 +281,85 @@ struct MinerHeroReading {
         "\(title)\(isSample ? " (sample)" : ""), \(display)\(value == nil ? "" : " \(unit)"), \(caption)"
     }
 }
+#endif
+
+#if HASHFLEET_DESKTOP_ADAPTER
+enum MinerLocalManagementAction: Equatable, Sendable {
+    case rename, remove
+
+    var title: String { self == .rename ? "Rename miner" : "Remove miner?" }
+}
+
+private struct MinerManagementMasthead: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let identifier: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            FleetSidebarIconTile(style: .init(symbol: symbol, tint: .teal), size: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fleetFont(.title, weight: .bold).fleetOverviewID(identifier, heading: true)
+                Text(subtitle).fleetFont(.subheadline).foregroundColor(FleetTheme.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif
 
 struct MinerRenameSheet: View {
     let store: FleetStore
     let device: MinerDevice
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let canCommit: @MainActor @Sendable () -> Bool
+    let onClose: @MainActor @Sendable () -> Void
+    #else
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
     @FocusState private var editing: Bool
+    #endif
     @State private var draft: String
     @State private var error: String?
     private let fieldID = "minerRename.name"
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    init(store: FleetStore, device: MinerDevice,
+         canCommit: @escaping @MainActor @Sendable () -> Bool,
+         onClose: @escaping @MainActor @Sendable () -> Void) {
+        self.store = store
+        self.device = device
+        self.canCommit = canCommit
+        self.onClose = onClose
+        _draft = State(wrappedValue: device.name)
+    }
+    #else
     init(store: FleetStore, device: MinerDevice) {
         self.store = store
         self.device = device
         _draft = State(initialValue: device.name)
     }
+    #endif
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                MinerManagementMasthead(title: MinerLocalManagementAction.rename.title, subtitle: device.name,
+                                        symbol: "pencil", identifier: "minerRename.title")
+                #else
                 MinerToolMasthead(title: "Rename miner", deviceName: device.address,
                                   symbol: "pencil", identifier: "minerRename.title")
+                #endif
                 nameCard
                 actions
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .background(FleetTheme.canvas)
+        #else
         .scrollDismissesKeyboard(.interactively)
         .fleetRevealEditingField(editing ? fieldID : nil)
         .background(FleetTheme.canvas)
@@ -406,14 +369,28 @@ struct MinerRenameSheet: View {
         .presentationDragIndicator(.visible)
         #endif
         .accessibilityIdentifier("minerRename.sheet")
+        #endif
     }
 
     private var nameCard: some View {
+        #if !HASHFLEET_DESKTOP_ADAPTER
         let shape = RoundedRectangle(cornerRadius: 11)
+        #endif
         return VStack(alignment: .leading, spacing: 8) {
             Text("Display name")
                 .fleetFont(.headline)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .fleetOverviewID("minerRename.label", heading: true)
+                #else
                 .accessibilityAddTraits(.isHeader)
+                #endif
+            #if HASHFLEET_DESKTOP_ADAPTER
+            TextField("Display name", text: $draft)
+                .disabled(!canCommit())
+                .fleetOverviewID(fieldID)
+                .frame(minHeight: 44)
+                .onChange(of: draft) { error = nil }
+            #else
             TextField("Display name", text: $draft, prompt: Text("Automatic model name"))
                 .textFieldStyle(.plain)
                 .textInputAutocapitalization(.words)
@@ -428,24 +405,43 @@ struct MinerRenameSheet: View {
                 .accessibilityIdentifier(fieldID)
                 .id(fieldID)
                 .onChange(of: draft) { _, _ in error = nil }
+            #endif
             Text("Shown in Hash Fleet. Leave blank to use the automatic model name.")
                 .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.secondary)
-                .accessibilityIdentifier("minerRename.help")
+                .fleetOverviewInk(FleetTheme.secondary)
+                .fleetOverviewID("minerRename.help")
             if let error {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Text(error).fleetFont(.subheadline).foregroundColor(FleetTheme.destructive)
+                    .fleetOverviewID("minerRename.error")
+                #else
                 Label(error, systemImage: "exclamationmark.circle")
                     .fleetFont(.subheadline)
                     .foregroundStyle(FleetTheme.destructive)
                     .accessibilityIdentifier("minerRename.error")
+                #endif
             }
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .fixedSize(horizontal: false, vertical: true)
+        #endif
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(FleetTheme.ink)
+        .fleetOverviewInk(FleetTheme.ink)
         .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
     }
 
     private var actions: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Cancel", action: onClose)
+                .desktopSidebarControl("Cancel", id: "minerRename.cancel")
+                .frame(minHeight: 44)
+            Button("Save name", action: save)
+                .desktopSidebarControl("Save name", id: "minerRename.save")
+                .disabled(!canCommit())
+                .frame(minHeight: 44)
+        }
+        #else
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
@@ -457,14 +453,24 @@ struct MinerRenameSheet: View {
                 .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
                 .accessibilityIdentifier("minerRename.save")
         }
+        #endif
     }
 
     private func save() {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard canCommit(), !store.isDemo, store.devices.contains(device) else { return }
+        #endif
         do {
             try store.rename(device, name: draft)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            onClose()
+            #else
             dismiss()
+            #endif
         } catch {
+            #if !HASHFLEET_DESKTOP_ADAPTER
             editing = false
+            #endif
             self.error = error.localizedDescription
         }
     }
@@ -473,50 +479,84 @@ struct MinerRenameSheet: View {
 struct MinerRemoveConfirmation: View {
     let store: FleetStore
     let device: MinerDevice
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let canCommit: @MainActor @Sendable () -> Bool
+    let onClose: @MainActor @Sendable () -> Void
+    let onRemoved: @MainActor @Sendable () -> Void
+    @State private var removalBlocked = false
+    #else
     var onRemoved: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                MinerManagementMasthead(title: MinerLocalManagementAction.remove.title, subtitle: "From Hash Fleet",
+                                        symbol: "trash", identifier: "minerRemoval.title")
+                #else
                 MinerToolMasthead(title: "Remove miner?", deviceName: "From Hash Fleet",
                                   symbol: "trash", identifier: "minerRemoval.title")
+                #endif
                 target
                 impact
+                #if HASHFLEET_DESKTOP_ADAPTER
+                if removalBlocked {
+                    Text("Hash Fleet could not remove this miner. Nothing was removed. Try again after the fleet refresh finishes.")
+                        .fleetFont(.subheadline).foregroundColor(FleetTheme.destructive)
+                        .fleetOverviewID("minerRemoval.error")
+                }
+                #endif
                 actions
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetOverviewID("minerRemoval.content")
+            #endif
         }
         .background(FleetTheme.canvas)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .presentationBackground(FleetTheme.canvas)
         .fleetMinerDialog(width: 480, height: 390, startsCompactOnPhone: true)
         #if os(iOS)
         .presentationDragIndicator(.visible)
         #endif
         .accessibilityIdentifier("minerRemoval.sheet")
+        #endif
     }
 
     private var target: some View {
         HStack(alignment: .top, spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            FleetSidebarIconTile(style: .init(symbol: "cpu", tint: .teal), size: 34)
+            #else
             Image(systemName: "cpu")
                 .fleetFont(.headline)
                 .foregroundStyle(FleetTheme.accent)
                 .frame(width: 34, height: 34)
                 .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
+            #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(device.name)
                     .fleetFont(.headline)
-                    .foregroundStyle(FleetTheme.ink)
-                    .accessibilityIdentifier("minerRemoval.name")
+                    .fleetOverviewInk(FleetTheme.ink)
+                    .fleetOverviewID("minerRemoval.name")
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetSensitiveValue(title: "Address", value: device.address, identifier: "minerRemoval.address")
+                #else
                 Text(device.address)
                     .fleetFont(.caption, design: .monospaced)
                     .foregroundStyle(FleetTheme.secondary)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("minerRemoval.address")
+                #endif
             }
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .fixedSize(horizontal: false, vertical: true)
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
@@ -526,19 +566,39 @@ struct MinerRemoveConfirmation: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(store.isDemo ? "Demo fleet" : "Local removal")
                 .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(FleetTheme.ink)
+                .fleetOverviewInk(FleetTheme.ink)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .fleetOverviewID("minerRemoval.scope", heading: true)
+                #else
                 .accessibilityAddTraits(.isHeader)
+                #endif
             Text(store.isDemo ? "The sample miner will be removed from this demo fleet." :
                     "Hash Fleet removes this miner’s saved alerts, credentials, and achievement records. Its firmware settings stay as they are.")
                 .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .fleetOverviewID("minerRemoval.impact")
+                #else
                 .fixedSize(horizontal: false, vertical: true)
+                #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 14)
     }
 
     private var actions: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Keep miner", action: onClose)
+                .desktopSidebarControl("Keep miner", id: "minerRemoval.keep")
+                .frame(minHeight: 44)
+            Button("Remove from fleet", action: remove)
+                .desktopSidebarControl("Remove from fleet", id: "minerRemoval.remove",
+                                       help: "Removes this miner from the app only. Firmware settings stay unchanged.")
+                .disabled(!canCommit())
+                .frame(minHeight: 44)
+        }
+        #else
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
@@ -552,13 +612,24 @@ struct MinerRemoveConfirmation: View {
             .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
             .accessibilityIdentifier("minerRemoval.remove")
         }
+        #endif
     }
 
     private func remove() {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard canCommit(), !store.isDemo, store.devices.contains(device) else { return }
+        store.remove(device)
+        if store.devices.contains(where: { $0.id == device.id }) {
+            removalBlocked = true
+        } else {
+            onRemoved()
+        }
+        #else
         if let saved = store.devices.first(where: { $0.id == device.id }) {
             store.remove(saved)
             if !store.devices.contains(where: { $0.id == device.id }) { onRemoved() }
         }
         dismiss()
+        #endif
     }
 }

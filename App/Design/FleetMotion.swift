@@ -129,7 +129,7 @@ struct FleetStatusTransitionPulseModifier: ViewModifier {
 
     /// Bumped only when `isOnline` actually changes; drives the one-shot ring.
     @State private var pulseTrigger = 0
-    @State private var previousOnline: Bool?
+    @State private var transition = FleetStatusTransition()
 
     func body(content: Content) -> some View {
         content
@@ -141,10 +141,10 @@ struct FleetStatusTransitionPulseModifier: ViewModifier {
                     RippleRing(color: color, trigger: pulseTrigger)
                 }
             }
-            .onChange(of: isOnline) { _, newValue in
-                defer { previousOnline = newValue }
-                guard let previousOnline, previousOnline != newValue, !reduceMotion else { return }
-                pulseTrigger += 1
+            .onChange(of: isOnline) { oldValue, newValue in
+                if transition.recordChange(from: oldValue, to: newValue, animationsEnabled: !reduceMotion) {
+                    pulseTrigger += 1
+                }
             }
     }
 }
@@ -159,10 +159,10 @@ private struct RippleRing: View {
 
     var body: some View {
         Circle()
-            .stroke(color.opacity(expanded ? 0 : 0.7), lineWidth: 1.5)
-            .scaleEffect(expanded ? 2.4 : 1)
+            .stroke(color.opacity(expanded ? 0 : FleetStatusTransition.peakOpacity), lineWidth: 1.5)
+            .scaleEffect(expanded ? FleetStatusTransition.scale : 1)
             .onAppear {
-                withAnimation(.easeOut(duration: 0.6)) { expanded = true }
+                withAnimation(.easeOut(duration: FleetStatusTransition.duration)) { expanded = true }
             }
             .accessibilityHidden(true)
             .id(trigger)

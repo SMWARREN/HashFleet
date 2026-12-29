@@ -26,7 +26,7 @@ enum FleetActivityPresentation {
             .filter { entry in
                 devices[entry.event.deviceID] != nil
                     && entry.event.occurredAt.timeIntervalSince1970.isFinite
-                    && FleetNotificationDelivery.isEnabled(entry.event, in: store)
+                    && entry.event.isEnabled(in: store)
             }
             .sorted { lhs, rhs in
                 if lhs.event.occurredAt != rhs.event.occurredAt {

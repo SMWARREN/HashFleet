@@ -1,6 +1,12 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 extension MinerEndpointView {
     private var usesReadOnlyCgminer: Bool {
         let info = store.snapshot(for: device.id)?.info
@@ -164,15 +170,32 @@ extension MinerEndpointView {
         }
     }
 }
+#endif
 
-private struct SystemInfoSnapshot: View {
+struct SystemInfoSnapshot: View {
     let response: MinerSystemInfoResponse
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private enum Card: CaseIterable, Identifiable {
+        case identity, readings
+        var id: Self { self }
+    }
+    #else
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
-        let info = response.info
-        let diagnostics = MinerDiagnosticsModel(info: info)
         VStack(alignment: .leading, spacing: 8) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            heading
+            receivedAt
+            DesktopAdaptiveGrid(Card.allCases, minimumWidth: 270, columnSpacing: 12, rowSpacing: 12,
+                                maximumColumns: 2) { card in
+                switch card {
+                case .identity: identityCard
+                case .readings: readingsCard
+                }
+            }
+            #else
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     heading
@@ -186,49 +209,80 @@ private struct SystemInfoSnapshot: View {
             }
             FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 2,
                                  minimumColumnWidth: FleetLayout.isMac ? 270 : 150, spacing: 12) {
-                snapshotCard("Miner identity", symbol: "cpu", identifier: "identity") {
-                    field("Hostname", value: MinerCapabilityPresentation.hostname(info: info)
-                          ?? MinerCapabilityPresentation.text(info["mdnsHostname"]), identifier: "hostname")
-                    field("Firmware", value: MinerCapabilityPresentation.firmwareVersion(info: info), identifier: "firmware")
-                    field("ASIC model", value: MinerCapabilityPresentation.asicModel(info: info, asic: nil), identifier: "asic")
-                    field("Board version", value: MinerCapabilityPresentation.boardVersion(info: info, asic: nil), identifier: "board")
-                }
-                snapshotCard("Readings", symbol: "waveform.path", identifier: "readings") {
-                    field("Hashrate", value: FleetFormat.sensor(info, keys: "hashRate", "hashrate").map {
-                        FleetFormat.hashrateWithUnit($0)
-                    }, identifier: "hashrate")
-                    field("Chip temperature", value: diagnostics.thermal.primaryChipTempCelsius.map {
-                        FleetFormat.measurement($0, unit: "°C")
-                    }, identifier: "temperature")
-                    field("Power draw", value: FleetFormat.sensor(info, keys: "power").map {
-                        FleetFormat.measurement($0, unit: "W", decimals: 1)
-                    }, identifier: "power")
-                    field("Uptime", value: diagnostics.system.sessionUptimeSeconds.map {
-                        MinerDiagnosticsModel.formatDuration($0)
-                    }, identifier: "uptime")
-                }
+                identityCard
+                readingsCard
             }
+            #endif
         }
-        .foregroundStyle(FleetTheme.ink)
+        .fleetOverviewInk(FleetTheme.ink)
+    }
+
+    private var identityCard: some View {
+        let info = response.info
+        let hostname = MinerCapabilityPresentation.hostname(info: info)
+            ?? MinerCapabilityPresentation.text(info["mdnsHostname"])
+        return snapshotCard("Miner identity", symbol: "cpu", identifier: "identity") {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if let hostname {
+                FleetSensitiveValue(title: "Hostname", value: hostname, identifier: "endpoint.info.hostname")
+            } else {
+                field("Hostname", value: nil, identifier: "hostname")
+            }
+            #else
+            field("Hostname", value: hostname, identifier: "hostname")
+            #endif
+            field("Firmware", value: MinerCapabilityPresentation.firmwareVersion(info: info), identifier: "firmware")
+            field("ASIC model", value: MinerCapabilityPresentation.asicModel(info: info, asic: nil), identifier: "asic")
+            field("Board version", value: MinerCapabilityPresentation.boardVersion(info: info, asic: nil), identifier: "board")
+        }
+    }
+
+    private var readingsCard: some View {
+        let info = response.info
+        let diagnostics = MinerDiagnosticsModel(info: info)
+        return snapshotCard("Readings", symbol: "waveform.path", identifier: "readings") {
+            field("Hashrate", value: FleetFormat.sensor(info, keys: "hashRate", "hashrate").map {
+                FleetFormat.hashrateWithUnit($0)
+            }, identifier: "hashrate")
+            field("Chip temperature", value: diagnostics.thermal.primaryChipTempCelsius.map {
+                FleetFormat.measurement($0, unit: "°C")
+            }, identifier: "temperature")
+            field("Power draw", value: FleetFormat.sensor(info, keys: "power").map {
+                FleetFormat.measurement($0, unit: "W", decimals: 1)
+            }, identifier: "power")
+            field("Uptime", value: diagnostics.system.sessionUptimeSeconds.map {
+                MinerDiagnosticsModel.formatDuration($0)
+            }, identifier: "uptime")
+        }
     }
 
     private var heading: some View {
         Text("Response snapshot")
             .fleetFont(.headline)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetOverviewID("endpoint.info.snapshot", heading: true)
+            #else
             .accessibilityAddTraits(.isHeader)
+            #endif
     }
 
     private var receivedAt: some View {
         Text("Read at \(response.receivedAt.formatted(.dateTime.hour().minute().second()))")
             .fleetFont(.caption)
-            .foregroundStyle(FleetTheme.secondary)
-            .accessibilityIdentifier("endpoint.info.receivedAt")
+            .fleetOverviewInk(FleetTheme.secondary)
+            .fleetOverviewID("endpoint.info.receivedAt")
     }
 
     private func snapshotCard<Content: View>(
         _ title: String, symbol: String, identifier: String, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Text(title).fleetFont(.subheadline, weight: .semibold)
+                .fleetOverviewID("endpoint.info.\(identifier).title", heading: true)
+            Divider()
+            content()
+            #else
             Label {
                 Text(title)
             } icon: {
@@ -244,24 +298,29 @@ private struct SystemInfoSnapshot: View {
                                  minimumColumnWidth: 145, spacing: 10) {
                 content()
             }
+            #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("endpoint.info.\(identifier)")
+        #endif
     }
 
     private func field(_ title: String, value: String?, identifier: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
             Text(value ?? MinerCapabilityPresentation.notReported)
                 .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(value == nil ? FleetTheme.secondary : FleetTheme.ink)
+                .fleetOverviewInk(value == nil ? FleetTheme.secondary : FleetTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 .textSelection(.enabled)
-                .accessibilityIdentifier("endpoint.info.\(identifier)")
+                #endif
+                .fleetOverviewID("endpoint.info.\(identifier)")
         }
     }
 }

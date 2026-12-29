@@ -1,5 +1,81 @@
-import SwiftUI
+import Foundation
 import HashFleetCore
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+
+/// The same firmware settings catalog, restricted to fields reported in the saved snapshot.
+struct MinerFirmwareExtrasPage: View {
+    let device: MinerDevice
+    let store: FleetStore
+
+    static func reportedControls(family: String?) -> [MinerFirmwareExtra] {
+        guard let family else { return [] }
+        // Auxiliary firmware documents, unknown keys and action endpoints are not read here.
+        return MinerFirmwareExtras.controls(for: family).filter { $0.readPath == nil && !$0.readKey.contains(".") }
+    }
+
+    static func isAvailable(device: MinerDevice, store: FleetStore) -> Bool {
+        guard device.kind == .espMiner else { return false }
+        let snapshot = DesktopMinerSettingsSnapshot(device: device, store: store)
+        return !reportedControls(family: snapshot.info?.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily).isEmpty
+    }
+
+    var body: some View {
+        let snapshot = DesktopMinerSettingsSnapshot(device: device, store: store)
+        let controls = Self.reportedControls(family: snapshot.info?.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Firmware settings")
+                    .desktopTextAccessibility(id: "extras.title", isHeading: true)
+                    .fleetFont(.title2, weight: .bold)
+                Text(device.name).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                Text(snapshot.source)
+                    .desktopTextAccessibility(id: "extras.source")
+                    .fleetFont(.footnote).fleetOverviewInk(FleetTheme.secondary)
+                MinerControlsCard {
+                    MinerControlsHeader(title: "Reported settings", subtitle: "Firmware changes and actions are unavailable on Windows.", symbol: "cpu")
+                    ForEach(controls) { control in
+                        let value = Self.reportedValue(for: control, in: snapshot.info) ?? "Not reported"
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(control.title).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                            Text(value).desktopTextAccessibility(id: "extras.reported.\(control.key)", spokenText: "\(control.title), \(value)")
+                                .fleetFont(.body, weight: .semibold).fleetOverviewInk(FleetTheme.ink)
+                        }
+                    }
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+
+    static func reportedValue(for control: MinerFirmwareExtra, in info: MinerInfo?) -> String? {
+        guard control.readPath == nil, let value = info?.raw[control.readKey] else { return nil }
+        let integer: Int?
+        switch value {
+        case .integer(let number): integer = Int(exactly: number)
+        case .unsignedInteger(let number): integer = Int(exactly: number)
+        case .number(let number): integer = Int(exactly: number)
+        default: integer = nil
+        }
+        switch control.kind {
+        case .toggle:
+            if case .bool(let flag) = value { return flag ? "On" : "Off" }
+            if integer == 0 { return "Off" }
+            return integer == 1 ? "On" : nil
+        case .number(let range, let unit):
+            guard let integer, range.contains(integer) else { return nil }
+            return "\(integer) \(unit)"
+        case .choice(let options):
+            return options.first { $0.value == integer }?.label
+        case .textChoice(let options):
+            guard case .string(let text) = value else { return nil }
+            return options.first { $0.value.caseInsensitiveCompare(text) == .orderedSame }?.label
+        }
+    }
+}
+#else
+import SwiftUI
 
 /// Firmware-specific settings and actions verified in each firmware's source
 /// (see `MinerFirmwareExtras`). Each write is preceded by a fresh identity check and
@@ -530,3 +606,4 @@ private struct MinerFirmwareChangeReview: View {
         }
     }
 }
+#endif

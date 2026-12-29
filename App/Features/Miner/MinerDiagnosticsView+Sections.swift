@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 extension MinerDiagnosticsView {
@@ -43,16 +48,18 @@ extension MinerDiagnosticsView {
             }
             Text(MinerDiagnosticsModel.ElectricalAndClocks.energyEstimateDisclaimer)
                 .fleetFont(.caption2)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
             Text(MinerDiagnosticsModel.ElectricalAndClocks.mainsCurrentDisclaimer)
                 .fleetFont(.caption2)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diagnostics.section.electrical")
+        #endif
     }
 
     // MARK: - Thermal & Cooling
@@ -103,8 +110,10 @@ extension MinerDiagnosticsView {
                 }
             }
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diagnostics.section.thermal")
+        #endif
     }
 
     // MARK: - Hashrate & Performance
@@ -147,12 +156,20 @@ extension MinerDiagnosticsView {
                 diagRow("Shares rejected",
                     value: model.hashrate.sharesRejected.map { "\($0.formatted())" } ?? "Not reported",
                     id: "diagnostics.shares.rejected")
+                #if HASHFLEET_DESKTOP_ADAPTER
+                diagRow("Shares pending (SV2)",
+                    value: model.hashrate.sharesPending.map { "\($0.formatted())" } ?? "Not reported",
+                    id: "diagnostics.shares.pending")
+                #else
                 diagRow("Shares pending (SV2)",
                     value: model.hashrate.sharesPending.map { "\($0.formatted())" } ?? "0 (SV1 or synced)",
                     id: "diagnostics.shares.pending")
+                #endif
             }
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diagnostics.section.performance")
+        #endif
     }
 }

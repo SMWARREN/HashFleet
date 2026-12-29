@@ -1,3 +1,16 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+#if os(Windows)
+@_spi(Backends) import SwiftCrossUI
+import class WinUI.Window
+#else
+import SwiftCrossUI
+#if os(macOS)
+import AppKit
+#endif
+#endif
+
+typealias DesktopDashboardWelcomeSheet = FleetDashboardWelcomeSheet
+#else
 import SwiftUI
 
 extension View {
@@ -71,7 +84,56 @@ private struct FleetDashboardWelcomePresentation: ViewModifier {
     }
 }
 
-private struct FleetDashboardWelcomeSheet: View {
+#endif
+
+struct FleetDashboardWelcomeSheet: View {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let choose: @MainActor @Sendable (FleetPreferences.DashboardMode) -> Void
+    let continueWithCurrent: @MainActor @Sendable () -> Void
+    @Environment(\.desktopTextScale) private var textScale
+    #if os(Windows)
+    @Environment(\.window) private var window
+    #endif
+    private var expanded: Bool { textScale >= FleetTypography.expandedTextScale }
+
+    init(choose: @escaping @MainActor @Sendable (FleetPreferences.DashboardMode) -> Void,
+         continueWithCurrent: @escaping @MainActor @Sendable () -> Void) {
+        self.choose = choose
+        self.continueWithCurrent = continueWithCurrent
+    }
+
+    var body: some View {
+        let limit = viewportLimit
+        return GeometryReader { viewport in
+            ScrollView {
+                contents(modeColumns: viewport.size.width >= 480 && !expanded)
+            }
+            #if os(macOS)
+            .inspect([.onCreate, .afterUpdate]) { (scroll: NSScrollView) in
+                // The pinned AppKit backend gives its document the full viewport width.
+                // Use overlay scrollers here so a legacy inset cannot clip the options.
+                scroll.scrollerStyle = .overlay
+            }
+            #endif
+        }
+        .frame(idealWidth: limit.width, maxWidth: limit.width, idealHeight: limit.height, maxHeight: limit.height)
+        .background(FleetTheme.canvas)
+        .fleetOverviewInk(FleetTheme.ink)
+        .fleetOverviewID("dashboard.chooseView.sheet")
+    }
+
+    private var viewportLimit: (width: Double, height: Double) {
+        let preferred = (width: 540.0, height: expanded ? 560.0 : 390.0)
+        #if os(Windows)
+        if let root = (window as? WinUI.Window)?.content?.xamlRoot,
+           root.size.width > 0, root.size.height > 0 {
+            return (min(preferred.width, max(1, Double(root.size.width) - 80)),
+                    min(preferred.height, max(1, Double(root.size.height) - 80)))
+        }
+        #endif
+        return preferred
+    }
+    #else
     #if os(iOS)
     let floating: Bool
     let short: Bool
@@ -81,6 +143,7 @@ private struct FleetDashboardWelcomeSheet: View {
     let choose: (FleetPreferences.DashboardMode) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingWalkthrough = false
+    private var expanded: Bool { typeSize.isAccessibilitySize }
 
     private var usesModeColumns: Bool {
         #if os(macOS)
@@ -127,22 +190,26 @@ private struct FleetDashboardWelcomeSheet: View {
     }
 
     private var panel: some View {
-        ScrollView { contents }
+        ScrollView { contents(modeColumns: usesModeColumns) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FleetTheme.canvas.ignoresSafeArea())
         .foregroundStyle(FleetTheme.ink)
         .presentationBackground(FleetTheme.canvas)
         .accessibilityIdentifier("dashboard.chooseView.sheet")
     }
+    #endif
 
-    private var contents: some View {
+    private func contents(modeColumns: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             masthead
-            FleetMinerDetailGrid(maximumColumns: usesModeColumns ? 2 : 1,
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopOverviewAxis(stacked: !modeColumns, rowSpacing: 10, stackSpacing: 10) { options(modeColumns) }
+            #else
+            FleetMinerDetailGrid(maximumColumns: modeColumns ? 2 : 1,
                                  minimumColumnWidth: 205, spacing: 10) {
-                option(.essentials)
-                option(.full)
+                options(modeColumns)
             }
+            #endif
             footer
         }
         .padding(16)
@@ -150,39 +217,65 @@ private struct FleetDashboardWelcomeSheet: View {
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder private func options(_ modeColumns: Bool) -> some View {
+        option(.essentials, usesModeColumns: modeColumns)
+        option(.full, usesModeColumns: modeColumns)
+    }
+
     private var masthead: some View {
+        #if !HASHFLEET_DESKTOP_ADAPTER
         let shape = RoundedRectangle(cornerRadius: 20)
+        #endif
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Welcome to Hash Fleet")
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    .fleetOverviewID("dashboard.chooseView", heading: true)
+                    #endif
                     .fleetFont(.title, weight: .bold)
+                    #if !HASHFLEET_DESKTOP_ADAPTER
                     .tracking(-0.6)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("dashboard.chooseView")
+                    #endif
                 Text("Choose your dashboard view.")
                     .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
+                    .fleetOverviewInk(FleetTheme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !typeSize.isAccessibilitySize {
+            if !expanded {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                DesktopBundledArtwork(resource: "BitsyWave", width: 68, height: 68)
+                    .frame(width: 72, height: 68)
+                #else
                 Image(BitsyMood.wave.assetName)
                     .renderingMode(.original)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 72, height: 68)
                     .accessibilityHidden(true)
+                #endif
             }
         }
         .padding(14)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .background { FleetWelcomeLighting(placement: .wideHero) }
+        #else
         .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
         .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+        #endif
     }
 
     private var footer: some View {
+        #if !HASHFLEET_DESKTOP_ADAPTER
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        #endif
         return VStack(spacing: 4) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            skipButton
+            #else
             layout {
                 #if os(iOS)
                 if offersWalkthrough {
@@ -200,32 +293,74 @@ private struct FleetDashboardWelcomeSheet: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 }
                 #endif
-                Button {
-                    choose(.essentials)
-                } label: {
-                    Text("Not now")
-                        .fleetFont(.callout, weight: .semibold)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .frame(minWidth: 48, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("dashboard.chooseView.skip")
-                .accessibilityHint("Starts in Essentials.")
+                skipButton
             }
+            #endif
             Text("Change anytime in App settings.")
                 .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("dashboard.chooseView.settingsNote")
+                .fleetOverviewID("dashboard.chooseView.settingsNote")
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func option(_ mode: FleetPreferences.DashboardMode) -> some View {
+    private var skipButton: some View {
+        Button {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            continueWithCurrent()
+            #else
+            choose(.essentials)
+            #endif
+        } label: {
+            Text("Not now")
+                .fleetFont(.callout, weight: .semibold)
+                .fleetOverviewInk(FleetTheme.secondary)
+                .frame(minWidth: 48, minHeight: 48)
+                #if !HASHFLEET_DESKTOP_ADAPTER
+                .contentShape(Rectangle())
+                #endif
+        }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .desktopSidebarControl("Not now", id: "dashboard.chooseView.skip", help: "Starts in Essentials.", compactFocus: true)
+        .buttonStyle(.plain)
+        #else
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .accessibilityIdentifier("dashboard.chooseView.skip")
+        .accessibilityHint("Starts in Essentials.")
+        #endif
+    }
+
+    private func option(_ mode: FleetPreferences.DashboardMode, usesModeColumns: Bool) -> some View {
         let detail = mode == .full ? "Adds comparisons, diagnostics, and API tools" : mode.summary
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return Button { choose(mode) } label: {
+            DesktopMeasuredControlLabel {
+                DesktopOverviewAxis(stacked: usesModeColumns, rowSpacing: 11, stackSpacing: 8) {
+                    if !expanded {
+                        Group {
+                            if mode == .essentials {
+                                DesktopFleetHistoryGlyph(kind: .trend, tint: FleetTheme.accent, size: 18)
+                            } else {
+                                FleetOverviewGlyph(kind: .columns, tint: FleetTheme.chartThird, size: 18)
+                            }
+                        }
+                        .frame(maxWidth: usesModeColumns ? .infinity : 38, minHeight: 38)
+                    }
+                    optionMessage(mode: mode, detail: detail, centered: usesModeColumns)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: usesModeColumns ? 120 : 64, alignment: .center)
+                .fleetCard(padding: 0, fill: FleetTheme.surface,
+                           border: mode == .essentials ? FleetTheme.accent.opacity(0.46) : FleetTheme.separator,
+                           cornerRadius: 15)
+            }
+        }
+        .desktopSidebarControl("\(mode.title). \(detail)", id: "dashboard.chooseView.\(mode.rawValue)", compactFocus: true)
+        .buttonStyle(.plain)
+        #else
         let shape = RoundedRectangle(cornerRadius: 15)
         let isEssentials = mode == .essentials
         let layout = usesModeColumns
@@ -239,13 +374,7 @@ private struct FleetDashboardWelcomeSheet: View {
                     .background((isEssentials ? FleetTheme.accent : FleetTheme.chartThird).opacity(0.12),
                                 in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
-                VStack(alignment: usesModeColumns ? .center : .leading, spacing: 4) {
-                    Text(mode.title).fleetFont(.headline)
-                    Text(detail).fleetFont(.subheadline).foregroundStyle(FleetTheme.secondary)
-                }
-                .multilineTextAlignment(usesModeColumns ? .center : .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: usesModeColumns ? .center : .leading)
+                optionMessage(mode: mode, detail: detail, centered: usesModeColumns)
                 if !usesModeColumns { optionChevron }
             }
             .foregroundStyle(FleetTheme.ink)
@@ -267,12 +396,25 @@ private struct FleetDashboardWelcomeSheet: View {
         .fleetPointerHover()
         .accessibilityLabel("\(mode.title). \(detail)")
         .accessibilityIdentifier("dashboard.chooseView.\(mode.rawValue)")
+        #endif
     }
 
+    private func optionMessage(mode: FleetPreferences.DashboardMode, detail: String, centered: Bool) -> some View {
+        VStack(alignment: centered ? .center : .leading, spacing: 4) {
+            Text(mode.title).fleetFont(.headline)
+            Text(detail).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+        }
+        .multilineTextAlignment(centered ? .center : .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+    }
+
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var optionChevron: some View {
         Image(systemName: "chevron.forward")
             .fleetFont(.footnote, weight: .semibold)
             .foregroundStyle(FleetTheme.secondary)
             .accessibilityHidden(true)
     }
+    #endif
 }

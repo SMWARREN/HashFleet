@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import HashFleetCore
 
 /// A separately sourced device restriction, not a firmware option or an encoding limit.
@@ -37,7 +40,13 @@ struct MinerTuningApplyService {
         }
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    // The compatibility checkpoint exercises the original service through an explicit fixture.
+    // Do not give this target an implicit production transport or add a workspace write route.
+    let session: URLSession
+    #else
     var session: URLSession = .shared
+    #endif
 
     func apply(
         device: MinerDevice,

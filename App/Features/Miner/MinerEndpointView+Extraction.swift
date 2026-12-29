@@ -3,31 +3,6 @@ import UniformTypeIdentifiers
 import Observation
 import HashFleetCore
 
-enum MinerWriteAvailability {
-    static func allows(
-        _ snapshot: MinerSnapshot?,
-        device: MinerDevice,
-        currentDevices: [MinerDevice],
-        isDemo: Bool,
-        now: Date = .now
-    ) -> Bool {
-        !isDemo
-            && currentDevices.contains { $0.id == device.id && $0.address == device.address }
-            && allows(snapshot, now: now)
-    }
-
-    static func allows(_ snapshot: MinerSnapshot?, now: Date = .now) -> Bool {
-        guard let snapshot, !snapshot.isCached, !snapshot.isReconnecting, snapshot.error == nil, snapshot.info != nil,
-            let updatedAt = snapshot.updatedAt
-        else { return false }
-        // Identical HTTP responses intentionally retain updatedAt, but still advance the
-        // complete observation clock. A freshly re-read unchanged value is not stale cache.
-        let observed = max(updatedAt, snapshot.completeSnapshotAt ?? updatedAt)
-        let age = now.timeIntervalSince(observed)
-        return age >= -60 && age <= FleetGlance.freshnessInterval * 3
-    }
-}
-
 struct MinerOfflineSettingsNotice: View {
     let snapshot: MinerSnapshot?
     var emphasizesStatus = false
@@ -212,8 +187,7 @@ final class MinerOperationModel {
             } else if endpoint == .info {
                 systemInfoResponse = MinerSystemInfoResponse(data: data)
             } else if endpoint == .scoreboard {
-                scoreboardEntries = try? JSONDecoder().decode([MinerScoreboardEntry].self, from: data)
-                    .sorted { $0.difficulty > $1.difficulty }
+                scoreboardEntries = MinerScoreboardResponse.ranked(in: data)
             } else if endpoint == .logs {
                 isEmptyLogBuffer = display.allSatisfy(\.isWhitespace)
             } else if endpoint == .theme {

@@ -1,4 +1,8 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
 /// The same guarded apply action in two presentations. Easy keeps the review and acknowledgement
 /// together; Advanced retains the full payload card. Neither presentation owns a write path.
@@ -16,9 +20,16 @@ struct MinerTuningReview: View {
     let canApply: Bool
     let error: String?
     let statusMessage: String?
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let onReview: @MainActor @Sendable () -> Void
+    #else
     let onReview: () -> Void
+    #endif
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        MinerControlsCard { reviewContent }
+        #else
         Group {
             if mode == .easy {
                 MinerControlsCard { reviewContent }
@@ -29,10 +40,14 @@ struct MinerTuningReview: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(mode == .easy ? "tuningSession.easyReview" : "tuningSession.review")
+        #endif
     }
 
     private var reviewContent: some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            easyReview
+            #else
             if mode == .easy {
                 easyReview
             } else {
@@ -53,7 +68,14 @@ struct MinerTuningReview: View {
                 }
                 MinerTuningPayloadView(stagedJSON: stagedJSON)
             }
+            #endif
             feedback
+            #if HASHFLEET_DESKTOP_ADAPTER
+            let title = isApplying ? "Applying…" : "Apply tuning change"
+            Button(title, action: onReview)
+                .desktopSidebarControl(title, id: "tuningSession.apply")
+                .disabled(!canApply)
+            #else
             Button(action: onReview) {
                 HStack {
                     Label(isApplying ? "Applying…" : "Apply tuning change", systemImage: "checkmark.shield.fill")
@@ -72,61 +94,85 @@ struct MinerTuningReview: View {
                     .foregroundStyle(FleetTheme.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
+            #endif
         }
     }
 
     private var easyReview: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(summary)
+                .fleetOverviewID("tuningSession.changeSummary")
                 .fleetFont(.subheadline, weight: .semibold)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("tuningSession.changeSummary")
             if let voltageRestriction {
-                Label(voltageRestriction, systemImage: "lock.shield.fill")
+                reviewLabel(voltageRestriction, symbol: "lock.shield.fill")
                     .fleetFont(.caption, weight: .semibold)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("tuningSession.voltageRestriction")
+                    .fleetOverviewInk(.red)
+                    .fleetOverviewID("tuningSession.voltageRestriction")
             } else if isBeyondReference {
-                Label("Above firmware reference. Extra heat, power and hardware risk.", systemImage: "exclamationmark.octagon.fill")
+                reviewLabel("Above firmware reference. Extra heat, power and hardware risk.", symbol: "exclamationmark.octagon.fill")
                     .fleetFont(.caption, weight: .semibold)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("tuningSession.overReferenceWarning")
+                    .fleetOverviewInk(.red)
+                    .fleetOverviewID("tuningSession.overReferenceWarning")
             }
             Text("Changes can increase heat and power and damage hardware. Reported choices are not safety guarantees.")
                 .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            HStack(spacing: 8) {
+                Text("I understand the hardware risks").desktopDecorativeText().fleetFont(.subheadline)
+                DesktopLabeledSwitch(title: "I understand the hardware risks",
+                                     id: "tuningSession.riskAcknowledgement", isOn: $riskAcknowledged)
+                    .disabled(isApplying)
+            }
+            #else
             Toggle("I understand the hardware risks", isOn: $riskAcknowledged)
                 .fleetFont(.subheadline)
                 .disabled(isApplying)
                 .accessibilityIdentifier("tuningSession.riskAcknowledgement")
+            #endif
             if isDemo || isOffline {
-                Label(isDemo ? "Demo · no changes are sent" : "Read only · reconnect to apply", systemImage: "lock.fill")
+                #if HASHFLEET_DESKTOP_ADAPTER
+                let message = isDemo ? "Demo · no changes are sent" : "Read only · tuning changes unavailable"
+                #else
+                let message = isDemo ? "Demo · no changes are sent" : "Read only · reconnect to apply"
+                #endif
+                reviewLabel(message, symbol: "lock.fill")
                     .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.warning)
-                    .accessibilityIdentifier("tuningSession.writeRestriction")
+                    .fleetOverviewInk(FleetTheme.warning)
+                    .fleetOverviewID("tuningSession.writeRestriction")
             }
         }
+    }
+
+    private func reviewLabel(_ text: String, symbol: String) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Text(text)
+        #else
+        Label(text, systemImage: symbol)
+        #endif
     }
 
     @ViewBuilder private var feedback: some View {
         if let error {
             Text(error)
+                .fleetOverviewID("tuningSession.error")
                 .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.warning)
+                .fleetOverviewInk(FleetTheme.warning)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("tuningSession.error")
         }
         if let statusMessage {
-            Label(statusMessage, systemImage: "checkmark.circle.fill")
+            reviewLabel(statusMessage, symbol: "checkmark.circle.fill")
+                .fleetOverviewID("tuningSession.status")
                 .fleetFont(.footnote, weight: .semibold)
-                .foregroundStyle(FleetTheme.positive)
+                .fleetOverviewInk(FleetTheme.positive)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("tuningSession.status")
         }
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct MinerTuningPayloadView: View {
     let stagedJSON: String?
 
@@ -148,3 +194,4 @@ struct MinerTuningPayloadView: View {
         }
     }
 }
+#endif

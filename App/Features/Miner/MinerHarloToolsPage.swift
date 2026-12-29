@@ -1,3 +1,93 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import HashFleetCore
+import SwiftCrossUI
+
+struct DesktopHarloToolsPage: View {
+    let deviceName: String
+    let firmwareVersion: String?
+    let snapshot: DesktopHarloToolsSnapshot?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Harlo OS tools")
+                    .desktopTextAccessibility(id: "harlo.title", isHeading: true)
+                    .fleetFont(.title2, weight: .bold)
+                    .fleetOverviewInk(FleetTheme.ink)
+                Text(deviceName)
+                    .desktopTextAccessibility(id: "harlo.miner")
+                    .fleetFont(.subheadline)
+                    .fleetOverviewInk(FleetTheme.secondary)
+                Text(snapshot.map { "Read-only tool snapshot · Captured \($0.capturedAt.formatted())" }
+                     ?? "No saved tool readings. Installed firmware comes from the miner snapshot.")
+                    .desktopTextAccessibility(id: "harlo.source")
+                    .fleetFont(.footnote)
+                    .fleetOverviewInk(FleetTheme.secondary)
+
+                group("Firmware updates") {
+                    reading("Installed firmware", firmwareVersion ?? "Unknown", id: "firmware.installed")
+                    reading("Update available", known(snapshot?.updateAvailable), id: "updates.available")
+                    reading("Available version", snapshot?.updateVersion ?? "Unknown", id: "updates.version")
+                }
+
+                group("Device & automation") {
+                    reading("Clock synchronized", known(snapshot?.clockSynchronized), id: "time.synchronized", sectionID: "time")
+                    reading("Schedules", snapshot?.scheduleCount.map { String($0) } ?? "Unknown", id: "schedules.count", sectionID: "schedules")
+                    reading("Automatic lighting", known(snapshot?.lightingEnabled), id: "lighting.enabled", sectionID: "lighting")
+                }
+
+                group("Connections") {
+                    reading("Network", "Unknown", id: "network.status", sectionID: "network")
+                    reading("Wi-Fi", "Unknown", id: "wifi.status", sectionID: "wifi")
+                    reading("Nearby miners", snapshot?.nearbyMinerCount.map { String($0) } ?? "Unknown", id: "fleet.count", sectionID: "fleet")
+                }
+
+                group("Integrations") {
+                    reading("Discord alerts configured", known(snapshot?.discordConfigured), id: "alerts.configured", sectionID: "alerts")
+                    reading("Matter plug configured", known(snapshot?.matterConfigured), id: "matter.configured", sectionID: "matter")
+                    reading("Matter plug power", snapshot?.matterPowerWatts.map { String(format: "%.1f W", $0) } ?? "Unknown", id: "matter.power")
+                }
+
+                group("Maintenance") {
+                    Text("No read-only maintenance readings are available.")
+                        .desktopTextAccessibility(id: "harlo.maintenance.status")
+                        .fleetFont(.subheadline)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        MinerControlsCard {
+            MinerControlsHeader(title: title, subtitle: "Reported read-only values", symbol: "info.circle")
+            content()
+        }
+    }
+
+    private func reading(_ label: String, _ value: String, id: String, sectionID: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .desktopTextAccessibility(id: "harlo.section.\(sectionID ?? id)")
+                .fleetFont(.subheadline)
+                .fleetOverviewInk(FleetTheme.secondary)
+            Text(value)
+                .desktopTextAccessibility(id: "harlo.\(id)", spokenText: "\(label), \(value)")
+                .fleetFont(.body, weight: .semibold)
+                .fleetOverviewInk(FleetTheme.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func known(_ value: Bool?) -> String {
+        guard let value else { return "Unknown" }
+        return value ? "Yes" : "No"
+    }
+}
+#else
 import SwiftUI
 import HashFleetCore
 
@@ -598,3 +688,4 @@ extension MinerHarloToolsPage {
         if minerName.isEmpty { minerName = (try? await c.minerName()) ?? "" }
     }
 }
+#endif

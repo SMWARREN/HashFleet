@@ -87,7 +87,7 @@ extension FleetStore {
     }
 
     func loadPoolIconDemo() {
-        guard !isPoolIconDemo else { return }
+        guard !isGuidedDemo, !isPoolIconDemo else { return }
         // loadDemo saves real devices only once, including when entered from the standard demo.
         loadDemo()
         devices = DemoFleet.poolIconDevices
@@ -97,6 +97,7 @@ extension FleetStore {
     }
 
     func clearDemo() {
+        guard !isGuidedDemo else { return }
         capabilities.reset()
         guard isDemo else { return }
         cancelRefresh()
@@ -170,6 +171,9 @@ extension FleetStore {
             return
         }
         defaults.set(data, forKey: Self.snapshotCacheKey)
+        #if os(Windows)
+        flushFleetDefaults()
+        #endif
     }
 
     func persist() {
@@ -184,9 +188,23 @@ extension FleetStore {
                 self.unreadableStorage = nil
             }
             defaults.set(encoded, forKey: Self.storageKey)
+            #if os(Windows)
+            flushFleetDefaults()
+            #endif
         } catch { persistenceError = "Unable to save your fleet: \(error.localizedDescription)" }
     }
 
+    #if os(Windows)
+    /// A normal WinUI close can end the process before deferred defaults writes reach disk.
+    /// Flush this store's suite only, after an inventory change or a throttled cache write.
+    private func flushFleetDefaults() {
+        if !defaults.synchronize() {
+            persistenceError = "Unable to save your fleet or cached readings to disk."
+        }
+    }
+    #endif
+
+    #if canImport(Darwin)
     /// Uses the same defaults domain as this store, including the isolated UI-test domain.
     /// The iOS shared-storage path continues to use FleetMenuBarPreferenceStorage.shared.
     var menuBarPreferenceStorage: FleetMenuBarPreferenceStorage {
@@ -196,6 +214,7 @@ extension FleetStore {
         .shared
 #endif
     }
+    #endif
 
     func persistBlockObservations() {
         guard let encoded = try? JSONEncoder().encode(blockObservations) else { return }
@@ -335,10 +354,14 @@ extension FleetStore {
         return notificationInbox.firstIndex { $0.dedupeKey == event.dedupeKey }
     }
 
-    /// Returns true only for a journal entry that has not already been handed to
-    /// UNUserNotificationCenter. The caller posts, then marks it delivered.
-    func shouldPostSystemNotification(for event: FleetNotificationEvent) -> Bool {
-        !ensureNotificationEntry(for: event).systemDelivered
+    /// Settle both channels in one journal write after a system request is accepted. An accepted
+    /// system notification is not repeated as an in-app banner or celebration.
+    func markSystemNotificationAccepted(id: UUID) {
+        guard let index = notificationInbox.firstIndex(where: { $0.id == id }) else { return }
+        notificationInbox[index].systemDelivered = true
+        notificationInbox[index].inAppDelivered = true
+        notificationInbox[index].inAppAcceptancePending = nil
+        persistNotificationInbox()
     }
 
     /// Marks a notification as delivered or intentionally suppressed because its preference was
@@ -483,7 +506,7 @@ extension FleetStore {
 
         // Dashboard view is deliberately not checkpointed: choosing a layout while exploring the
         // demo is an app-wide UI decision, not a demo setting for a miner.
-        let prefKeys = [
+        var prefKeys = [
             FleetPreferences.Keys.appearance,
             FleetPreferences.Keys.sort,
             FleetPreferences.Keys.ascending,
@@ -501,10 +524,14 @@ extension FleetStore {
             FleetPreferences.Keys.dashboardCoins,
             FleetPreferences.Keys.systemAppearanceMigration,
             FleetPreferences.Keys.telemetryRetention,
-            FleetPreferences.Keys.telemetryStorageEnabled,
+            FleetPreferences.Keys.telemetryStorageEnabled
+        ]
+        #if canImport(Darwin)
+        prefKeys += [
             FleetMenuBarPreferenceStorage.key,
             FleetMenuBarPreferenceStorage.contentKey
         ]
+        #endif
 
         for key in prefKeys {
             if let value = defaults.object(forKey: key) {

@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 struct SoloOutcomeScope: Identifiable, Hashable {
@@ -40,7 +45,11 @@ enum SoloOutcomeWindow: String, CaseIterable, Identifiable {
 extension NetworkInsightsView {
     func soloCard(_ network: NetworkSnapshot, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+#if HASHFLEET_DESKTOP_ADAPTER
+            NetworkDesktopSectionLabel(title: "Solo mining · outcomes by hashrate")
+#else
             FleetSectionLabel(title: "Solo mining · outcomes by hashrate")
+#endif
             if ChainObservation.isFresh(network.mining, now: now),
                 let difficulty = network.mining.value?.difficulty {
                 let scopes = soloOutcomeScopes(now: now)
@@ -48,7 +57,7 @@ extension NetworkInsightsView {
                     Text("Needs a current hashrate reading from at least one online miner.")
                         .foregroundStyle(FleetTheme.secondary)
                 } else {
-#if os(macOS)
+#if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
                     Text("Bitcoin block odds shown for the selected reported hashrate. Choose the whole fleet or an individual miner to compare.")
                         .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
 #else
@@ -58,8 +67,8 @@ extension NetworkInsightsView {
                     )
                     .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
 #endif
-#if os(macOS)
-                    MacSoloOutcomeSelector(scopes: scopes) { scope in
+#if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
+                    DesktopSoloOutcomeSelector(scopes: scopes) { scope in
                         AnyView(soloOutcomePage(scope: scope, difficulty: difficulty))
                     }
 #else
@@ -134,8 +143,28 @@ extension NetworkInsightsView {
                     .foregroundStyle(FleetTheme.secondary)
                     .lineLimit(2)
             }
+#if !HASHFLEET_DESKTOP_ADAPTER
             .accessibilityElement(children: .combine)
+#endif
             .accessibilityIdentifier("insights.soloOutcomeScope.\(scope.id)")
+#if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(SoloOutcomeWindow.allCases) { window in
+                    if let estimate = SoloMiningMath.estimate(
+                        hashrateHPS: scope.hashrateHPS,
+                        difficulty: difficulty,
+                        duration: window.duration
+                    ) {
+                        NetworkDesktopMetricRow(
+                            title: window.title,
+                            value: "\(Self.probabilityText(estimate)) · \(Self.expectedBlocksText(estimate)) expected",
+                            id: "insights.soloOutcome.\(scope.id).\(window.id)"
+                        )
+                    }
+                }
+            }
+            .accessibilityIdentifier("insights.soloOutcomeRows.\(scope.id)")
+#else
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 ForEach(SoloOutcomeWindow.allCases) { window in
                     if let estimate = SoloMiningMath.estimate(
@@ -166,6 +195,7 @@ extension NetworkInsightsView {
                 }
             }
             .accessibilityIdentifier("insights.soloOutcomeRows.\(scope.id)")
+#endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
@@ -185,8 +215,8 @@ extension NetworkInsightsView {
     }
 }
 
-#if os(macOS)
-private struct MacSoloOutcomeSelector: View {
+#if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
+private struct DesktopSoloOutcomeSelector: View {
     let scopes: [SoloOutcomeScope]
     let page: (SoloOutcomeScope) -> AnyView
     @State private var selectedScopeID: String?
@@ -197,6 +227,18 @@ private struct MacSoloOutcomeSelector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+#if HASHFLEET_DESKTOP_ADAPTER
+            FleetSettingsPicker(
+                "Hashrate scope",
+                valueTitle: selectedScope?.title ?? "Select scope",
+                selection: Binding(
+                    get: { selectedScope?.id ?? "" },
+                    set: { selectedScopeID = $0 }
+                ),
+                choices: scopes.map { ($0.id, $0.title) }
+            )
+                .accessibilityIdentifier("insights.soloOutcomeScopePicker")
+#else
             Picker("Hashrate scope", selection: Binding(
                 get: { selectedScope?.id ?? "" },
                 set: { selectedScopeID = $0 }
@@ -207,6 +249,7 @@ private struct MacSoloOutcomeSelector: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("insights.soloOutcomeScopePicker")
+#endif
 
             if let selectedScope {
                 page(selectedScope)

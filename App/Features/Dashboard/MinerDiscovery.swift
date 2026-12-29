@@ -1,6 +1,11 @@
 import Foundation
 import Observation
+#if canImport(Darwin)
 import Darwin
+#endif
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import HashFleetCore
 
 struct MinerDiscoveryCandidate: Identifiable, Hashable, Sendable {
@@ -64,7 +69,22 @@ final class MinerDiscoveryCoordinator {
     ) {
         self.planProvider = planProvider ?? { MinerDiscoveryScanPlan.current() }
         self.runner = runner ?? { plan, progress in
+            #if HASHFLEET_DESKTOP_ADAPTER
+            let candidate: @Sendable (FleetDiscoveryCandidate) -> MinerDiscoveryCandidate = { found in
+                let family = MinerFirmwareFamily.identify(from: found.info)
+                return MinerDiscoveryCandidate(address: found.address, name: found.name, model: found.model,
+                    firmwareFamily: family, detectedFamily: found.device.firmwareFamily ?? family?.rawValue)
+            }
+            let found = await FleetNetworkDiscovery.scan(
+                plan: FleetDiscoveryScanPlan(localAddress: plan.localAddress, hosts: plan.hosts)
+            ) { matches, probed in
+                progress(matches.map(candidate), probed)
+            }
+            try Task.checkCancellation()
+            return found.map(candidate)
+            #else
             try await MinerDiscoveryService.scan(plan: plan, onProgress: progress)
+            #endif
         }
     }
 
@@ -119,7 +139,11 @@ final class MinerDiscoveryCoordinator {
         probedHosts = 0
         isRescanning = false
         guard let plan = planProvider() else {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            state = .unavailable("No single eligible local network was found. Connect to your miners’ network or enter an address manually.")
+            #else
             state = .unavailable("A local IPv4 network was not available. Connect to Wi-Fi, then try again.")
+            #endif
             return
         }
         state = .scanning(hostCount: plan.hosts.count)
@@ -136,9 +160,11 @@ final class MinerDiscoveryCoordinator {
                         // Progressive disclosure: miners appear as soon as their batch
                         // finishes instead of all at once after the whole /24.
                         probedHosts = max(probedHosts, probed)
+                        #if !HASHFLEET_DESKTOP_ADAPTER
                         if probed >= plan.hosts.count {
                             isRescanning = true
                         }
+                        #endif
                         if !batch.isEmpty {
                             candidates = MinerDiscoveryService.sorted(candidates + batch)
                         }
@@ -184,8 +210,13 @@ struct MinerDiscoveryScanPlan: Equatable, Sendable {
     /// Uses at most one bounded /24 on the active private or link-local IPv4 interface.
     /// It deliberately excludes public/cellular addresses and the phone's own address.
     static func current() -> MinerDiscoveryScanPlan? {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard let plan = FleetDiscoveryScanPlan.current() else { return nil }
+        return MinerDiscoveryScanPlan(localAddress: plan.localAddress, hosts: plan.hosts)
+        #else
         guard let address = activeLocalIPv4Address() else { return nil }
         return plan(forIPv4Address: address)
+        #endif
     }
 
     static func plan(forIPv4Address address: String) -> MinerDiscoveryScanPlan? {
@@ -213,6 +244,7 @@ struct MinerDiscoveryScanPlan: Equatable, Sendable {
         return octets[0] == 169 && octets[1] == 254
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private static func activeLocalIPv4Address() -> String? {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0, let first else { return nil }
@@ -241,10 +273,12 @@ struct MinerDiscoveryScanPlan: Equatable, Sendable {
             withUnsafeBytes(of: pointer.pointee.sin_addr) { Array($0) }
         }
     }
+    #endif
 }
 
 struct MinerDiscoveryService: Sendable {
     enum ScanError: Error { case networkUnavailable }
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private static let batchSize = 32
     private static let requestTimeout: TimeInterval = 1
     private static let fallbackTimeout: TimeInterval = 2.5
@@ -353,6 +387,7 @@ struct MinerDiscoveryService: Sendable {
             return (found, retry)
         }
     }
+    #endif
 
     /// Stable ordering for discovery results: numerically by IPv4 address, then by name.
     /// Numeric ordering matters because lexicographic order puts 192.168.1.10 before
@@ -377,6 +412,7 @@ struct MinerDiscoveryService: Sendable {
         return .orderedSame
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     /// Pure response validation shared by the live scan and unit tests. A non-JSON responder or
     /// captive portal can never appear as a miner result.
     static func candidate(host: String, statusCode: Int, contentType: String?, body: Data) -> MinerDiscoveryCandidate? {
@@ -513,6 +549,7 @@ struct MinerDiscoveryService: Sendable {
         }
         return nil
     }
+    #endif
 }
 
 /// Groups discovered miners by model so a user with several units can find each one without

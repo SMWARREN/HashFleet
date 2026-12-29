@@ -139,12 +139,16 @@ struct MinerTuningDraft: Equatable, Sendable {
     /// Upstream keeps a device-reported value that is not one of its steps instead of snapping it to a
     /// nearby choice. Mirrored here so an existing configuration is never quietly changed.
     static func statsFrequencyOptions(reported: JSONValue?) -> [Int] {
-        guard let number = reported?.doubleValue, let value = Int(exactly: number),
-            (0...65_535).contains(value), !statsFrequencySteps.contains(value)
-        else {
+        guard let value = reportedStatsFrequency(reported), !statsFrequencySteps.contains(value) else {
             return statsFrequencySteps
         }
         return (statsFrequencySteps + [value]).sorted()
+    }
+
+    static func reportedStatsFrequency(_ reported: JSONValue?) -> Int? {
+        guard let number = reported?.doubleValue, let interval = Int(exactly: number),
+              (0...65_535).contains(interval) else { return nil }
+        return interval
     }
 
     /// Audited nvs_config.c: `statsFrequency` is TYPE_U16 with min 0 and max UINT16_MAX. `0` makes
@@ -178,8 +182,11 @@ struct MinerTuningDraft: Equatable, Sendable {
         return unit(seconds, "second")
     }
 
+    static let displayAngles = [0, 90, 180, 270]
+    static let displayTimeoutBounds = -1...65_535
+
     static func rotationPayload(_ rotation: Int?) throws -> JSONValue {
-        guard let rotation, [0, 90, 180, 270].contains(rotation) else {
+        guard let rotation, displayAngles.contains(rotation) else {
             throw MinerTuningError.invalidInput("Choose a screen rotation of 0, 90, 180 or 270 degrees.")
         }
         return .object(["rotation": .integer(Int64(rotation))])
@@ -190,7 +197,7 @@ struct MinerTuningDraft: Equatable, Sendable {
     }
 
     static func displayTimeoutPayload(_ text: String) throws -> JSONValue {
-        .object(["displayTimeout": .integer(Int64(try integer(text, name: "Display timeout", bounds: -1...65_535)))])
+        .object(["displayTimeout": .integer(Int64(try integer(text, name: "Display timeout", bounds: displayTimeoutBounds)))])
     }
 
     static func integer(_ text: String, name: String, bounds: ClosedRange<Int>) throws -> Int {

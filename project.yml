@@ -99,6 +99,7 @@ targets:
       - path: MacApp
       - path: App
         excludes:
+          - DesktopShared/WinUI
           - HashFleetApp.swift
           - HashFleetApp+RemotePush.swift
           - Store/FleetBackgroundRefresh.swift
@@ -250,6 +251,7 @@ targets:
     sources:
       - path: MacMenuBar
       - path: Shared/FleetGlance.swift
+      - path: App/DesktopShared/FleetActivityContentMode.swift
     dependencies:
       - package: HashFleetCore
     settings:
@@ -268,6 +270,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - DesktopShared/WinUI
       - path: Shared
     dependencies:
       - package: HashFleetCore
@@ -359,6 +363,7 @@ targets:
     sources:
       - path: Widgets
       - path: Shared
+      - path: App/DesktopShared/FleetActivityContentMode.swift
     dependencies:
       - package: HashFleetCore
     settings:
@@ -400,6 +405,7 @@ targets:
           - HashFleetWidgets.swift
           - Resources
       - path: Shared
+      - path: App/DesktopShared/FleetActivityContentMode.swift
     dependencies:
       - package: HashFleetCore
     settings:

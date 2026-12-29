@@ -1,6 +1,12 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 extension MinerEndpointView {
     private var hasUnrecognizedASICReply: Bool {
         model.error == nil && !model.isRunning && model.asicConfiguration == nil && !model.response.isEmpty
@@ -110,48 +116,87 @@ extension MinerEndpointView {
         }
     }
 }
+#endif
 
-private struct ASICConfigurationResults: View {
+struct ASICConfigurationResults: View {
     let configuration: MinerASICConfiguration
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private enum Reference: CaseIterable, Identifiable {
+        case frequency, voltage
+        var id: Self { self }
+    }
+    #else
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Reported hardware")
                     .fleetFont(.headline)
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    .fleetOverviewID("endpoint.asic.hardware", heading: true)
+                    #else
                     .accessibilityAddTraits(.isHeader)
+                    #endif
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Divider()
+                hardwareFields
+                #else
                 Divider().overlay(FleetTheme.separator)
                 FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 3, minimumColumnWidth: 90) {
-                    hardwareValue("ASIC model", value: configuration.model, identifier: "model")
-                    hardwareValue("Chip count", value: configuration.reference.chipCount?.formatted(), identifier: "count")
-                    hardwareValue("Device model", value: configuration.deviceModel, identifier: "deviceModel")
+                    hardwareFields
                 }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
 
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopAdaptiveGrid(Reference.allCases, minimumWidth: 270, columnSpacing: 12, rowSpacing: 12,
+                                maximumColumns: 2) { reference in
+                switch reference {
+                case .frequency: frequencyCard
+                case .voltage: voltageCard
+                }
+            }
+            #else
             FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 2,
                                  minimumColumnWidth: FleetLayout.isMac ? 270 : 150, spacing: 12) {
-                ASICConfigurationReferenceCard(title: "Frequency", symbol: "waveform.path", unit: "MHz",
-                                               defaultValue: configuration.reference.defaultFrequency,
-                                               options: configuration.reference.frequencyOptions, identifier: "frequency")
-                ASICConfigurationReferenceCard(title: "Core voltage", symbol: "bolt", unit: "mV",
-                                               defaultValue: configuration.reference.defaultVoltage,
-                                               options: configuration.reference.voltageOptions, identifier: "voltage")
+                frequencyCard
+                voltageCard
             }
+            #endif
         }
-        .foregroundStyle(FleetTheme.ink)
+        .fleetOverviewInk(FleetTheme.ink)
+    }
+
+    @ViewBuilder private var hardwareFields: some View {
+        hardwareValue("ASIC model", value: configuration.model, identifier: "model")
+        hardwareValue("Chip count", value: configuration.reference.chipCount?.formatted(), identifier: "count")
+        hardwareValue("Device model", value: configuration.deviceModel, identifier: "deviceModel")
+    }
+
+    private var frequencyCard: ASICConfigurationReferenceCard {
+        ASICConfigurationReferenceCard(title: "Frequency", symbol: "waveform.path", unit: "MHz",
+                                       defaultValue: configuration.reference.defaultFrequency,
+                                       options: configuration.reference.frequencyOptions, identifier: "frequency")
+    }
+
+    private var voltageCard: ASICConfigurationReferenceCard {
+        ASICConfigurationReferenceCard(title: "Core voltage", symbol: "bolt", unit: "mV",
+                                       defaultValue: configuration.reference.defaultVoltage,
+                                       options: configuration.reference.voltageOptions, identifier: "voltage")
     }
 
     private func hardwareValue(_ title: String, value: String?, identifier: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+            Text(title).fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
             Text(value ?? MinerCapabilityPresentation.notReported)
                 .fleetFont(.subheadline, weight: .semibold)
-                .foregroundStyle(value == nil ? FleetTheme.secondary : FleetTheme.ink)
+                .fleetOverviewInk(value == nil ? FleetTheme.secondary : FleetTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("endpoint.asic.\(identifier)")
+                .fleetOverviewID("endpoint.asic.\(identifier)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -167,6 +212,10 @@ private struct ASICConfigurationReferenceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Text(title).fleetFont(.headline)
+                .fleetOverviewID("endpoint.asic.\(identifier).title", heading: true)
+            #else
             Label {
                 Text(title)
             } icon: {
@@ -176,30 +225,37 @@ private struct ASICConfigurationReferenceCard: View {
             }
             .fleetFont(.headline)
             .accessibilityAddTraits(.isHeader)
+            #endif
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Firmware default").fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                Text("Firmware default").fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
                 Text(defaultValue.map { "\(MinerTuningDraft.numericText($0)) \(unit)" } ?? MinerCapabilityPresentation.notReported)
                     .fleetFont(defaultValue == nil ? .subheadline : .title2, weight: .semibold, design: .monospaced)
-                    .accessibilityIdentifier("endpoint.asic.\(identifier).default")
+                    .fleetOverviewID("endpoint.asic.\(identifier).default")
             }
 
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Divider()
+            #else
             Divider().overlay(FleetTheme.separator)
+            #endif
             VStack(alignment: .leading, spacing: 4) {
                 Text(options.isEmpty ? "Reported options" : "Reported options · \(unit)")
                     .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
+                    .fleetOverviewInk(FleetTheme.secondary)
                 Text(options.isEmpty ? MinerCapabilityPresentation.notReported :
                     options.map(MinerTuningDraft.numericText).joined(separator: ", "))
                     .fleetFont(.caption, weight: .medium, design: .monospaced)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("endpoint.asic.\(identifier).options")
+                    .fleetOverviewID("endpoint.asic.\(identifier).options")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("endpoint.asic.\(identifier).card")
+        #endif
     }
 }
 

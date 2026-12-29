@@ -1,4 +1,8 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 /// Probe status presentation (icons, colors, labels) split from MinerCompatibilityView.swift

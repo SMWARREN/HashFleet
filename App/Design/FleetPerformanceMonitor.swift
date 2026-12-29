@@ -1,12 +1,21 @@
+import Foundation
+#if HASHFLEET_DESKTOP_ADAPTER
+import Observation
+import SwiftCrossUI
+#if os(Windows)
+import WinAppSDK
+import WindowsFoundation
+#endif
+#else
 import SwiftUI
 import QuartzCore
-import Foundation
 #if canImport(UIKit)
 import UIKit
 #endif
+#endif
 
 /// Per-screen callback cadence diagnostics monitor.
-/// iOS observes CADisplayLink callbacks. Native macOS observes main-run-loop timer callbacks.
+/// iOS observes CADisplayLink callbacks. Desktop observes UI-thread timer callbacks.
 /// Note: Never claims true GPU render time, compositor presentation time, or dropped render frames.
 @MainActor @Observable
 public final class FleetPerformanceMonitor {
@@ -77,7 +86,7 @@ public final class FleetPerformanceMonitor {
         public var maxGapMs: Double
         public var slowGapsCount: Int
         public var totalSamples: Int
-        public var lastUpdated: CFTimeInterval
+        public var lastUpdated: TimeInterval
 
         public init(
             screen: String,
@@ -87,7 +96,7 @@ public final class FleetPerformanceMonitor {
             maxGapMs: Double,
             slowGapsCount: Int,
             totalSamples: Int,
-            lastUpdated: CFTimeInterval
+            lastUpdated: TimeInterval
         ) {
             self.screen = screen
             self.callbackFPS = callbackFPS
@@ -107,8 +116,17 @@ public final class FleetPerformanceMonitor {
     @ObservationIgnored private var displayLinkTarget: DisplayLinkTarget?
     #elseif os(macOS)
     @ObservationIgnored private var cadenceTimer: Timer?
+    #elseif HASHFLEET_DESKTOP_ADAPTER && os(Windows)
+    @ObservationIgnored private var dispatcherTimer: DispatcherQueueTimer?
+    @ObservationIgnored private var timerRegistration: EventCleanup?
+    @ObservationIgnored private let cadenceOrigin = ContinuousClock.now
     #endif
-    @ObservationIgnored private var isSceneActive: Bool = true
+    #if HASHFLEET_DESKTOP_ADAPTER
+    // A native window must mount and become active before the desktop driver starts.
+    @ObservationIgnored private var isSceneActive = false
+    #else
+    @ObservationIgnored private var isSceneActive = true
+    #endif
 
     /// Screen stack managing token-based lifetimes.
     @ObservationIgnored private var screenStack: [ScreenToken] = []
@@ -118,7 +136,7 @@ public final class FleetPerformanceMonitor {
     @ObservationIgnored var accumulator = CadenceAccumulator()
     @ObservationIgnored private var savedAccumulators: [String: CadenceAccumulator] = [:]
     @ObservationIgnored private let drivesDisplayLink: Bool
-    @ObservationIgnored private var lastPublishedTime: CFTimeInterval = 0
+    @ObservationIgnored private var lastPublishedTime: TimeInterval = 0
 
     public init(processArguments: [String] = ProcessInfo.processInfo.arguments, drivesDisplayLink: Bool = true) {
         self.drivesDisplayLink = drivesDisplayLink
@@ -215,6 +233,11 @@ public final class FleetPerformanceMonitor {
         #elseif os(macOS)
         cadenceTimer?.invalidate()
         cadenceTimer = nil
+        #elseif HASHFLEET_DESKTOP_ADAPTER && os(Windows)
+        timerRegistration?.dispose()
+        timerRegistration = nil
+        try? dispatcherTimer?.stop()
+        dispatcherTimer = nil
         #endif
     }
 
@@ -258,10 +281,35 @@ public final class FleetPerformanceMonitor {
         RunLoop.main.add(timer, forMode: .common)
         accumulator.resetBaseline()
     }
+    #elseif HASHFLEET_DESKTOP_ADAPTER && os(Windows)
+    private func setupDisplayLinkIfNeeded() {
+        guard drivesDisplayLink, dispatcherTimer == nil, enabled, isSceneActive,
+              let queue = DispatcherQueue.getForCurrentThread(), let timer = try? queue.createTimer() else { return }
+        let duration: Int64 = 166_667 // WinRT TimeSpan in units of 100 ns, about 1/60 s.
+        let interval = Double(duration) / 10_000_000
+        timer.interval = .init(duration: duration)
+        timer.isRepeating = true
+        let registration = timer.tick.addHandler { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let parts = self.cadenceOrigin.duration(to: .now).components
+                let timestamp = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+                self.recordFrame(timestamp: timestamp, targetTimestamp: timestamp + interval, duration: interval)
+            }
+        }
+        do {
+            try timer.start()
+            dispatcherTimer = timer
+            timerRegistration = registration
+            accumulator.resetBaseline()
+        } catch {
+            registration.dispose()
+        }
+    }
     #endif
 
     /// Pure driver method exposed internally for tests and display link ticks.
-    func recordFrame(timestamp: CFTimeInterval, targetTimestamp: CFTimeInterval, duration: CFTimeInterval) {
+    func recordFrame(timestamp: TimeInterval, targetTimestamp: TimeInterval, duration: TimeInterval) {
         guard enabled, isSceneActive, activeScreenToken != nil else { return }
         let screen = activeScreen
         accumulator.recordFrame(
@@ -276,7 +324,7 @@ public final class FleetPerformanceMonitor {
         }
     }
 
-    private func publishCurrentMetrics(now: CFTimeInterval, screen: String) {
+    private func publishCurrentMetrics(now: TimeInterval, screen: String) {
         guard let summary = accumulator.computeSummary() else { return }
         lastPublishedTime = now
 
@@ -312,11 +360,7 @@ public final class FleetPerformanceMonitor {
     }
 
     isolated deinit {
-        #if canImport(UIKit)
-        displayLink?.invalidate()
-        #elseif os(macOS)
-        cadenceTimer?.invalidate()
-        #endif
+        teardownDisplayLink()
     }
 }
 
@@ -336,6 +380,32 @@ public final class FleetPerformanceMonitor {
 }
 #endif
 
+#if HASHFLEET_DESKTOP_ADAPTER
+/// A desktop workspace has one current page. Transfer the monitor claim without
+/// briefly attributing scheduling gaps to an unknown page, or using a miner name.
+@MainActor
+final class DesktopPerformanceSession {
+    struct Holder { let session: DesktopPerformanceSession }
+
+    let monitor: FleetPerformanceMonitor
+    private var claim: FleetPerformanceMonitor.ScreenToken?
+
+    init(monitor: FleetPerformanceMonitor) { self.monitor = monitor }
+
+    func show(_ screen: String) {
+        guard claim?.screenName != screen else { return }
+        let previous = claim
+        claim = monitor.claimScreen(screen)
+        if let previous { monitor.releaseScreen(previous) }
+    }
+
+    func stop() {
+        monitor.setActive(false)
+        if let claim { monitor.releaseScreen(claim) }
+        claim = nil
+    }
+}
+#else
 // MARK: - Per-Screen ViewModifier
 
 public struct FleetPerformanceScreenModifier: ViewModifier {
@@ -369,36 +439,58 @@ extension View {
         modifier(FleetPerformanceScreenModifier(screenName: name))
     }
 }
+#endif
 
 // MARK: - Isolated Overlay View
 
-/// Floating HUD showing current screen and cadence statistics only while enabled.
+/// A HUD on Apple and a status footer on the desktop adapter, visible only while enabled.
 /// Observations are isolated so that monitor frame updates do not trigger redraws in parent views.
 public struct FleetPerformanceOverlay: View {
-    @Bindable private var monitor = FleetPerformanceMonitor.shared
+    @Bindable private var monitor: FleetPerformanceMonitor
 
-    public init() {}
+    public init() { monitor = .shared }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    init(monitor: FleetPerformanceMonitor) { self.monitor = monitor }
+    #endif
 
     public var body: some View {
         if monitor.enabled, let metrics = monitor.displayMetrics {
             overlayContent(metrics)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(FleetTheme.surface)
+                #else
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("performance.overlay")
                 .allowsHitTesting(false)
+                #endif
         }
     }
 
     @ViewBuilder
     private func overlayContent(_ metrics: FleetPerformanceMonitor.DisplayMetrics) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Text("\(metrics.screen) · callback FPS ≈\(String(format: "%.0f", metrics.callbackFPS))")
+                .desktopTextAccessibility(id: "performance.currentScreen")
+            Text("p95 \(String(format: "%.1f", metrics.p95GapMs)) ms · max \(String(format: "%.1f", metrics.maxGapMs)) ms")
+                .desktopTextAccessibility(id: "performance.overlay")
+            #else
             Text("\(metrics.screen) \u{00B7} callback FPS \u{2248}\(metrics.callbackFPS, specifier: "%.0f")")
                 .accessibilityIdentifier("performance.currentScreen")
             Text("p95 \(metrics.p95GapMs, specifier: "%.1f") ms \u{00B7} max \(metrics.maxGapMs, specifier: "%.1f") ms")
+            #endif
         }
         .fleetFont(.caption2, design: .monospaced)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .fleetOverviewInk(FleetTheme.ink)
+        #else
         .foregroundStyle(.white)
         .padding(8)
         .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-
+        #endif
     }
 }

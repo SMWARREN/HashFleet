@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 /// Display inputs consumed by series labels and chart-kind membership.
@@ -69,19 +74,97 @@ extension FleetHistoryCard {
     @ViewBuilder var numberFirstChartControls: some View {
         if numberFirstUsesRangeMenu {
             VStack(alignment: .leading, spacing: 4) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                desktopRangeMenuBar
+                #else
                 numberFirstRangeBar(columns: 2) {
                     essentialsRangeMenu
                     historyControlsButton
                 }
+                #endif
                 if showsHistoryControls { savedHistoryOptions }
             }
         } else {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            desktopRangeRail(compact: true)
+            #else
             numberFirstRangeBar(columns: numberFirstHasSingleRangeRow ? 4 : 3) {
                 recentRangeButtons
                 historyDisplayControl
             }
+            #endif
         }
     }
+
+    private var numberFirstUsesRangeMenu: Bool { isEssentials || (isMinerDetail && selectedMetric != .hashrate) }
+    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 4 }
+    private var numberFirstRangeRailHeight: CGFloat { 24 }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private enum DesktopRangeEntry: Hashable, Identifiable {
+        case recent(FleetRecentRange), options
+        var id: Self { self }
+    }
+
+    private var desktopRangeCellWidth: Double { 65 }
+    private var desktopRangePadding: Double { 4 }
+
+    var desktopInlineRangeWidth: Double {
+        let columns = numberFirstHasSingleRangeRow ? visibleRecentRanges.count + 1 : 3
+        return Double(columns) * (desktopRangeCellWidth * max(1, desktopTextScale)).rounded(.up) + 2 * desktopRangePadding
+    }
+
+    private func desktopRangeRail(compact: Bool) -> some View {
+        let entries = visibleRecentRanges.map(DesktopRangeEntry.recent) + [.options]
+        let useRail = compact && numberFirstHasSingleRangeRow
+        return DesktopAdaptiveGrid(entries, minimumWidth: desktopRangeCellWidth, columnSpacing: 0, rowSpacing: 0,
+                                   maximumColumns: numberFirstHasSingleRangeRow ? entries.count : 3,
+                                   scalesMinimumWidth: true) { entry in
+            switch entry {
+            case .recent(let range):
+                let selected = selectedWindow == .daily && recentRange == range
+                DesktopFleetHistorySegment(
+                    title: range.rawValue, name: range.rangeTitle, selected: selected,
+                    identifier: "dashboard.historyRange.\(range.identifier)",
+                    mark: selected ? .check : nil, individualSurface: !useRail
+                ) {
+                    recentRange = range
+                    selectedWindow = .daily
+                }
+            case .options:
+                historyDisplayControl
+            }
+        }
+        .background {
+            if useRail {
+                // Only paint a continuous track when every segment fits the same row.
+                GeometryReader { proxy in
+                    if proxy.size.height < 88 {
+                        Capsule().fill(FleetTheme.raised)
+                            .frame(height: min(44, max(numberFirstRangeRailHeight, 18 * desktopTextScale)))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    }
+                }
+            }
+        }
+        .desktopSidebarText(id: "dashboard.historyRanges")
+    }
+
+    private var desktopRangeMenuBar: some View {
+        FleetHorizontalFit {
+            HStack(spacing: 10) {
+                essentialsRangeMenu
+                historyControlsButton
+            }
+        } fallback: {
+            VStack(alignment: .leading, spacing: 0) {
+                essentialsRangeMenu
+                historyControlsButton
+            }
+        }
+        .desktopSidebarText(id: "dashboard.historyRanges")
+    }
+    #else
 
     /// Keep the native button and menu semantics. The segmented style is only the bar that holds them.
     private func numberFirstRangeBar<Controls: View>(
@@ -102,10 +185,6 @@ extension FleetHistoryCard {
 
     // When additional recent ranges need two rows, draw each capsule on its own button
     // rather than painting one tall block behind the whole grid.
-    private var numberFirstUsesRangeMenu: Bool { isEssentials || (isMinerDetail && selectedMetric != .hashrate) }
-    private var numberFirstHasSingleRangeRow: Bool { numberFirstUsesRangeMenu || visibleRecentRanges.count < 4 }
-    private var numberFirstRangeRailHeight: CGFloat { 24 }
-
     private func numberFirstSegment(_ title: String, selected: Bool, symbol: String? = nil,
                                     compactTitle: String? = nil) -> some View {
         HStack(spacing: 4) {
@@ -124,7 +203,9 @@ extension FleetHistoryCard {
             }
         }
         .fleetFont(.caption, weight: selected ? .semibold : .medium)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .dynamicTypeSize(numberFirstChartLabelSize)
+        #endif
         .foregroundStyle(selected ? chartInk : chartSecondary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 5)
@@ -140,9 +221,13 @@ extension FleetHistoryCard {
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
+    #endif
 
     var essentialsHistoryControls: some View {
         VStack(alignment: .leading, spacing: 4) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            desktopRangeMenuBar
+            #else
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     essentialsRangeMenu.fixedSize(horizontal: true, vertical: false)
@@ -153,6 +238,7 @@ extension FleetHistoryCard {
                     historyControlsButton
                 }
             }
+            #endif
             if showsHistoryControls { savedHistoryOptions }
         }
     }
@@ -160,6 +246,14 @@ extension FleetHistoryCard {
     var savedHistoryOptions: some View {
         VStack(alignment: .leading, spacing: 6) {
             if chartDevices.count > 1 {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Menu("Chart view: \(displayMode.title)") {
+                    ForEach(FleetHistoryDisplay.allCases, id: \.self) { mode in
+                        Button(mode == displayMode ? "✓ \(mode.title)" : mode.title) { displayMode = mode }
+                    }
+                }
+                .desktopSidebarControl("Chart view", id: "dashboard.historyCompare", status: displayMode.title)
+                #else
                 FleetSettingsPicker(
                     "Chart view", valueTitle: displayMode.title, selection: $displayMode
                 ) {
@@ -168,12 +262,23 @@ extension FleetHistoryCard {
                     }
                 }
                 .accessibilityIdentifier("dashboard.historyCompare")
+                #endif
             }
             Text("Saved history")
                 .fleetFont(.caption, weight: .semibold)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .desktopSidebarText(id: "dashboard.historySaved", isHeading: true)
+                #else
                 .accessibilityAddTraits(.isHeader)
+                #endif
             ForEach(HistoryWindow.savedRanges) { window in
                 let selected = window == selectedWindow
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Button(window.rangeTitle) { selectedWindow = window }
+                    .desktopSidebarControl(window.rangeTitle, id: "dashboard.historyRange.\(window.identifier)",
+                                           status: selected ? "Selected" : "")
+                    .frame(minHeight: 44, alignment: .leading)
+                #else
                 Button { selectedWindow = window } label: {
                     Label(window.rangeTitle, systemImage: selected ? "checkmark" : "clock")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -182,15 +287,34 @@ extension FleetHistoryCard {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("dashboard.historyRange.\(window.identifier)")
+                #endif
             }
         }
         .fleetFont(.subheadline)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .background { RoundedRectangle(cornerRadius: 10).fill(FleetTheme.raised) }
+        #else
         .background(FleetTheme.raised, in: RoundedRectangle(cornerRadius: 10))
+        #endif
     }
 
     var essentialsRangeMenu: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Menu(numberFirst ? recentRange.rangeTitle : (isMinerDetail ? rangeTitle : "Range: \(rangeTitle)")) {
+            ForEach(selectedMetric == .hashrate ? visibleRecentRanges : FleetRecentRange.allCases) { range in
+                let selected = selectedWindow == .daily && range == recentRange
+                Button(selected ? "✓ \(range.rangeTitle)" : range.rangeTitle) {
+                    recentRange = range
+                    selectedWindow = .daily
+                    if numberFirst { showsHistoryControls = false }
+                }
+            }
+        }
+        .desktopSidebarControl("History time range", id: "dashboard.historyRangeMenu", status: rangeTitle)
+        .frame(minHeight: 44)
+        #else
         Menu {
             ForEach(selectedMetric == .hashrate ? visibleRecentRanges : FleetRecentRange.allCases) { range in
                 let selected = selectedWindow == .daily && range == recentRange
@@ -221,10 +345,18 @@ extension FleetHistoryCard {
         .accessibilityValue(numberFirst ? recentRange.rangeTitle : rangeTitle)
         .accessibilityAddTraits(numberFirst && !numberFirstHistorySelected ? .isSelected : [])
         .accessibilityIdentifier("dashboard.historyRangeMenu")
+        #endif
     }
 
     var historyControlsButton: some View {
         let title = showsHistoryControls ? "Hide history options" : (isMinerDetail ? "View history" : "History options")
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return DesktopFleetHistorySegment(
+            title: numberFirst ? "History" : title, name: title, selected: numberFirstHistorySelected,
+            identifier: "dashboard.viewHistory", mark: showsHistoryControls ? .up : .down,
+            individualSurface: false, fillsWidth: false, status: showsHistoryControls ? "Expanded" : "Collapsed"
+        ) { showsHistoryControls.toggle() }
+        #else
         return Button { showsHistoryControls.toggle() } label: {
             if numberFirst {
                 numberFirstSegment("History", selected: numberFirstHistorySelected,
@@ -243,6 +375,7 @@ extension FleetHistoryCard {
         .accessibilityAddTraits(numberFirst && numberFirstHistorySelected ? .isSelected : [])
         .accessibilityHint("Longer ranges and, when available, miner comparisons.")
         .accessibilityIdentifier("dashboard.viewHistory")
+        #endif
     }
 
     private var numberFirstHistorySelected: Bool { selectedWindow != .daily || showsHistoryControls }
@@ -300,6 +433,10 @@ extension FleetHistoryCard {
 
     @ViewBuilder
     var windowControls: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        desktopRangeRail(compact: false)
+            .fleetCard(padding: desktopRangePadding, fill: FleetTheme.raised, borderWidth: 0, cornerRadius: 8)
+        #else
         if dynamicTypeSize.isAccessibilitySize {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
                 recentRangeButtons
@@ -328,8 +465,10 @@ extension FleetHistoryCard {
             .accessibilityLabel("History time range")
             .accessibilityIdentifier("dashboard.historyRanges")
         }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var recentRangeButtons: some View {
         ForEach(visibleRecentRanges, id: \.self) { range in
             let selected = selectedWindow == .daily && recentRange == range
@@ -370,6 +509,7 @@ extension FleetHistoryCard {
             Text(range.rawValue).fleetFont(.footnote, weight: .semibold)
         }
     }
+    #endif
 
     /// Keep the primary ranges available and reveal additional ranges as history accumulates.
     private var visibleRecentRanges: [FleetRecentRange] {
@@ -407,7 +547,19 @@ extension FleetHistoryCard {
         recentRange = fallback
     }
 
+    @ViewBuilder
     var historyDisplayControl: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        DesktopFleetHistorySegment(
+            title: numberFirst || selectedWindow == .daily ? "History" : selectedWindow.rangeTitle,
+            name: historyDisplayAccessibilityLabel, selected: selectedWindow != .daily,
+            identifier: "dashboard.historyDisplay", mark: selectedWindow == .daily ? .down : .check,
+            individualSurface: !numberFirstHasSingleRangeRow, status: historyDisplayValue
+        ) { isHistoryOptionsPresented = true }
+        .sheet(isPresented: $isHistoryOptionsPresented) {
+            historyOptionsSheet
+        }
+        #else
         Button { isHistoryOptionsPresented = true } label: {
             historyDisplayLabel
         }
@@ -419,6 +571,7 @@ extension FleetHistoryCard {
         .accessibilityValue(historyDisplayValue)
         .accessibilityAddTraits(numberFirst && selectedWindow != .daily ? .isSelected : [])
         .accessibilityIdentifier("dashboard.historyDisplay")
+        #endif
     }
 
     var historyOptionsSheet: some View {
@@ -438,6 +591,7 @@ extension FleetHistoryCard {
         numberFirst && isMinerDetail ? "Longer history" : "Chart view and longer history"
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @ViewBuilder private var historyDisplayLabel: some View {
         if numberFirst {
             let selected = selectedWindow != .daily
@@ -470,6 +624,7 @@ extension FleetHistoryCard {
             .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
             .contentShape(Rectangle())
     }
+    #endif
 
     func chartSegments(for window: HistoryWindow) -> [FleetHistorySegment]? {
         pageData(for: window).segments

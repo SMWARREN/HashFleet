@@ -1,64 +1,103 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
-/// Public pool/account statistics disclosures, badges, and footer copy for FleetPoolsCard.
+/// Public pool/account statistics disclosures and badges for FleetPoolsCard.
 extension FleetPoolsCard {
     // MARK: - Stats Disclosure
 
-    func statsDisclosure(
-        provider: MiningPoolProvider,
-        coin: MiningPoolCoin?,
-        address: String?,
-        host: String
-    ) -> some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 6) {
-                if !fleet.preferences.externalDataEnabled {
-                    Text("External public data is turned off in preferences.")
-                        .fleetFont(.caption2)
-                        .foregroundStyle(FleetTheme.secondary)
-                } else {
-                    // Pool Summary
-                    let pKey = PoolKey(provider: provider, coin: coin)
-                    if let pResult = store.poolStats[pKey] {
-                        if let pVal = pResult.value {
-                            poolStatsView(provider: provider, stats: pVal, result: pResult)
-                        } else if let error = pResult.error {
-                            Text("Pool status unavailable: \(error.localizedDescription)")
-                                .fleetFont(.caption2)
-                                .foregroundStyle(FleetTheme.warning)
-                        }
-                    } else if store.isRefreshing {
-                        ProgressView().scaleEffect(0.7)
-                    }
-
-                    // Account Details
-                    if let address, !address.isEmpty {
-                        let aKey = AccountKey(provider: provider, coin: coin, address: address, host: host)
-                        if let aResult = store.accountStats[aKey] {
-                            accountStatsView(result: aResult)
-                        } else if store.isRefreshing {
-                            ProgressView().scaleEffect(0.7)
-                        }
-                    } else {
-                        Text(
-                            "Account lookup unavailable: no valid payout address for this coin was reported. " +
-                                "Pool-wide statistics remain available."
-                        )
-                        .fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
-                    }
-                }
-            }
-            .padding(.top, 4)
+    func statsDisclosure(provider: MiningPoolProvider, coin: MiningPoolCoin?, address: String?,
+                         host: String, slotIndex: Int = 0) -> some View {
+        let name = switch provider {
+        case .ckpool: "CKPool"
+        case .soloFury: "SoloFury"
+        case .soloPool: "SoloPool"
+        }
+        let title = "Public \(name) statistics"
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return DesktopDisclosure(title: title, identifier: "minerPools.stats.\(slotIndex)") {
+            statsContent(provider: provider, coin: coin, address: address, host: host, slotIndex: slotIndex)
+        }
+        #else
+        return DisclosureGroup {
+            statsContent(provider: provider, coin: coin, address: address, host: host, slotIndex: slotIndex)
         } label: {
-            Label("Public \(provider == .ckpool ? "CKPool" : "SoloFury") statistics", systemImage: "chart.bar")
+            Label(title, systemImage: "chart.bar")
                 .fleetFont(.caption, weight: .medium)
                 .foregroundStyle(FleetTheme.accent)
         }.accessibilityIdentifier("fleetPools.stats.\(provider.rawValue).\(coin?.rawValue ?? "unknown")")
+        #endif
+    }
+
+    private func statsContent(provider: MiningPoolProvider, coin: MiningPoolCoin?, address: String?,
+                              host: String, slotIndex: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !displaysPublicStats {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Text(allowsExternalData ? "External public data is turned off in preferences."
+                                        : "External public data is unavailable in this workspace.")
+                    .desktopTextAccessibility(id: "minerPools.externalDataOff.\(slotIndex)")
+                    .fleetFont(.caption2)
+                    .foregroundColor(FleetTheme.secondary)
+                #else
+                Text("External public data is turned off in preferences.")
+                    .fleetFont(.caption2)
+                    .foregroundStyle(FleetTheme.secondary)
+                #endif
+            } else {
+                // Pool Summary
+                let pKey = PoolKey(provider: provider, coin: coin)
+                if let pResult = store.poolStats[pKey] {
+                    if let pVal = pResult.value {
+                        poolStatsView(stats: pVal, result: pResult)
+                    } else if let error = pResult.error {
+                        Text("Pool status unavailable: \(error.localizedDescription)")
+                            .fleetFont(.caption2)
+                            .foregroundStyle(FleetTheme.warning)
+                    }
+                } else if store.isRefreshing {
+                    progress
+                } else {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    Text("No public pool result loaded yet.")
+                        .fleetFont(.caption2)
+                        .foregroundColor(FleetTheme.secondary)
+                    #endif
+                }
+
+                // Account Details
+                if let address, !address.isEmpty {
+                    let aKey = AccountKey(provider: provider, coin: coin, address: address, host: host)
+                    if let aResult = store.accountStats[aKey] {
+                        accountStatsView(result: aResult)
+                    } else if store.isRefreshing {
+                        progress
+                    }
+                } else {
+                    Text(
+                        "Account lookup unavailable: no valid payout address for this coin was reported. " +
+                            "Pool-wide statistics remain available."
+                    )
+                    .fleetFont(.caption2).foregroundStyle(FleetTheme.secondary)
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private var progress: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Text("Loading public statistics…").fleetFont(.caption2).foregroundColor(FleetTheme.secondary)
+        #else
+        ProgressView().scaleEffect(0.7)
+        #endif
     }
 
     private func poolStatsView(
-        provider: MiningPoolProvider,
         stats: ConnectedPoolStats,
         result: MiningDataResult<ConnectedPoolStats>
     ) -> some View {
@@ -164,13 +203,21 @@ extension FleetPoolsCard {
         Text(active ? "ACTIVE" : "STANDBY")
             .font(FleetTheme.mono(9))
             .foregroundStyle(active ? FleetTheme.positive : FleetTheme.secondary)
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .fleetPillPadding()
             .background(active ? FleetTheme.positive.opacity(0.15) : FleetTheme.separator.opacity(0.4), in: Capsule())
+            #endif
     }
 
     func coinBadge(_ coin: MiningPoolCoin) -> some View {
         let market = marketData[coin]
         let ticker = market?.ticker ?? coin.ticker
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return HStack(spacing: 4) {
+            DesktopMinerCoinIcon(coin: coin, ticker: ticker, size: 19)
+            Text(ticker).font(FleetTheme.mono(10)).foregroundColor(FleetTheme.accent)
+        }
+        #else
         return CoinGeckoIcon(coin: coin, fallbackTicker: ticker, size: 20)
             .frame(width: 32, height: 28, alignment: .center)
             .accessibilityLabel(ticker)
@@ -178,6 +225,7 @@ extension FleetPoolsCard {
             .foregroundStyle(FleetTheme.accent)
             .fleetPillPadding()
             .background(FleetTheme.accent.opacity(0.12), in: Capsule())
+        #endif
     }
 
     func coverageBadge(count: Int) -> some View {
@@ -185,26 +233,9 @@ extension FleetPoolsCard {
         return Text(text)
             .font(FleetTheme.mono(10))
             .foregroundStyle(FleetTheme.secondary)
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .fleetPillPadding()
             .background(FleetTheme.separator.opacity(0.4), in: Capsule())
-    }
-
-    private var disclosureFooter: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(
-                "Accepted shares are work, not a share in another miner’s solo reward. " +
-                    "Best share is not a verified block or payout."
-            )
-            .fleetFont(.caption2)
-            .foregroundStyle(FleetTheme.secondary)
-            Text(
-                "Pool rates are provider rolling estimates, not worker local measurements " +
-                    "or worker-online claims. Public queries send the payout address and device IP " +
-                    "over HTTPS to the respective pool API. No wallet credentials, private keys, " +
-                    "or passwords are ever accessed or sent."
-            )
-            .fleetFont(.caption2)
-            .foregroundStyle(FleetTheme.secondary)
-        }
+            #endif
     }
 }

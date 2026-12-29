@@ -1,9 +1,38 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 struct MinerPowerAlertSettingsView: View {
     let device: MinerDevice
     @State private var model: MinerPowerAlertSettingsModel
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let isDemo: Bool
+    let allowsPreferenceChanges: Bool
+    let canSave: (@MainActor @Sendable () -> Bool)?
+    var onCancel: (@MainActor @Sendable () -> Void)? = nil
+
+    init(
+        device: MinerDevice, preferences: FleetPowerAlertPreferences,
+        isDemo: Bool = false, allowsPreferenceChanges: Bool = true,
+        canSave: (@MainActor @Sendable () -> Bool)? = nil,
+        onCancel: (@MainActor @Sendable () -> Void)? = nil
+    ) {
+        self.device = device
+        self.isDemo = isDemo
+        self.allowsPreferenceChanges = allowsPreferenceChanges && !isDemo
+        self.canSave = canSave
+        self.onCancel = onCancel
+        _model = State(wrappedValue: MinerPowerAlertSettingsModel(
+            deviceID: device.id, preferences: preferences,
+            allowsPreferenceChanges: allowsPreferenceChanges && !isDemo, loadsSavedPolicy: !isDemo,
+            canSave: canSave,
+            requestAuthorization: { true }
+        ))
+    }
+    #else
     @FocusState private var editingThreshold: Bool
     private let thresholdAnchor = "powerAlerts.threshold"
 
@@ -11,8 +40,12 @@ struct MinerPowerAlertSettingsView: View {
         self.device = device
         _model = State(initialValue: MinerPowerAlertSettingsModel(deviceID: device.id, preferences: preferences))
     }
+    #endif
 
     var body: some View {
+#if HASHFLEET_DESKTOP_ADAPTER
+        desktopBody
+#else
         FleetSettingsForm(minimumRows: 1) {
             FleetMinerAlertHero(
                 title: device.name,
@@ -32,8 +65,50 @@ struct MinerPowerAlertSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fleetEditingDone(editingThreshold, identifier: "powerAlerts.keyboardDone") { editingThreshold = false }
         .accessibilityIdentifier("powerAlerts.minerPage")
+#endif
     }
 
+#if HASHFLEET_DESKTOP_ADAPTER
+    private var desktopBody: some View {
+        FleetSettingsForm(minimumRows: 1) {
+            FleetMinerAlertHero(title: device.name,
+                message: "Set a wattage threshold for this miner’s power alert.",
+                identifier: "powerAlerts.minerHero", symbol: "bolt.trianglebadge.exclamationmark.fill")
+            FleetSettingsSection("Alert settings") {
+                Toggle("Enable power alerts", isOn: $model.isEnabled)
+                    .disabled(!allowsPreferenceChanges || model.isSaving)
+                    .fleetOverviewID("powerAlerts.enabled")
+                FleetMinerAlertThresholdInput(
+                    title: "Alert threshold", unit: "W", text: $model.thresholdText,
+                    isDisabled: !allowsPreferenceChanges || model.isSaving,
+                    accessibilityIdentifier: "powerAlerts.threshold")
+                if model.proposedPolicy == nil {
+                    Text(MinerPowerAlertPolicy.ValidationError.invalidThreshold.localizedDescription)
+                }
+                if !allowsPreferenceChanges {
+                    Text(isDemo ? "Demo/sample alert settings are read-only." : "Alert preferences are read-only in the offline workspace.")
+                }
+                Button("Save alert settings") {
+                    guard allowsPreferenceChanges, canSave?() ?? true, model.proposedPolicy != nil, model.hasChanges else { return }
+                    Task { await model.save() }
+                }
+                .desktopSidebarControl("Save alert settings", id: "powerAlerts.save")
+                .disabled(!allowsPreferenceChanges || !(canSave?() ?? true) || model.isSaving || model.proposedPolicy == nil || !model.hasChanges)
+                if let onCancel {
+                    Button("Cancel") { onCancel() }
+                        .desktopSidebarControl("Cancel", id: "powerAlerts.cancel")
+                }
+                if let message = model.savedMessage { Text(message) }
+                if let issue = model.saveIssue { Text(issue.message) }
+            }
+            FleetSettingsSection("Notification delivery") {
+                Text("Windows notification delivery is unavailable. Saved thresholds are app-local preferences only.")
+            }
+        }
+    }
+#endif
+
+#if !HASHFLEET_DESKTOP_ADAPTER
     private var policySection: some View {
         FleetSettingsSection("Alert settings", footer: "Settings are stored in Hash Fleet for this miner.") {
             FleetSettingsRow(showsSeparator: false) {
@@ -134,4 +209,5 @@ struct MinerPowerAlertSettingsView: View {
             + "Force-quitting stops them until you reopen Hash Fleet. Focus and Scheduled Summary can delay delivery."
         #endif
     }
+#endif
 }

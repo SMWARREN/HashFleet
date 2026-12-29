@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 struct FleetPreferencesView: View {
@@ -9,7 +14,11 @@ struct FleetPreferencesView: View {
 
     @Bindable var preferences: FleetPreferences
     var store: FleetStore?
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var allowsPersistentTelemetry = false
+    #else
     var onPreviewCelebration: ((FleetCelebration.Kind) -> Void)?
+    #endif
     var entryFocus: EntryFocus?
     @State private var databaseSize: Int64 = 0
     @State private var showClearConfirmation = false
@@ -17,6 +26,13 @@ struct FleetPreferencesView: View {
     @State private var telemetryError: String?
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        preferencesForm
+            .background(FleetTheme.canvas)
+            .sheet(isPresented: $showClearConfirmation) {
+                FleetClearTelemetryConfirmation(canClear: canClearTelemetry, onClear: clearTelemetry)
+            }
+        #else
         ScrollViewReader { proxy in
             preferencesForm
                 .task {
@@ -36,14 +52,23 @@ struct FleetPreferencesView: View {
         .sheet(isPresented: $showClearConfirmation) {
             FleetClearTelemetryConfirmation(canClear: canClearTelemetry, onClear: clearTelemetry)
         }
+        #endif
     }
 
     private var preferencesForm: some View {
         FleetSettingsForm {
             preferencesHero
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopSettingsPair { appearanceSection } second: { orderSection }
+            #else
             appearanceSection
             orderSection
+            #endif
             monitoringSection
+            #if HASHFLEET_DESKTOP_ADAPTER
+            telemetrySection
+            externalDataSection
+            #else
             if FleetLayout.isMac {
                 FleetMenuBarSettingsSection(storage: store?.menuBarPreferenceStorage ?? .shared)
             }
@@ -53,25 +78,34 @@ struct FleetPreferencesView: View {
                 preferences: preferences,
                 onPreviewCelebration: onPreviewCelebration
             )
+            #endif
         }
     }
 
     private var preferencesHero: some View {
         FleetSettingsSection(surface: nil, contentInsets: EdgeInsets(), listRowInsets: EdgeInsets()) {
+            #if !HASHFLEET_DESKTOP_ADAPTER
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            #endif
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Fleet preferences")
                         .fleetFont(FleetLayout.isMac ? .largeTitle : .title, weight: .bold)
+                        #if !HASHFLEET_DESKTOP_ADAPTER
                         .tracking(-0.7)
-                        .foregroundStyle(FleetTheme.ink)
+                        #endif
+                        .fleetOverviewInk(FleetTheme.ink)
                     Text("Choose how your fleet looks, sorts, and updates.")
                         .fleetFont(.subheadline)
-                        .foregroundStyle(FleetTheme.secondary)
+                        .fleetOverviewInk(FleetTheme.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetOverviewGlyph(kind: .controls, tint: FleetTheme.accent, size: 26)
+                    .frame(width: 54, height: 54)
+                #else
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(FleetTheme.accent)
@@ -82,17 +116,26 @@ struct FleetPreferencesView: View {
                             .strokeBorder(FleetTheme.accent.opacity(0.35))
                     }
                     .accessibilityHidden(true)
+                #endif
             }
             .padding(FleetLayout.isMac ? 20 : 16)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetCard(padding: 0, border: FleetTheme.accent.opacity(0.30), cornerRadius: 22)
+            .fleetOverviewID("preferences.hero", heading: true)
+            #else
             .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
             .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("preferences.hero")
+            #endif
         }
     }
 
     private func sectionHeading(_ title: String, symbol: String) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Text(title).fleetFont(.headline).fleetOverviewInk(FleetTheme.ink)
+        #else
         Label {
             Text(title)
         } icon: {
@@ -103,35 +146,46 @@ struct FleetPreferencesView: View {
         .fleetFont(.headline)
         .foregroundStyle(FleetTheme.ink)
         .accessibilityAddTraits(.isHeader)
+        #endif
     }
 
     private func sectionNote(_ message: String) -> some View {
         Text(message)
             .fleetFont(.footnote)
-            .foregroundStyle(FleetTheme.secondary)
+            .fleetOverviewInk(FleetTheme.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private var orderSection: some View {
         FleetSettingsSection {
             FleetSettingsRow {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetSettingsPicker("Sort by", valueTitle: preferences.sort.title, selection: $preferences.sort,
+                                    choices: FleetPreferences.SortOption.allCases.map { ($0, $0.title) })
+                #else
                 FleetSettingsPicker("Sort by", valueTitle: preferences.sort.title, selection: $preferences.sort,
                                     valueColor: FleetTheme.accent) {
                     ForEach(FleetPreferences.SortOption.allCases) { option in
                         Text(option.title).tag(option)
                     }
                 }
+                #endif
             }
-            .accessibilityIdentifier("preferences.sortOption")
+            .fleetOverviewID("preferences.sortOption")
 
             FleetSettingsRow(showsSeparator: false) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetSettingsPicker("Direction", valueTitle: preferences.ascending ? "Ascending" : "Descending",
+                                    selection: $preferences.ascending, choices: [(true, "Ascending"), (false, "Descending")])
+                #else
                 FleetSettingsPicker("Direction", valueTitle: preferences.ascending ? "Ascending" : "Descending",
                                     selection: $preferences.ascending, valueColor: FleetTheme.accent) {
                     Text("Ascending").tag(true)
                     Text("Descending").tag(false)
                 }
+                #endif
             }
-            .accessibilityIdentifier("preferences.ascending")
+            .fleetOverviewID("preferences.ascending")
         } header: {
             sectionHeading("Miner order", symbol: "arrow.up.arrow.down")
         } footer: {
@@ -143,19 +197,24 @@ struct FleetPreferencesView: View {
     private var appearanceSection: some View {
         FleetSettingsSection {
             FleetSettingsRow {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetSettingsPicker("Color mode", valueTitle: preferences.appearance.title, selection: $preferences.appearance,
+                                    choices: FleetPreferences.Appearance.allCases.map { ($0, $0.title) })
+                #else
                 FleetSettingsPicker("Color mode", valueTitle: preferences.appearance.title,
                                     selection: $preferences.appearance, valueColor: FleetTheme.accent) {
                     ForEach(FleetPreferences.Appearance.allCases) { appearance in
                         Text(appearance.title).tag(appearance)
                     }
                 }
+                #endif
             }
-            .accessibilityIdentifier("preferences.appearance")
+            .fleetOverviewID("preferences.appearance")
             .fleetTourTarget("guide.appearance")
             FleetSettingsRow(showsSeparator: false) {
                 Toggle("Compact miner cards", isOn: $preferences.compactCards)
             }
-                .accessibilityIdentifier("preferences.compactCards")
+                .fleetOverviewID("preferences.compactCards")
         } header: {
             sectionHeading("Appearance", symbol: "circle.lefthalf.filled")
         } footer: {
@@ -169,7 +228,7 @@ struct FleetPreferencesView: View {
             FleetSettingsRow(showsSeparator: false) {
                 Toggle("Realtime miner readings", isOn: $preferences.realtimeMonitoring)
             }
-                .accessibilityIdentifier("preferences.realtimeMonitoring")
+                .fleetOverviewID("preferences.realtimeMonitoring")
         } header: {
             sectionHeading("Live readings", symbol: "waveform.path")
         } footer: {
@@ -182,7 +241,9 @@ struct FleetPreferencesView: View {
     }
 
     private static var appearanceNote: String {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        "System follows your Windows appearance. Compact cards fit more miners on screen."
+        #elseif os(macOS)
         "System follows your Mac’s appearance. Compact cards fit more miners on screen."
         #else
         "System follows your device appearance. Compact cards fit more miners on screen. The Home Screen icon follows "
@@ -195,39 +256,63 @@ struct FleetPreferencesView: View {
             FleetSettingsRow {
                 Toggle("Store telemetry history", isOn: $preferences.telemetryStorageEnabled)
             }
-            .accessibilityIdentifier(EntryFocus.telemetryStorage.rawValue)
+            .fleetOverviewID(EntryFocus.telemetryStorage.rawValue)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .disabled(!allowsPersistentTelemetry)
+            #else
             .id(EntryFocus.telemetryStorage.rawValue)
+            #endif
 
             if preferences.telemetryStorageEnabled {
                 FleetSettingsRow {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    FleetSettingsPicker("Keep data for", valueTitle: preferences.telemetryRetention.title,
+                                        selection: $preferences.telemetryRetention,
+                                        choices: FleetPreferences.TelemetryRetention.allCases.map { ($0, $0.title) })
+                    #else
                     FleetSettingsPicker("Keep data for", valueTitle: preferences.telemetryRetention.title,
                                         selection: $preferences.telemetryRetention, valueColor: FleetTheme.accent) {
                         ForEach(FleetPreferences.TelemetryRetention.allCases) { retention in
                             Text(retention.title).tag(retention)
                         }
                     }
+                    #endif
                 }
-                .accessibilityIdentifier("preferences.telemetryRetention")
+                .fleetOverviewID("preferences.telemetryRetention")
 
                 FleetSettingsRow {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    DesktopSettingsValue(title: "Database size", value: formatBytes(databaseSize))
+                    #else
                     LabeledContent("Database size") {
                         Text(formatBytes(databaseSize))
                             .foregroundStyle(FleetTheme.secondary)
                     }
+                    #endif
                 }
-                .accessibilityIdentifier("preferences.databaseSize")
+                .fleetOverviewID("preferences.databaseSize")
 
                 FleetSettingsRow(showsSeparator: false) {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    Button("Clear all telemetry data") { showClearConfirmation = true }
+                        .desktopSidebarControl("Clear all telemetry data", id: "preferences.clearTelemetry")
+                        .disabled(!canClearTelemetry)
+                    #else
                     Button("Clear all telemetry data", role: .destructive) {
                         showClearConfirmation = true
                     }
                     .accessibilityIdentifier("preferences.clearTelemetry")
+                    #endif
                 }
                 .disabled(!canClearTelemetry)
                 if let telemetryError {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    Text(telemetryError).fleetOverviewInk(FleetTheme.warning).fleetOverviewID("preferences.telemetryError")
+                    #else
                     Label(telemetryError, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(FleetTheme.warning)
                         .accessibilityIdentifier("preferences.telemetryError")
+                    #endif
                 }
             }
         } header: {
@@ -238,12 +323,16 @@ struct FleetPreferencesView: View {
                     + "Older data is removed after the retention period. Turn this off to keep telemetry in memory only."
             )
         }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .task(id: preferences.telemetryStorageEnabled) { await updateDatabaseSize() }
+        #else
         .task {
             await updateDatabaseSize()
         }
         .onChange(of: preferences.telemetryStorageEnabled) { _, _ in
             Task { await updateDatabaseSize() }
         }
+        #endif
     }
 
     private var externalDataSection: some View {
@@ -251,8 +340,12 @@ struct FleetPreferencesView: View {
             FleetSettingsRow(showsSeparator: false) {
                 Toggle("Show external data", isOn: $preferences.externalDataEnabled)
             }
-            .accessibilityIdentifier(EntryFocus.externalData.rawValue)
+            .fleetOverviewID(EntryFocus.externalData.rawValue)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .disabled(!allowsPersistentTelemetry)
+            #else
             .id(EntryFocus.externalData.rawValue)
+            #endif
         } header: {
             sectionHeading("Public network & pool data", symbol: "network")
         } footer: {
@@ -266,11 +359,17 @@ struct FleetPreferencesView: View {
     }
 
     private func updateDatabaseSize() async {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard allowsPersistentTelemetry, preferences.telemetryStorageEnabled, store?.isDemo != true else { return }
+        #endif
         databaseSize = await MinerTelemetryDatabase.shared.getDatabaseSize()
     }
 
     private var canClearTelemetry: Bool {
-        preferences.telemetryStorageEnabled && !isClearingTelemetry && store?.isDemo != true
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard allowsPersistentTelemetry else { return false }
+        #endif
+        return preferences.telemetryStorageEnabled && !isClearingTelemetry && store?.isDemo != true
     }
 
     private func clearTelemetry() {
@@ -307,47 +406,81 @@ private struct FleetClearTelemetryConfirmation: View {
     let canClear: Bool
     let onClear: () -> Void
     @Environment(\.dismiss) private var dismiss
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Text("Clear all telemetry data?")
+                    .fleetFont(.title2, weight: .bold)
+                    .fleetOverviewID("telemetryClear.title", heading: true)
+                #else
                 MinerToolMasthead(title: "Clear all telemetry data?", deviceName: "Stored on this device",
                                   symbol: "internaldrive", identifier: "telemetryClear.title")
+                #endif
                 impact
                 actions
             }
             .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
         }
         .background(FleetTheme.canvas)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .frame(width: 460, height: 300)
+        .fleetOverviewID("telemetryClear.sheet")
+        #else
         .presentationBackground(FleetTheme.canvas)
         .fleetMinerDialog(width: 520, height: 350, startsCompactOnPhone: true)
         #if os(iOS)
         .presentationDragIndicator(.visible)
         #endif
         .accessibilityIdentifier("telemetryClear.sheet")
+        #endif
     }
 
     private var impact: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Text("Permanent deletion")
+                .fleetFont(.headline)
+                .fleetOverviewInk(FleetTheme.destructive)
+            #else
             Label("Permanent deletion", systemImage: "exclamationmark.triangle")
                 .fleetFont(.headline)
                 .foregroundStyle(FleetTheme.destructive)
                 .accessibilityAddTraits(.isHeader)
+            #endif
             Text("This deletes saved miner readings, chart history, and mining achievements from this device.")
-                .accessibilityIdentifier("telemetryClear.impact")
+                .fleetOverviewID("telemetryClear.impact")
+            #if !HASHFLEET_DESKTOP_ADAPTER
             Divider().accessibilityHidden(true)
+            #endif
             Text("Hash Fleet starts a fresh history with new readings from your saved miners.")
-                .accessibilityIdentifier("telemetryClear.freshHistory")
+                .fleetOverviewID("telemetryClear.freshHistory")
         }
         .fleetFont(.subheadline)
-        .foregroundStyle(FleetTheme.secondary)
+        .fleetOverviewInk(FleetTheme.secondary)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
     }
 
     private var actions: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        HStack(spacing: 8) {
+            Button("Keep data") { dismiss() }
+                .desktopSidebarControl("Keep data", id: "telemetryClear.keep")
+            Button("Clear all data") {
+                guard canClear else { return }
+                dismiss()
+                onClear()
+            }
+            .desktopSidebarControl("Clear all data", id: "telemetryClear.confirm")
+            .disabled(!canClear)
+        }
+        #else
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
@@ -366,9 +499,11 @@ private struct FleetClearTelemetryConfirmation: View {
             .disabled(!canClear)
             .accessibilityIdentifier("telemetryClear.confirm")
         }
+        #endif
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 /// The native status item uses the same stored preference from either settings page.
 struct FleetMenuBarSettingsSection: View {
 #if !os(macOS)
@@ -470,3 +605,4 @@ struct FleetMenuBarSettingsSection: View {
         )
     }
 }
+#endif

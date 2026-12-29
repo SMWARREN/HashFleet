@@ -1,4 +1,17 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
+
+private var fleetStandardSettingsInsets: EdgeInsets {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    EdgeInsets(top: 16, bottom: 16, leading: 16, trailing: 16)
+    #else
+    EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
+    #endif
+}
 
 /// Shared, static introduction for informational settings pages. Artwork never
 /// dictates the text height, and long copy grows instead of compressing or scaling.
@@ -15,32 +28,44 @@ struct FleetSettingsIntroduction<Icon: View>: View {
                     icon
                     Text(title)
                         .fleetFont(.title2, weight: .bold)
-                        .foregroundStyle(FleetTheme.ink)
+                        .fleetOverviewInk(FleetTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(message)
                         .fleetFont(.body)
-                        .foregroundStyle(FleetTheme.secondary)
+                        .fleetOverviewInk(FleetTheme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 4)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .fleetOverviewID(identifier)
+                #else
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier)
+                #endif
             }
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .fleetSectionFullWidth()
+        #endif
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 private struct FleetSettingsIsFormKey: EnvironmentKey {
     static let defaultValue = false
 }
+#endif
 
 extension EnvironmentValues {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Entry var fleetSettingsIsForm = false
+    #else
     var fleetSettingsIsForm: Bool {
         get { self[FleetSettingsIsFormKey.self] }
         set { self[FleetSettingsIsFormKey.self] = newValue }
     }
+    #endif
 }
 
 /// A settings group whose palette and surface do not depend on the platform's native
@@ -61,7 +86,7 @@ struct FleetSettingsSection<Content: View>: View {
         _ title: String? = nil,
         footer: String? = nil,
         surface: Color? = FleetTheme.surface,
-        contentInsets: EdgeInsets = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16),
+        contentInsets: EdgeInsets = fleetStandardSettingsInsets,
         listRowInsets: EdgeInsets? = nil,
         hidesListRowSeparators: Bool = true,
         @ViewBuilder content: () -> Content
@@ -80,7 +105,7 @@ struct FleetSettingsSection<Content: View>: View {
         header: AnyView?,
         footer: AnyView? = nil,
         surface: Color? = FleetTheme.surface,
-        contentInsets: EdgeInsets = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16),
+        contentInsets: EdgeInsets = fleetStandardSettingsInsets,
         listRowInsets: EdgeInsets? = nil,
         hidesListRowSeparators: Bool = true,
         @ViewBuilder content: () -> Content
@@ -100,7 +125,7 @@ struct FleetSettingsSection<Content: View>: View {
         @ViewBuilder header: () -> some View,
         @ViewBuilder footer: () -> some View = { EmptyView() },
         surface: Color? = FleetTheme.surface,
-        contentInsets: EdgeInsets = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16),
+        contentInsets: EdgeInsets = fleetStandardSettingsInsets,
         listRowInsets: EdgeInsets? = nil,
         hidesListRowSeparators: Bool = true
     ) {
@@ -115,50 +140,68 @@ struct FleetSettingsSection<Content: View>: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        FleetSectionChromeLayout {
-            VStack(alignment: .leading, spacing: 0) {
-                if let title {
-                    Text(title)
-                        .fleetFont(.headline)
-                        .foregroundStyle(FleetTheme.ink)
-                        .padding(.horizontal, 16)
-                        .accessibilityAddTraits(.isHeader)
-                } else if let header {
-                    header
-                        .fleetFont(.headline)
-                        .foregroundStyle(FleetTheme.ink)
-                        .padding(.horizontal, 16)
-                        .accessibilityAddTraits(.isHeader)
-                }
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
+        let top = VStack(alignment: .leading, spacing: 0) {
+            if let title {
+                Text(title)
+                    .fleetFont(.headline)
+                    .fleetOverviewInk(FleetTheme.ink)
+                    .padding(.horizontal, 16)
+                    #if !HASHFLEET_DESKTOP_ADAPTER
+                    .accessibilityAddTraits(.isHeader)
+                    #endif
+            } else if let header {
+                header
+                    .fleetFont(.headline)
+                    .fleetOverviewInk(FleetTheme.ink)
+                    .padding(.horizontal, 16)
+                    #if !HASHFLEET_DESKTOP_ADAPTER
+                    .accessibilityAddTraits(.isHeader)
+                    #endif
             }
+        }
 
-            VStack(alignment: .leading, spacing: isForm ? 8 : 0) {
-                content
-            }
+        let rows = VStack(alignment: .leading, spacing: isForm ? 8 : 0) { content }
             .padding(contentInsets)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 if let surface {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    RoundedRectangle(cornerRadius: 24).fill(surface)
+                    #else
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
                         .fill(surface)
+                    #endif
                 }
             }
 
-            VStack(alignment: .leading, spacing: 0) {
-                if let footer {
-                    footer
-                        .fleetFont(.footnote)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
-                }
+        let bottom = VStack(alignment: .leading, spacing: 0) {
+            if let footer {
+                footer
+                    .fleetFont(.footnote)
+                    .fleetOverviewInk(FleetTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
             }
+        }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 8) {
+            top
+            rows
+            bottom
+        }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        FleetSectionChromeLayout {
+            top
+            rows
+            bottom
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .layoutValue(key: FleetSectionSurfaceKey.self, value: surface != nil)
         .layoutValue(key: FleetSectionAutomaticFullWidthKey.self, value: surface == nil)
+        #endif
         #else
         Section {
             content
@@ -194,7 +237,9 @@ struct FleetSettingsSection<Content: View>: View {
     /// Keep the native geometry anchor without hiding iPad control identities.
     @ViewBuilder
     func fleetSettingsSectionIdentifier(_ identifier: String) -> some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        self.desktopSidebarText(id: identifier)
+        #elseif os(macOS)
         self.accessibilityIdentifier(identifier)
         #else
         self
@@ -216,7 +261,7 @@ struct FleetSettingsRow<Content: View>: View {
 
     @ViewBuilder
     var body: some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         VStack(spacing: showsSeparator ? FleetSettingsSeparator.clearance : 0) {
             content
                 .padding(.vertical, isForm ? 0 : 8)
@@ -231,20 +276,27 @@ struct FleetSettingsRow<Content: View>: View {
     }
 }
 
-#if os(macOS)
+#if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
 /// A separator is outside the preceding control's hit region, never an overlay on its edge.
 struct FleetSettingsSeparator: View {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    static let clearance = 8
+    #else
     static let clearance: CGFloat = 8
+    #endif
 
     var body: some View {
         FleetTheme.separator
             .frame(height: 0.5)
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            #endif
     }
 }
 #endif
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 private struct FleetSettingsListRowModifiers: ViewModifier {
     let insets: EdgeInsets?
     let hidesSeparators: Bool
@@ -260,3 +312,4 @@ private struct FleetSettingsListRowModifiers: ViewModifier {
         }
     }
 }
+#endif
