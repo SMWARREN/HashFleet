@@ -27,22 +27,35 @@ def bulk_body():
     return text.split("    func addAllDiscovered() {", 1)[1].split("    func startDiscovery()", 1)[0]
 
 
-def for_platform(text, native_mac):
-    # This bounded method contains only os(macOS) conditionals. Refuse unknown
-    # conditions rather than silently treating a different branch as inactive.
+def for_platform(text, native_mac, desktop=False):
+    # Only resolve the explicit conditions used by bulk add. Fail on unknown guards.
+    def condition(expression):
+        known = {
+            "os(macOS)": native_mac,
+            "HASHFLEET_DESKTOP_ADAPTER": desktop,
+            "!HASHFLEET_DESKTOP_ADAPTER && os(macOS)": not desktop and native_mac,
+        }
+        if expression not in known:
+            raise AssertionError(f"Unsupported source conditional: {expression}")
+        return known[expression]
+
     active = True
     stack = []
     selected = []
     for line in text.splitlines():
         directive = line.strip()
         if directive.startswith("#if "):
-            if directive != "#if os(macOS)":
-                raise AssertionError(f"Unsupported source conditional: {directive}")
-            stack.append((active, native_mac))
-            active = active and native_mac
+            matches = condition(directive[4:])
+            stack.append((active, matches))
+            active = active and matches
+        elif directive.startswith("#elseif "):
+            parent, taken = stack[-1]
+            matches = condition(directive[8:])
+            active = parent and not taken and matches
+            stack[-1] = (parent, taken or matches)
         elif directive == "#else":
-            parent, condition = stack[-1]
-            active = parent and not condition
+            parent, taken = stack[-1]
+            active = parent and not taken
         elif directive == "#endif":
             parent, _ = stack.pop()
             active = parent
@@ -54,6 +67,21 @@ def for_platform(text, native_mac):
 
 
 class NativeAddMinerCompletionContract(unittest.TestCase):
+    def test_adapter_completes_once_without_entering_apple_navigation(self):
+        body = bulk_body()
+        if SOURCE_REF and "HASHFLEET_DESKTOP_ADAPTER" not in body:
+            self.skipTest("This historical source predates the desktop adapter")
+        for mac_host in (False, True):
+            branch = for_platform(body, native_mac=mac_host, desktop=True)
+            self.assertEqual(branch.count("completeDiscovery()"), 1)
+            self.assertNotIn("FleetMacNavigationTrace", branch)
+            self.assertNotIn("FleetSystemNavigation.request()", branch)
+            self.assertNotIn("dismiss()", branch)
+
+    def test_unrecognized_branch_is_not_silently_ignored(self):
+        with self.assertRaisesRegex(AssertionError, "Unsupported source conditional"):
+            for_platform("#if os(macOS)\n#elseif UNKNOWN\n#endif", native_mac=True)
+
     def test_native_success_does_not_broadcast_external_window_open(self):
         native = for_platform(bulk_body(), native_mac=True)
         self.assertNotIn("FleetSystemNavigation.request()", native)
