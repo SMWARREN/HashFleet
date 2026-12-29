@@ -1,8 +1,6 @@
 import Foundation
 #if canImport(Darwin)
 import Darwin
-#elseif canImport(Glibc)
-import Glibc
 #endif
 
 /// Legacy App Group device and block-baseline storage retained for compatibility with existing
@@ -261,30 +259,24 @@ public enum FleetSharedStore {
     /// extension share an App Group, so serialize the small read/check/write transaction with an
     /// advisory file lock. Unit-test suites and unsupported hosts fall back to a process lock.
     private static func withAnnouncementLock<T>(_ body: () -> T) -> T {
-        guard let directory = FileManager.default.containerURL(
+        #if canImport(Darwin)
+        if let directory = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
-        ) else {
-            announcementProcessLock.lock()
-            defer { announcementProcessLock.unlock() }
-            return body()
+        ) {
+            let lockURL = directory.appendingPathComponent("announced-blocks.lock")
+            if !FileManager.default.fileExists(atPath: lockURL.path) {
+                _ = FileManager.default.createFile(atPath: lockURL.path, contents: nil)
+            }
+            if let handle = try? FileHandle(forWritingTo: lockURL) {
+                defer { try? handle.close() }
+                _ = flock(handle.fileDescriptor, LOCK_EX)
+                defer { _ = flock(handle.fileDescriptor, LOCK_UN) }
+                return body()
+            }
         }
-
-        let lockURL = directory.appendingPathComponent("announced-blocks.lock")
-        if !FileManager.default.fileExists(atPath: lockURL.path) {
-            _ = FileManager.default.createFile(atPath: lockURL.path, contents: nil)
-        }
-        guard let handle = try? FileHandle(forWritingTo: lockURL)
-        else {
-            announcementProcessLock.lock()
-            defer { announcementProcessLock.unlock() }
-            return body()
-        }
-        defer { try? handle.close() }
-
-        #if canImport(Darwin) || canImport(Glibc)
-        _ = flock(handle.fileDescriptor, LOCK_EX)
-        defer { _ = flock(handle.fileDescriptor, LOCK_UN) }
         #endif
+        announcementProcessLock.lock()
+        defer { announcementProcessLock.unlock() }
         return body()
     }
 }

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Response models for the read-only SoloFury public API. Split from SoloFuryClient.swift
 /// for file length; field semantics are unchanged.

@@ -1,9 +1,13 @@
-import Darwin
 import Foundation
 import HashFleetCore
 
 @main
 struct HashFleetCLI {
+    private static func fail(_ message: String, code: Int32 = 1) -> Never {
+        PlatformTerminal.writeError("hashfleet: \(message)\n")
+        PlatformTerminal.exit(code)
+    }
+
     static func main() async {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard !arguments.contains("--help") && !arguments.contains("-h") else {
@@ -12,8 +16,7 @@ struct HashFleetCLI {
         }
         if arguments.first == "logo" {
             guard arguments.count == 1 else {
-                fputs("hashfleet: logo takes no options or miner hosts.\n", stderr)
-                exit(64)
+                fail("logo takes no options or miner hosts.", code: 64)
             }
             DashboardBrand.printLogo()
             return
@@ -27,20 +30,22 @@ struct HashFleetCLI {
         do {
             options = try parse(arguments)
         } catch {
-            fputs("hashfleet: \(error.localizedDescription)\n\n\(usageText)\n", stderr)
-            exit(64)
+            fail("\(error.localizedDescription)\n\n\(usageText)", code: 64)
         }
 
         if options.watch {
-            guard TerminalSession.isInteractive else {
-                fputs("hashfleet: the dashboard needs an interactive terminal. Use 'hashfleet status' or 'hashfleet status --json' for redirected output.\n", stderr)
-                exit(64)
+            guard PlatformTerminal.isInteractive else {
+                if options.settings {
+                    fail("miner settings need an interactive terminal. No changes were sent.", code: 64)
+                }
+                fail("the dashboard needs an interactive terminal. Use 'hashfleet status' or 'hashfleet status --json' for redirected output.", code: 64)
             }
             do {
                 try await FleetDashboard(options: options).run()
+            } catch CLIError.discoveryUnavailable {
+                fail(CLIError.discoveryUnavailable.localizedDescription, code: 69)
             } catch {
-                fputs("hashfleet: \(error.localizedDescription)\n", stderr)
-                exit(EXIT_FAILURE)
+                fail(error.localizedDescription)
             }
             return
         }
@@ -48,12 +53,11 @@ struct HashFleetCLI {
         let json = options.json
         let explicitAddresses = options.addresses
         let devices = explicitAddresses.map { MinerDevice(name: $0, address: $0) }
-        let configuredState: FleetSharedStore.DevicesReadState = explicitAddresses.isEmpty
-            ? FleetSharedStore.readDevicesState()
+        let configuredState: FleetSharedStore.DevicesReadState = explicitAddresses.isEmpty && !options.scan
+            ? CLIFleetConfiguration.readDevicesState()
             : .unconfigured
         if case .unavailable = configuredState {
-            fputs("hashfleet: the configured fleet store is unavailable or corrupt; refusing local discovery.\n", stderr)
-            exit(EXIT_FAILURE)
+            fail(CLIFleetConfiguration.unavailableMessage)
         }
         let configuredDevices: [MinerDevice]
         if case .configured(let devices) = configuredState {
@@ -62,9 +66,17 @@ struct HashFleetCLI {
             configuredDevices = []
         }
         let fleet: FleetStatusSnapshot
-        let usedDiscovery = devices.isEmpty && configuredState == .unconfigured
-        if usedDiscovery {
-            fleet = await discoverFleet(useFlatFirmwarePayload: json, progress: statusScanProgress(json: json))
+        var usedDiscovery = false
+        if devices.isEmpty && configuredState == .unconfigured {
+            let plan: FleetDiscoveryScanPlan?
+            do {
+                plan = try options.lab ? labDiscoveryPlan() : automaticDiscoveryPlan()
+                if options.scan && plan == nil { throw CLIError.discoveryUnavailable }
+            } catch {
+                fail(error.localizedDescription, code: 69)
+            }
+            usedDiscovery = plan?.hosts.isEmpty == false
+            fleet = await discoverFleet(useFlatFirmwarePayload: json, progress: statusScanProgress(json: json), plan: plan)
         } else {
             let selectedDevices = devices.isEmpty ? configuredDevices : devices
             fleet = await FleetStatusService.read(
@@ -80,29 +92,51 @@ struct HashFleetCLI {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             do {
                 guard let output = String(data: try encoder.encode(outputFleet), encoding: .utf8) else {
-                    fputs("hashfleet: could not encode status as UTF-8.\n", stderr)
-                    exit(EXIT_FAILURE)
+                    fail("could not encode status as UTF-8.")
                 }
-                print(output)
+                PlatformTerminal.writeLine(output)
             } catch {
-                fputs("hashfleet: could not encode status: \(error.localizedDescription)\n", stderr)
-                exit(EXIT_FAILURE)
+                fail("could not encode status: \(error.localizedDescription)")
             }
+        } else if options.lab && outputFleet.miners.isEmpty {
+            PlatformTerminal.writeLine("HashFleet scan: no virtual miners found on the private lab relay. Check that the relay is running.")
         } else {
             printTable(outputFleet, searchedLocally: usedDiscovery, details: options.details)
         }
 
-        if fleet.offlineCount > 0 { exit(EXIT_FAILURE) }
+        if fleet.offlineCount > 0 { PlatformTerminal.exit(1) }
     }
 
     typealias ScanProgress = @Sendable (String) -> Void
     typealias Scanner = (FleetDiscoveryScanPlan, @escaping @Sendable ([FleetDiscoveryCandidate], Int) -> Void) async
         -> [FleetDiscoveryCandidate]
 
+    static func automaticDiscoveryPlan() throws -> FleetDiscoveryScanPlan? {
+        let plan = FleetDiscoveryScanPlan.current()
+        #if os(Windows)
+        guard plan != nil else { throw CLIError.discoveryUnavailable }
+        #endif
+        return plan
+    }
+
+    static func labDiscoveryPlan(
+        relay: String? = ProcessInfo.processInfo.environment["HASHFLEET_LAB_RELAY"]
+    ) throws -> FleetDiscoveryScanPlan {
+        guard let relay else { throw CLIError.labRelayUnavailable }
+        let parts = relay.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { throw CLIError.labRelayUnavailable }
+        let bounds = parts[1].split(separator: "-", omittingEmptySubsequences: false)
+        guard bounds.count == 2, let first = Int(bounds[0]), let last = Int(bounds[1]),
+              first <= last, let plan = FleetDiscoveryScanPlan.labRelay(host: String(parts[0]), ports: first...last) else {
+            throw CLIError.labRelayUnavailable
+        }
+        return plan
+    }
+
     private static func statusScanProgress(json: Bool) -> ScanProgress? {
-        guard !json, TerminalSession.hasTerminalOutput, isatty(STDERR_FILENO) == 1 else { return nil }
+        guard !json, PlatformTerminal.hasTerminalOutput, PlatformTerminal.hasTerminalError else { return nil }
         return { message in
-            try? FileHandle.standardError.write(contentsOf: Data("hashfleet: \(message)\n".utf8))
+            PlatformTerminal.writeError("hashfleet: \(message)\n")
         }
     }
 
@@ -111,7 +145,7 @@ struct HashFleetCLI {
     static func discoverFleet(
         useFlatFirmwarePayload: Bool = false,
         progress: ScanProgress? = nil,
-        plan: FleetDiscoveryScanPlan? = FleetDiscoveryScanPlan.current(),
+        plan: FleetDiscoveryScanPlan?,
         scan: Scanner = { plan, update in await FleetNetworkDiscovery.scan(plan: plan, onProgress: update) }
     ) async -> FleetStatusSnapshot {
         guard let plan, !plan.hosts.isEmpty else {
@@ -119,10 +153,15 @@ struct HashFleetCLI {
             return FleetStatusSnapshot(miners: [])
         }
         let hostCount = plan.hosts.count
-        progress?("Scanning the local network for miners (\(hostCount) addresses)...")
+        let unit = plan.isLabRelay ? "ports" : "addresses"
+        if plan.isLabRelay {
+            progress?("Scanning the private lab relay for virtual miners (\(hostCount) ports)...")
+        } else {
+            progress?("Scanning the local network for miners (\(hostCount) addresses)...")
+        }
         let candidates = await scan(plan) { _, checked in
             if checked < hostCount {
-                progress?("Scan progress: \(checked)/\(hostCount) addresses checked.")
+                progress?("Scan progress: \(checked)/\(hostCount) \(unit) checked.")
             }
         }
         if !Task.isCancelled {
@@ -134,7 +173,10 @@ struct HashFleetCLI {
                 group.addTask {
                     let device = candidate.device
                     let hasHashrate = candidate.info.raw["hashRate"] != nil || candidate.info.raw["hashrate"] != nil
-                    if !hasHashrate, let fullInfo = try? await MinerFirmwareAdapter(device: device)
+                    // The QA scanner has already handled any marked extra reads. Never switch a
+                    // lab result to the general adapter, which has other transport fallbacks.
+                    if !plan.isLabRelay, !hasHashrate,
+                       let fullInfo = try? await MinerFirmwareAdapter(device: device)
                         .info(useFlatFirmwarePayload: useFlatFirmwarePayload) {
                         return (index, MinerStatusSnapshot(device: device, info: fullInfo))
                     }
@@ -150,28 +192,27 @@ struct HashFleetCLI {
 
     private static func printSupport(_ arguments: [String]) {
         guard arguments.count == 1 else {
-            fputs("hashfleet: support takes no options or miner hosts.\n", stderr)
-            exit(64)
+            fail("support takes no options or miner hosts.", code: 64)
         }
         guard DeveloperSupport.current.paypalURL != nil else {
-            fputs("hashfleet: developer support checkout is not configured in this build.\n", stderr)
-            exit(69)
+            fail("developer support checkout is not configured in this build.", code: 69)
         }
-        print(DeveloperSupport.title)
-        CLISupportContent.lines.forEach { print($0) }
-        print("No browser was opened and no payment or miner request was sent.")
+        PlatformTerminal.writeLine(DeveloperSupport.title)
+        CLISupportContent.lines.forEach(PlatformTerminal.writeLine)
+        PlatformTerminal.writeLine("No browser was opened and no payment or miner request was sent.")
     }
 
     private static func printUsage() {
-        print(usageText)
+        PlatformTerminal.writeLine(usageText)
     }
 
     static var usageText: String {
-        """
+        let usage = """
         HASH FLEET — your fleet, live in the terminal
 
         Usage: hashfleet [watch] [--interval <seconds>] [--details] [<miner-host> ...]
                hashfleet status [--json | --details] [<miner-host> ...]
+               hashfleet scan [--lab] [--json | --details]
                hashfleet settings [<miner-host>]
                hashfleet logo
                hashfleet support
@@ -195,6 +236,8 @@ struct HashFleetCLI {
         Read-only status for explicit hosts, the fleet configured in Hash Fleet, or a bounded
         local-network discovery when no fleet is configured. In a terminal, text status reports
         discovery progress on stderr. JSON and redirected output stay unchanged.
+        scan discovers once without using or changing the saved fleet. --lab uses only the
+        private QA relay described by HASHFLEET_LAB_RELAY, not the normal LAN scan.
         Text includes all-time and session-best share difficulty, not solved-block claims.
         --details adds mining, cooling, hardware and pool information. Pool notices appear only when reported.
         --json keeps the existing complete raw status schema. Missing readings remain unavailable.
@@ -203,7 +246,13 @@ struct HashFleetCLI {
           hashfleet status --details gamma.local
           hashfleet status --json gamma.local 192.0.2.221
           hashfleet status
+          hashfleet scan
         """
+        #if os(Windows)
+        return usage + "\n\n" + #"Windows preview: HTTP discovery requires one eligible private IPv4 network. For routed miners, pass hosts or save %LOCALAPPDATA%\HashFleet\fleet.json."#
+        #else
+        return usage
+        #endif
     }
 
     struct CLIOptions {
@@ -214,21 +263,29 @@ struct HashFleetCLI {
         let interval: TimeInterval
         let demo: Bool
         let settings: Bool
+        let scan: Bool
+        let lab: Bool
     }
 
     private enum CLIError: LocalizedError {
         case invalidUsage(String)
+        case discoveryUnavailable
+        case labRelayUnavailable
 
         var errorDescription: String? {
             switch self {
             case .invalidUsage(let message): return message
+            case .discoveryUnavailable:
+                return "Automatic discovery needs one eligible private IPv4 network and no HTTP proxy. Pass explicit miner hosts to continue."
+            case .labRelayUnavailable:
+                return "Lab discovery requires a direct local HASHFLEET_LAB_RELAY in IPv4:first-last format, with at most 16 high ports. Use the private lab launcher."
             }
         }
     }
 
     private static func parse(_ arguments: [String]) throws -> CLIOptions {
         var tokens = arguments
-        let command = ["status", "watch", "settings"].contains(tokens.first ?? "") ? tokens.first : nil
+        let command = ["status", "watch", "settings", "scan"].contains(tokens.first ?? "") ? tokens.first : nil
         if command != nil {
             tokens.removeFirst()
         }
@@ -247,6 +304,7 @@ struct HashFleetCLI {
         var json = false
         var details = false
         var demo = false
+        var lab = false
         var interval: TimeInterval?
         var addresses: [String] = []
     }
@@ -262,13 +320,16 @@ struct HashFleetCLI {
         case "--demo":
             guard !state.demo else { throw CLIError.invalidUsage("--demo may be supplied only once.") }
             state.demo = true
+        case "--lab":
+            guard !state.lab else { throw CLIError.invalidUsage("--lab may be supplied only once.") }
+            state.lab = true
         case "--interval":
             guard state.interval == nil, index < tokens.count,
                 let value = Double(tokens[index]), value.isFinite, (5...3600).contains(value)
             else { throw CLIError.invalidUsage("--interval requires a number from 5 to 3600 seconds, supplied once.") }
             state.interval = value
             index += 1
-        case "status", "watch", "settings":
+        case "status", "watch", "settings", "scan":
             throw CLIError.invalidUsage("\(token) must be the first command word.")
         default:
             if token.hasPrefix("-") {
@@ -286,7 +347,11 @@ struct HashFleetCLI {
         let demo = state.demo
         let addresses = state.addresses
         guard !json || !state.details else { throw CLIError.invalidUsage("--json and --details are alternative output formats.") }
-        let watch = command == "watch" || command == "settings" || (command == nil && !json && TerminalSession.isInteractive)
+        guard !state.lab || command == "scan" else { throw CLIError.invalidUsage("--lab is available only with scan.") }
+        guard command != "scan" || addresses.isEmpty else {
+            throw CLIError.invalidUsage("scan takes no miner hosts. Use status for a specific miner.")
+        }
+        let watch = command == "watch" || command == "settings" || (command == nil && !json && PlatformTerminal.isInteractive)
         guard !watch || !json else { throw CLIError.invalidUsage("--json is available with status, not watch.") }
         guard watch || (!demo && state.interval == nil) else {
             throw CLIError.invalidUsage("--demo and --interval require the live dashboard ('hashfleet watch').")
@@ -297,7 +362,7 @@ struct HashFleetCLI {
         }
         return CLIOptions(
             json: json, details: state.details, addresses: addresses, watch: watch,
-            interval: state.interval ?? 5, demo: demo, settings: command == "settings"
+            interval: state.interval ?? 5, demo: demo, settings: command == "settings", scan: command == "scan", lab: state.lab
         )
     }
 
@@ -339,18 +404,24 @@ struct HashFleetCLI {
     }
 
     private static func printTable(_ fleet: FleetStatusSnapshot, searchedLocally: Bool, details: Bool) {
-        if TerminalSession.hasTerminalOutput {
-            FleetStatusPrinter.print(fleet, searchedLocally: searchedLocally, details: details)
-            return
+        PlatformTerminal.withStyledOutput { styled in
+            if styled {
+                FleetStatusPrinter.print(fleet, searchedLocally: searchedLocally, details: details)
+            } else {
+                printPlainTable(fleet, searchedLocally: searchedLocally, details: details)
+            }
         }
+    }
+
+    private static func printPlainTable(_ fleet: FleetStatusSnapshot, searchedLocally: Bool, details: Bool) {
         if searchedLocally && fleet.miners.isEmpty {
-            print("HashFleet status · no miners found on the local network")
-            print("The read-only scan checked the active private IPv4 network and found no compatible devices.")
+            PlatformTerminal.writeLine("HashFleet status · no miners found on the local network")
+            PlatformTerminal.writeLine("The read-only scan checked the active private IPv4 network and found no compatible devices.")
             return
         }
-        print("HashFleet status · \(fleet.onlineCount)/\(fleet.miners.count) online")
-        print("NAME                 HOST                         HASHRATE       TEMP       POWER      BEST (ALL)     BEST (SESSION)   STATE")
-        print("──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────")
+        PlatformTerminal.writeLine("HashFleet status · \(fleet.onlineCount)/\(fleet.miners.count) online")
+        PlatformTerminal.writeLine("NAME                 HOST                         HASHRATE       TEMP       POWER      BEST (ALL)     BEST (SESSION)   STATE")
+        PlatformTerminal.writeLine("──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────")
         for miner in fleet.miners {
             let rate = miner.hashrate.map { FleetFormat.hashrateWithUnit($0) } ?? "--"
             let temp = miner.temperatureCelsius.map { "\(FleetFormat.number($0, decimals: 1)) °C" } ?? "--"
@@ -363,7 +434,7 @@ struct HashFleetCLI {
             let paddedPower = power.padding(toLength: 10, withPad: " ", startingAt: 0)
             let allTime = difficulty(miner.info?.bestDiff).padding(toLength: 14, withPad: " ", startingAt: 0)
             let session = difficulty(miner.info?.bestSessionDiff).padding(toLength: 16, withPad: " ", startingAt: 0)
-            print("\(name) \(host) \(paddedRate) \(paddedTemp) \(paddedPower) \(allTime) \(session) \(state)")
+            PlatformTerminal.writeLine("\(name) \(host) \(paddedRate) \(paddedTemp) \(paddedPower) \(allTime) \(session) \(state)")
             if details, miner.isOnline { printDetails(miner) }
         }
     }
@@ -372,7 +443,7 @@ struct HashFleetCLI {
         let palette = DashboardPalette(environment: ["NO_COLOR": "1"])
         for section in MinerDetailSection.allCases {
             for line in MinerDetails.lines(for: miner, section: section, width: 120, palette: palette) {
-                print(TerminalText.safe(line.runs.map(\.text).joined()).trimmingCharacters(in: .whitespaces))
+                PlatformTerminal.writeLine(TerminalText.safe(line.runs.map(\.text).joined()).trimmingCharacters(in: .whitespaces))
             }
         }
     }

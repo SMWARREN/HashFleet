@@ -2,7 +2,11 @@ import Foundation
 import Dispatch
 import XCTest
 import GRDB
+#if os(Windows)
+import GRDBSQLite
+#else
 import SQLite3
+#endif
 @testable import HashFleetCore
 
 @MainActor

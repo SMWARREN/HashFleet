@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Status of probing a single firmware endpoint capability.
 public enum MinerProbeStatus: Hashable, Sendable {

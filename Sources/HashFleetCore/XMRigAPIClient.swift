@@ -1,15 +1,28 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct XMRigAPIClient: Sendable {
     public let device: MinerDevice
     /// The bearer token resolved from the device's keychain credential reference, if any.
     public let bearerToken: String?
-    private let session: URLSession
+    package typealias FixtureTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    private let requestData: FixtureTransport
 
     public init(device: MinerDevice, bearerToken: String? = nil, session: URLSession = .shared) {
         self.device = device
         self.bearerToken = bearerToken
-        self.session = session
+        requestData = { request in
+            try await PlatformHTTP.data(using: session, for: request, delegate: XMRigRedirectBlocker())
+        }
+    }
+
+    /// Exercise this client's request, response and command handling without creating a URLSession.
+    package init(fixtureDevice: MinerDevice, fixtureTransport: @escaping FixtureTransport) {
+        device = fixtureDevice
+        bearerToken = nil
+        requestData = fixtureTransport
     }
 
     public func summary() async throws -> MinerInfo {
@@ -35,7 +48,7 @@ public struct XMRigAPIClient: Sendable {
 
     private func execute(path: String) async throws -> Data {
         let request = try buildRequest(method: "GET", path: path)
-        let (data, response) = try await session.data(for: request, delegate: XMRigRedirectBlocker())
+        let (data, response) = try await requestData(request)
         guard let http = response as? HTTPURLResponse else { throw MinerAPIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
             throw MinerAPIError.http(
@@ -58,7 +71,7 @@ public struct XMRigAPIClient: Sendable {
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (data, response) = try await session.data(for: request, delegate: XMRigRedirectBlocker())
+        let (data, response) = try await requestData(request)
         guard let http = response as? HTTPURLResponse else { throw MinerAPIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
             throw MinerAPIError.http(

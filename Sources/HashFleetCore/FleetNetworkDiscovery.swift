@@ -23,34 +23,101 @@ public struct FleetDiscoveryCandidate: Hashable, Sendable {
     public var device: MinerDevice {
         MinerDevice(
             name: name, address: address, kind: .espMiner, usesAutomaticName: true,
-            firmwareFamily: info.raw["firmwareFamily"]?.stringValue
+            firmwareFamily: info.raw["firmwareFamily"]?.stringValue ?? MinerFirmwareAdapter.detectedFamily(from: info)
         )
     }
 }
 
-/// A bounded private-network scan plan. Discovery never leaves one local /24 or probes the
-/// machine's own address.
+struct DiscoveryInterfaceAddress {
+    let address: String
+    let prefixLength: Int
+    let interfaceIndex: UInt32
+    let isEligible: Bool
+}
+
+/// An automatic plan stays within one private IPv4 block of /24 or smaller. A QA relay
+/// plan checks a small window on one local host and recognizes only marked relay responses.
 public struct FleetDiscoveryScanPlan: Equatable, Sendable {
     public let localAddress: String
     public let hosts: [String]
+    public let isLabRelay: Bool
 
     public init(localAddress: String, hosts: [String]) {
+        self.init(localAddress: localAddress, hosts: hosts, isLabRelay: false)
+    }
+
+    private init(localAddress: String, hosts: [String], isLabRelay: Bool) {
         self.localAddress = localAddress
         self.hosts = hosts
+        self.isLabRelay = isLabRelay
     }
 
     public static func current() -> FleetDiscoveryScanPlan? {
+        #if os(Windows)
+        guard PlatformHTTP.allowsDirectDiscovery() else { return nil }
+        return unambiguousPlan(for: WindowsDiscoveryInterfaces.ipv4Addresses())
+        #else
         guard let address = activeLocalIPv4Address() else { return nil }
         return plan(forIPv4Address: address)
+        #endif
     }
 
     public static func plan(forIPv4Address address: String) -> FleetDiscoveryScanPlan? {
-        guard let octets = parseIPv4(address), isLocal(octets) else { return nil }
-        let prefix = "\(octets[0]).\(octets[1]).\(octets[2])"
-        let hosts = (1...254).compactMap { host -> String? in
-            guard host != Int(octets[3]) else { return nil }
-            return "\(prefix).\(host)"
+        plan(forIPv4Address: address, prefixLength: 24, excluding: [address])
+    }
+
+    /// For a disposable HTTP-only QA relay, use loopback or one peer on the selected
+    /// local Windows network. No DNS, public IP, routed subnet, or per-miner list.
+    public static func labRelay(host: String, ports: ClosedRange<Int>) -> FleetDiscoveryScanPlan? {
+        #if os(Windows)
+        guard PlatformHTTP.allowsDirectDiscovery() else { return nil }
+        let localPlan = host == "127.0.0.1" ? nil : current()
+        #else
+        let localPlan: FleetDiscoveryScanPlan? = nil
+        #endif
+        return labRelay(host: host, ports: ports, localPlan: localPlan)
+    }
+
+    static func labRelay(host: String, ports: ClosedRange<Int>, localPlan: FleetDiscoveryScanPlan?) -> FleetDiscoveryScanPlan? {
+        guard (1024...65_535).contains(ports.lowerBound), (1024...65_535).contains(ports.upperBound),
+              ports.upperBound - ports.lowerBound < 16,
+              host == "127.0.0.1" || localPlan?.hosts.contains(host) == true else { return nil }
+        return FleetDiscoveryScanPlan(
+            localAddress: localPlan?.localAddress ?? "127.0.0.1", hosts: ports.map { "\(host):\($0)" }, isLabRelay: true
+        )
+    }
+
+    /// If there is more than one plausible interface or block, require explicit hosts instead
+    /// of guessing which attached network the operator intended. Never probe our own aliases.
+    static func unambiguousPlan(for addresses: [DiscoveryInterfaceAddress]) -> FleetDiscoveryScanPlan? {
+        let ownAddresses = Set(addresses.map(\.address))
+        var selected: (plan: FleetDiscoveryScanPlan, interface: UInt32)?
+        for address in addresses where address.isEligible {
+            guard let plan = plan(forIPv4Address: address.address, prefixLength: address.prefixLength,
+                                  excluding: ownAddresses) else { continue }
+            if let selected {
+                guard selected.interface == address.interfaceIndex, selected.plan.hosts == plan.hosts else { return nil }
+            } else {
+                selected = (plan, address.interfaceIndex)
+            }
         }
+        return selected?.plan
+    }
+
+    private static func plan(forIPv4Address address: String, prefixLength: Int, excluding localAddresses: Set<String>)
+        -> FleetDiscoveryScanPlan? {
+        guard (1...30).contains(prefixLength), let octets = parseIPv4(address), isLocal(octets) else { return nil }
+        let prefix = "\(octets[0]).\(octets[1]).\(octets[2])"
+        let localHost = Int(octets[3])
+        let width = 1 << (32 - max(24, prefixLength))
+        let network = localHost / width * width
+        let broadcast = network + width - 1
+        if prefixLength >= 24 && (localHost == network || localHost == broadcast) { return nil }
+        let hosts = ((network + 1)..<broadcast).compactMap { host -> String? in
+            let candidate = "\(prefix).\(host)"
+            return host == localHost || localAddresses.contains(candidate) ? nil : candidate
+        }
+        guard !hosts.isEmpty else { return nil }
         return FleetDiscoveryScanPlan(localAddress: address, hosts: hosts)
     }
 
@@ -107,8 +174,8 @@ public struct FleetDiscoveryScanPlan: Equatable, Sendable {
     #endif
 }
 
-/// Performs one bounded, read-only GET `/api/system/info` probe per host. It rejects captive
-/// portals and unrelated JSON, and never sends a write or retries a failed host.
+/// Performs bounded, read-only firmware identification. It rejects captive portals and
+/// unrelated JSON, never follows redirects, and never sends a write.
 public enum FleetNetworkDiscovery {
     private static let batchSize = 32
     private static let requestTimeout: TimeInterval = 1.5
@@ -123,10 +190,19 @@ public enum FleetNetworkDiscovery {
         plan: FleetDiscoveryScanPlan,
         onProgress: (@Sendable ([FleetDiscoveryCandidate], Int) -> Void)? = nil
     ) async -> [FleetDiscoveryCandidate] {
+        #if os(Windows)
+        guard PlatformHTTP.allowsDirectDiscovery() else { return [] }
+        #endif
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = requestTimeout
         configuration.timeoutIntervalForResource = resourceTimeout
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        #if canImport(Darwin)
         configuration.waitsForConnectivity = false
+        if plan.isLabRelay { configuration.connectionProxyDictionary = [:] }
+        #endif
         configuration.httpAdditionalHeaders = ["Accept": "application/json"]
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
@@ -140,10 +216,16 @@ public enum FleetNetworkDiscovery {
             let results = await withTaskGroup(of: FleetDiscoveryCandidate?.self) { group in
                 for host in batch {
                     group.addTask {
-                        if let found = await probe(host: host, session: session) { return found }
+                        if let found = await probe(host: host, session: session, requireLabMarker: plan.isLabRelay) { return found }
+                        #if os(Windows)
+                        // Windows does not yet have a default cgminer TCP transport.
+                        return nil
+                        #else
+                        guard !plan.isLabRelay else { return nil }
                         // No miner HTTP API on port 80: Canaan Avalon, Braiins and LuxOS answer only
                         // the cgminer TCP API on 4028.
                         return await probeCgminer(host: host)
+                        #endif
                     }
                 }
                 var values: [FleetDiscoveryCandidate] = []
@@ -221,10 +303,14 @@ public enum FleetNetworkDiscovery {
         )
     }
 
-    private static func probe(host: String, session: URLSession) async -> FleetDiscoveryCandidate? {
-        guard !Task.isCancelled, let url = URL(string: "http://\(host)/api/system/info") else {
-            return nil
-        }
+    private static func isLabResponse(_ response: HTTPURLResponse) -> Bool {
+        // Both versions are used by the private prerelease QA relays, never by stock miners.
+        ["dec06-read-only", "prerelease-read-only"].contains(response.value(forHTTPHeaderField: "X-HashFleet-Lab") ?? "")
+    }
+
+    private static func get(host: String, path: String, session: URLSession) async throws -> (Data, HTTPURLResponse) {
+        try Task.checkCancellation()
+        guard let url = URL(string: "http://\(host)\(path)") else { throw URLError(.badURL) }
         var request = URLRequest(
             url: url,
             cachePolicy: .reloadIgnoringLocalCacheData,
@@ -233,10 +319,20 @@ public enum FleetNetworkDiscovery {
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (body, response) = try await PlatformHTTP.data(
+            using: session, for: request, delegate: FleetDiscoveryRedirectBlocker()
+        )
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (body, http)
+    }
+
+    private static func probe(host: String, session: URLSession, requireLabMarker: Bool) async -> FleetDiscoveryCandidate? {
         do {
-            let (body, response) = try await session.data(for: request, delegate: FleetDiscoveryRedirectBlocker())
-            guard !Task.isCancelled, let http = response as? HTTPURLResponse else { return nil }
-            if let matched = candidate(
+            let (body, http) = try await get(host: host, path: "/api/system/info", session: session)
+            let marked = isLabResponse(http)
+            if requireLabMarker && (300..<400).contains(http.statusCode) { return nil }
+            if (!requireLabMarker || marked), let matched = candidate(
                 host: host,
                 statusCode: http.statusCode,
                 contentType: http.value(forHTTPHeaderField: "Content-Type"),
@@ -244,29 +340,27 @@ public enum FleetNetworkDiscovery {
             ) {
                 return matched
             }
+            // The original relay emits an unmarked 404 on unsupported routes. Its alternative
+            // success response still must carry the marker.
+            guard !requireLabMarker || marked || http.statusCode == 404 else { return nil }
             if MinerHTTPDrivers.shouldProbeAlternativeDiscovery(
                 statusCode: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type")
             ) {
                 for path in MinerHTTPDrivers.alternativeDiscoveryPaths {
-                    guard !Task.isCancelled, let altURL = URL(string: "http://\(host)\(path)") else { continue }
-                    var altReq = URLRequest(
-                        url: altURL,
-                        cachePolicy: .reloadIgnoringLocalCacheData,
-                        timeoutInterval: requestTimeout
-                    )
-                    altReq.httpMethod = "GET"
-                    altReq.httpShouldHandleCookies = false
-                    altReq.setValue("application/json", forHTTPHeaderField: "Accept")
-                    guard let (altBody, altResp) = try? await session.data(
-                        for: altReq, delegate: FleetDiscoveryRedirectBlocker()
-                    ),
-                    let altHTTP = altResp as? HTTPURLResponse else { continue }
+                    guard let (altBody, altHTTP) = try? await get(host: host, path: path, session: session) else { continue }
+                    if requireLabMarker {
+                        if (300..<400).contains(altHTTP.statusCode) { return nil }
+                        if !isLabResponse(altHTTP) { continue }
+                    }
                     if let matched = candidate(
                         host: host,
                         statusCode: altHTTP.statusCode,
                         contentType: altHTTP.value(forHTTPHeaderField: "Content-Type"),
                         body: altBody
                     ) {
+                        if requireLabMarker && path == MinerHTTPDrivers.thorOSInfoPath {
+                            return await enrichLabThor(matched, identity: altBody, session: session)
+                        }
                         return matched
                     }
                 }
@@ -275,6 +369,22 @@ public enum FleetNetworkDiscovery {
         } catch {
             return nil
         }
+    }
+
+    private static func enrichLabThor(
+        _ candidate: FleetDiscoveryCandidate, identity: Data, session: URLSession
+    ) async -> FleetDiscoveryCandidate {
+        guard let device = try? JSONDecoder().decode(MinerInfo.self, from: identity),
+              MinerHTTPDrivers.isThorOSShape(device.raw),
+              let (body, response) = try? await get(
+                host: candidate.address, path: MinerHTTPDrivers.thorOSMinerStatusPath, session: session
+              ), response.statusCode == 200, isLabResponse(response),
+              response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("json") == true,
+              let readings = try? JSONDecoder().decode(MinerInfo.self, from: body),
+              MinerHTTPDrivers.isThorOSShape(readings.raw) else { return candidate }
+        let info = MinerHTTPDrivers.parseThorOS(info: device.raw, miner: readings.raw, host: candidate.address)
+            .toMinerInfo(preservingFlatRaw: true)
+        return FleetDiscoveryCandidate(address: candidate.address, name: candidate.name, model: candidate.model, info: info)
     }
 
     private static func compareAddresses(_ lhs: String, _ rhs: String) -> ComparisonResult {

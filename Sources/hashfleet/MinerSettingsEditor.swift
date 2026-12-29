@@ -118,8 +118,8 @@ final class MinerSettingsEditor {
     private func handleReview(_ key: TerminalKey) -> Bool {
         switch key {
         case .escape: page = .fields; textBytes = []; return true
-        case .up, .byte(107): reviewOffset = max(0, reviewOffset - 1)
-        case .down, .byte(106): reviewOffset = min(reviewMaximum, reviewOffset + 1)
+        case .up: reviewOffset = max(0, reviewOffset - 1)
+        case .down: reviewOffset = min(reviewMaximum, reviewOffset + 1)
         case .byte(13), .byte(10):
             guard draftText == "APPLY", writable else {
                 message = "Type APPLY, then press Enter to send the reviewed changes."
@@ -128,7 +128,7 @@ final class MinerSettingsEditor {
             apply(); return true
         case .byte(21): textBytes.removeAll()
         case .byte(127), .byte(8): if !textBytes.isEmpty { textBytes.removeLast() }
-        case .byte(let byte) where (65...90).contains(byte) && textBytes.count < 5: textBytes.append(byte)
+        case .byte(let byte) where byte >= 32 && textBytes.count < 32: textBytes.append(byte)
         default: break
         }
         return false
@@ -375,7 +375,7 @@ final class MinerSettingsEditor {
                 palette.secondary)
         }
         if !message.isEmpty { note(message, palette.warning) }
-        return " APPLY + Enter: \(draftText)_ · Esc edit"
+        return " APPLY + Enter: \(TerminalText.safe(draftText))_ · Esc edit"
     }
 }
 

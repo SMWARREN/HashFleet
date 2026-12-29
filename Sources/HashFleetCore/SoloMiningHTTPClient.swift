@@ -1,10 +1,13 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 final class SoloMiningHTTPClient: @unchecked Sendable {
     private let session: URLSession
 
     init(session: URLSession?) {
-        let config = session?.configuration ?? .ephemeral
+        let config = PlatformHTTP.copyConfiguration(from: session)
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 15
         config.httpShouldSetCookies = false
@@ -14,7 +17,9 @@ final class SoloMiningHTTPClient: @unchecked Sendable {
         config.urlCache = nil
         config.httpAdditionalHeaders = nil
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        #if canImport(Darwin)
         config.waitsForConnectivity = false
+        #endif
         self.session = URLSession(configuration: config)
     }
 
@@ -37,7 +42,7 @@ final class SoloMiningHTTPClient: @unchecked Sendable {
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         do {
             try Task.checkCancellation()
-            let (data, response) = try await session.data(for: request, delegate: MiningInsightsRequestGuard())
+            let (data, response) = try await PlatformHTTP.data(using: session, for: request, delegate: MiningInsightsRequestGuard())
             try Task.checkCancellation()
             if let error = Self.responseError(data: data, response: response, url: url) {
                 return Self.failure(url, error: error)

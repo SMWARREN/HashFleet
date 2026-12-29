@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public enum MinerAPIError: Error, LocalizedError, Sendable {
     case invalidAddress(String)
@@ -75,15 +78,33 @@ public struct MinerAPIPreflightResult: Sendable {
 /// Explicit, one-shot requests. No retries, discovery, polling or automatic mutations.
 public struct MinerAPIClient: Sendable {
     public let device: MinerDevice
-    private let session: URLSession
+    private enum Transport: Sendable {
+        case session(URLSession)
+        #if DEBUG
+        case inProcess(@Sendable (URLRequest) throws -> (Data, HTTPURLResponse))
+        #endif
+    }
+    private let transport: Transport
 
     public init(device: MinerDevice, session: URLSession = .shared) {
         self.device = device
-        self.session = session
+        transport = .session(session)
     }
 
+    #if DEBUG
+    /// Uses real request construction and response validation without starting a network task.
+    package init(device: MinerDevice, inProcess: @escaping @Sendable (URLRequest) throws -> (Data, HTTPURLResponse)) {
+        self.device = device
+        transport = .inProcess(inProcess)
+    }
+    #endif
+
     public func info() async throws -> MinerInfo {
-        let info = try JSONDecoder().decode(MinerInfo.self, from: await execute(.info))
+        try Self.decodeInfoResponse(await execute(.info))
+    }
+
+    package static func decodeInfoResponse(_ data: Data) throws -> MinerInfo {
+        let info = try JSONDecoder().decode(MinerInfo.self, from: data)
         guard MinerShapeValidator.isValidInfoShape(.object(info.raw)) else {
             throw MinerAPIError.unrecognizedInfo
         }
@@ -140,7 +161,7 @@ public struct MinerAPIClient: Sendable {
         return data
     }
 
-    func executePreflight(query: [URLQueryItem]) async throws -> MinerAPIPreflightResult {
+    package func executePreflight(query: [URLQueryItem]) async throws -> MinerAPIPreflightResult {
         let (body, response) = try await executeHTTP(.options, body: nil, query: query)
         return MinerAPIPreflightResult(body: body, response: response)
     }
@@ -153,7 +174,17 @@ public struct MinerAPIClient: Sendable {
             throw MinerAPIError.binaryBodyRequired
         }
         let request = try request(for: endpoint, body: body, query: query)
-        let (data, response) = try await session.data(for: request, delegate: MinerRedirectBlocker())
+        let (data, response): (Data, URLResponse)
+        switch transport {
+        case .session(let session):
+            (data, response) = try await PlatformHTTP.data(using: session, for: request, delegate: MinerRedirectBlocker())
+        #if DEBUG
+        case .inProcess(let respond):
+            try Task.checkCancellation()
+            (data, response) = try respond(request)
+            try Task.checkCancellation()
+        #endif
+        }
         guard let http = response as? HTTPURLResponse else { throw MinerAPIError.invalidResponse }
         guard (200...299).contains(http.statusCode) else {
             throw MinerAPIError.http(
@@ -185,6 +216,7 @@ public struct MinerAPIClient: Sendable {
         _ endpoint: MinerEndpoint = .logWebSocket
     ) throws -> AsyncThrowingStream<MinerWebSocketMessage, any Error> {
         guard endpoint.isWebSocket else { throw MinerAPIError.notWebSocket }
+        guard case .session(let session) = transport else { throw URLError(.unsupportedURL) }
         let request = try request(for: endpoint)
         let socket = session.webSocketTask(with: request)
         socket.delegate = MinerRedirectBlocker()
@@ -256,7 +288,7 @@ public struct MinerAPIClient: Sendable {
 
 /// Firmware captive-portal redirects must never turn API calls into apparent HTML successes,
 /// nor forward a mutation body to another host. Every redirect remains a visible HTTP error.
-private final class MinerRedirectBlocker: NSObject, URLSessionTaskDelegate, Sendable {
+final class MinerRedirectBlocker: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

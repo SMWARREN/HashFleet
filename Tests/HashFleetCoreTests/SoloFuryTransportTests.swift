@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import HashFleetCore
 
@@ -68,7 +71,11 @@ private final class SoloFuryFixture {
         config.httpAdditionalHeaders = ["Authorization": "Bearer private-token", "Cookie": "private-cookie=secret"]
         config.httpShouldSetCookies = true
         config.httpCookieAcceptPolicy = .always
+        #if canImport(FoundationNetworking)
+        config.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)
+        #else
         config.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0)
+        #endif
         if let cookie = HTTPCookie(properties: [.domain: "solofury.com", .path: "/",
                                                 .name: "stored-secret", .value: "private-value"]) {
             config.httpCookieStorage?.setCookie(cookie)
@@ -200,7 +207,11 @@ struct SoloFuryTransportTests {
         #expect(SoloFuryStubProtocol.state.captured.isEmpty)
     }
 
+    #if os(Windows)
+    @Test(.disabled("FoundationNetworking traps in custom URLProtocol redirect callbacks"), arguments: [301, 302, 307, 308])
+    #else
     @Test(arguments: [301, 302, 307, 308])
+    #endif
     func actualRedirectCallbackNeverForwardsToSecondHost(status: Int) async throws {
         let fixture = SoloFuryFixture { request in
             guard request.url?.host == "solofury.com" else {

@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Shared local validation logic for Base58Check and SegWit addresses.
@@ -23,7 +22,7 @@ enum CryptoAddressValidator {
         let decoded = Array(repeating: UInt8(0), count: leadingZeros) + bytes.reversed()
         guard decoded.count == 25, validVersionBytes.contains(decoded[0]) else { return false }
         let payload = Data(decoded.prefix(21))
-        let checksum = SHA256.hash(data: Data(SHA256.hash(data: payload)))
+        guard let first = PlatformSHA256.digest(payload), let checksum = PlatformSHA256.digest(first) else { return false }
         return decoded.suffix(4).elementsEqual(checksum.prefix(4))
     }
 

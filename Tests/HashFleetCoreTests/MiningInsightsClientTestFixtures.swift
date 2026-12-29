@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import HashFleetCore
 
@@ -55,7 +58,11 @@ final class MiningInsightsFixture {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MiningInsightsStubProtocol.self]
         configuration.httpAdditionalHeaders = ["Authorization": "Bearer private-header", "Cookie": "private-cookie"]
+        #if canImport(FoundationNetworking)
+        configuration.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)
+        #else
         configuration.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0)
+        #endif
         session = URLSession(configuration: configuration)
         MiningInsightsStubProtocol.state.set(handler)
         client = MiningInsightsClient(session: session, timeout: timeout)

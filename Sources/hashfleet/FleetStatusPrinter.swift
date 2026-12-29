@@ -1,14 +1,12 @@
 import HashFleetCore
-import Darwin
 import Foundation
 
 /// A styled snapshot in normal terminal scrollback; never takes over keyboard or screen state.
 enum FleetStatusPrinter {
     static func print(_ fleet: FleetStatusSnapshot, searchedLocally: Bool, details: Bool) {
-        setlocale(LC_CTYPE, "")
-        let width = max(1, min(124, TerminalSession.outputSize.columns - 1))
+        let width = max(1, min(124, PlatformTerminal.outputSize.columns - 1))
         let palette = DashboardPalette()
-        func write(_ line: DashboardLine) { Swift.print(line.render(width: width, fillRow: false)) }
+        func write(_ line: DashboardLine) { PlatformTerminal.writeLine(line.render(width: width, fillRow: false)) }
         func text(_ value: String = "", _ style: String = "") { write(DashboardLine(value, style: style)) }
         func divider() { text(String(repeating: "─", count: width), palette.secondary) }
         for line in DashboardBrand.statusHeader(width: width,
