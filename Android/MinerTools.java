@@ -15,14 +15,10 @@ final class MinerTools {
     static void render(MainActivity a, int index) throws JSONException, IOException {
         JSONObject item=a.readings().getJSONObject(index);
         Pages.title(a,"Miner diagnostics",a.nameAt(index)+(a.demo?" · Sample":" · Local network"));
-        JSONObject metrics=item.optJSONObject("metrics");
-        readings(a,"System & firmware",new String[]{"Firmware","ASIC model"},item,metrics);
-        readings(a,"Thermal & cooling",new String[]{"ASIC","Regulator","Fan"},item,metrics);
-        readings(a,"Hashrate & performance",new String[]{"Frequency","Uptime","Mining paused","Best share","Blocks"},item,metrics);
+        sections(a,item);
         if(a.demo) {
             LinearLayout sample=a.card();
-            heading(a,sample,"Pool & connection");
-            a.text(sample,"Primary and fallback pools",17,a.ink,true);
+            heading(a,sample,"Sample data");
             a.text(sample,"Sample connections only. No network reads or device controls in demo mode.",15,a.quiet,false);
             return;
         }
@@ -51,6 +47,47 @@ final class MinerTools {
         });
     }
 
+    private static void sections(MainActivity a, JSONObject item) throws JSONException {
+        JSONArray sections=item.optJSONArray("sections");
+        if(sections==null || sections.length()<5) {
+            readings(a,"System & firmware",new String[]{"Firmware","ASIC model","Uptime","Mining paused"},
+                item,item.optJSONObject("metrics"));
+        }
+        if(sections==null || sections.length()==0) {
+            LinearLayout card=a.card();
+            heading(a,card,"Electrical & clocks");
+            a.text(card,"Not reported",15,a.quiet,false);
+            JSONObject metrics=item.optJSONObject("metrics");
+            readings(a,"Thermal & cooling",new String[]{"ASIC","Regulator","Fan"},item,metrics);
+            readings(a,"Hashrate & performance",new String[]{"Frequency","Best share","Blocks"},item,metrics);
+            return;
+        }
+        for(int i=0;i<sections.length();i++) {
+            JSONObject section=sections.getJSONObject(i);
+            LinearLayout card=a.card();
+            heading(a,card,section.optString("title","Readings"));
+            JSONArray rows=section.optJSONArray("rows");
+            if(rows==null||rows.length()==0) a.text(card,"Not reported",15,a.quiet,false);
+            else for(int r=0;r<rows.length();r++) {
+                JSONObject row=rows.getJSONObject(r);
+                a.pair(card,row.optString("label","Reading"),row.optString("value","Not reported"));
+            }
+            if("System & firmware".equals(section.optString("title"))) {
+                a.pair(card,"ASIC model",reading("ASIC model",item,null));
+                a.pair(card,"Mining paused",reading("Mining paused",item,item.optJSONObject("metrics")));
+            }
+            if("Hashrate & performance".equals(section.optString("title"))) {
+                a.pair(card,"Best share",reading("Best share",item,null));
+                a.pair(card,"Blocks",reading("Blocks",item,null));
+            }
+            JSONArray notes=section.optJSONArray("notes");
+            if(notes==null) continue;
+            for(int n=0;n<notes.length();n++) {
+                String note=notes.optString(n,"");
+                if(!note.isEmpty()) a.text(card,note,13,a.quiet,false);
+            }
+        }
+    }
     private static void readings(MainActivity a, String title, String[] labels, JSONObject item, JSONObject metrics) throws JSONException {
         LinearLayout card=a.card();
         heading(a,card,title);

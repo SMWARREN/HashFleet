@@ -22,12 +22,15 @@ compiler=("$SWIFT_USR/bin/swiftc" -target aarch64-unknown-linux-android28 -packa
 # from the two clients whose native networking is not part of this bridge.
 core=(core/PublicReadings.swift "$out/Parsers.swift")
 shared=()
+diagnostics=()
 while read -r digest path; do
     case "$path" in
         ../Sources/HashFleetCore/XMRigAPIClient.swift) cpu=$path ;;
         ../Sources/HashFleetCore/SoloFuryClient.swift) pool=$path ;;
         ../Sources/HashFleetCore/*.swift) core+=("$path") ;;
         ../App/Features/Miner/MinerCompatibilityView.swift) capabilities=$path ;;
+        ../App/Features/Miner/MinerDetailView+Supporting.swift) activepool=$path ;;
+        ../App/Features/Miner/MinerDiagnosticsModel.swift|../App/Features/Miner/MinerDiagnosticsModel+*.swift) diagnostics+=("$path") ;;
         ../App/*.swift) shared+=("$path") ;;
     esac
 done < inputs.sha256
@@ -44,6 +47,15 @@ done < inputs.sha256
     awk '/^enum MinerCapabilityPresentation / {copy=1} copy; copy && /^}/ {exit}' "$capabilities"
 } > "$out/Capabilities.swift"
 shared+=("$out/Capabilities.swift")
+{
+    echo 'import Foundation'
+    echo 'import HashFleetCore'
+    awk '/^struct MinerActivePool: / {copy=1} copy; copy && /^}/ {exit}' "$activepool"
+} > "$out/ActivePool.swift"
+shared+=("$out/ActivePool.swift")
+# The diagnostics model is pinned, unchanged presentation math. Compile it with the bridge
+# so Android rows match Mac labels, units and missing-versus-zero rules.
+shared+=("${diagnostics[@]}")
 shasum -a 256 "${core[@]}" "${shared[@]}" > "$out/shared.sha256"
 "${compiler[@]}" -I "$out" -Xfrontend -import-module -Xfrontend FoundationNetworking -module-name HashFleetCore -emit-module -emit-module-path "$out/HashFleetCore.swiftmodule" \
     -emit-object -o "$out/core.o" "${core[@]}"
