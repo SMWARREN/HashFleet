@@ -1,0 +1,16 @@
+import Foundation
+
+extension MinerAPIClient {
+    package static func decodeInfoResponse(_ data: Data) throws -> MinerInfo {
+        let info = try JSONDecoder().decode(MinerInfo.self, from: data)
+        guard MinerShapeValidator.isValidInfoShape(.object(info.raw)) else {
+            throw MinerAPIError.unrecognizedInfo
+        }
+        return info
+    }
+}
+
+package struct CPUParser {
+    package static func decode(_ data: Data) throws -> MinerInfo {
+        try CPUParser().parseSummary(data)
+    }
