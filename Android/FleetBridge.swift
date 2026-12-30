@@ -80,43 +80,19 @@ enum AndroidFleet {
         case 1:
             let info = try MinerAPIClient.decodeInfoResponse(input)
             return try encoder.encode(Reading(info))
-        case 2:
-            // Numeric private LAN only. No DNS, credentials, arbitrary paths or query strings.
-            let address = String(decoding: input, as: UTF8.self)
-            let device = MinerDevice(name: "", address: address)
-            let url = try device.validatedURL()
-            guard url.scheme == "http", let host = url.host, MinerDevice.isIPAddress(host),
-                  !host.hasSuffix("."), !host.contains(":"),
-                  address == host || url.port.map({ address == "\(host):\($0)" }) == true || address == "\(host):80"
-            else { return nil }
-            let octets = host.split(separator: ".").compactMap { UInt8($0) }
-            guard octets.count == 4, octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1]))
-                || (octets[0] == 192 && octets[1] == 168) else { return nil }
-            return Data((url.absoluteString + MinerEndpoint.info.path).utf8)
-        case 3:
-            let samples = try JSONDecoder().decode([Sample].self, from: input)
-            let rates = samples.compactMap(\.rate), powers = samples.compactMap(\.watts)
-            let rate = rates.reduce(0, +), power = powers.reduce(0, +)
-            let complete = !samples.isEmpty && rates.count == samples.count && powers.count == samples.count
-            return try encoder.encode([
-                "rate": rates.isEmpty ? "No readings" : FleetFormat.hashrateWithUnit(rate),
-                "power": FleetFormat.measurement(powers.isEmpty ? nil : power, unit: "W", decimals: 1),
-                "efficiency": FleetFormat.measurement(complete && rate > 0 && power > 0 ? power / (rate / 1000) : nil,
-                                                      unit: "J/TH", decimals: 1),
-                "coverage": "\(rates.count) of \(samples.count) reporting hashrate  ·  \(powers.count) reporting power"
-            ])
+        case 2: return try validatedInfoURL(input)
+        case 3: return try fleetSummary(input, encoder: encoder)
         case 4:
             let steps = input.first == 1 ? FleetGuidedDemoStep.essentials : FleetGuidedDemoStep.all
             return try encoder.encode(steps.map { ["title": $0.title, "id": $0.id, "screen": $0.screen.rawValue] })
-        case 5:
-            let values = try JSONDecoder().decode([Double].self, from: input)
-            guard values.count == 2 else { return nil }
-            let odds = [1, 7, 30, 365].compactMap { days -> Double? in
-                SoloMiningMath.estimate(hashrateHPS: values[0] * 1e9, difficulty: values[1],
-                                        duration: TimeInterval(days * 86400))?.probabilityAtLeastOne
-            }
-            guard odds.count == 4 else { return nil }
-            return try encoder.encode(odds)
+        case 5: return try soloOdds(input, encoder: encoder)
+        case 6...12: return try minerResponse(operation, input, encoder: encoder)
+        default: return nil
+        }
+    }
+
+    private static func minerResponse(_ operation: Int32, _ input: Data, encoder: JSONEncoder) throws -> Data? {
+        switch operation {
         case 6:
             let entries = try JSONDecoder().decode([MinerScoreboardEntry].self, from: input)
             guard entries.count <= 128 else { return nil }
@@ -129,24 +105,8 @@ enum AndroidFleet {
             return Data("Verified ASIC configuration".utf8)
         case 8:
             let endpoints: [MinerEndpoint] = [.info, .asic, .scoreboard, .theme, .statistics]
-            return try encoder.encode(endpoints.map { ["title": $0.title,"path": $0.path] })
-        case 9:
-            let fields = try JSONDecoder().decode([String: String].self, from: input)
-            guard fields["acknowledged"] == "yes" else { return nil }
-            switch fields["kind"] {
-            case "cooling":
-                guard let target = fields["target"], let value = Int(target), (35...66).contains(value) else { return nil }
-                return try encoder.encode(MinerTuningDraft.coolingPayload(automatic: true, manualSpeed: "", target: target))
-            case "pool":
-                guard let slot = fields["slot"].flatMap(Int.init), let server = fields["server"],
-                      let port = fields["port"], let user = fields["user"],
-                      server.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 46 || $0 == 45 }),
-                      !user.contains(where: { $0.isWhitespace || $0.isNewline }) else { return nil }
-                let draft = MinerTuningPoolDraft(slot: slot, server: server, port: port, user: user,
-                    stratumProtocol: "SV1", replacePassword: false, password: "")
-                return try encoder.encode(draft.payload(replacementAcknowledged: true))
-            default: return nil
-            }
+            return try encoder.encode(endpoints.map { ["title": $0.title, "path": $0.path] })
+        case 9: return try settingsPayload(input, encoder: encoder)
         case 10:
             return Data(MinerTuningPoolDraft.replacementNotice.utf8)
         case 11:
@@ -154,26 +114,88 @@ enum AndroidFleet {
             guard let raw = info["macAddr"]?.stringValue,
                   let mac = FleetScheduledCheckTarget.normalizedMAC(raw) else { return nil }
             return Data(mac.utf8)
-        case 12:
-            // Reuse the original recognizer and unit conversion. Transport is supplied bytes only.
-            let box = SummaryResult()
-            Task.detached {
-                defer { box.done.signal() }
-                let device = MinerDevice(name: "CPU", address: "cpu.invalid", kind: .xmrig)
-                let client = XMRigAPIClient(fixtureDevice: device) { req in
-                    guard let url = req.url, req.httpMethod == "GET", url.path == "/2/summary",
-                          let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
-                    else { throw MinerAPIError.invalidResponse }
-                    return (input, ok)
-                }
-                if let result = try? await client.summary() {
-                    box.value = try? JSONEncoder().encode(Reading(result))
-                }
-            }
-            guard box.done.wait(timeout: .now() + 3) == .success else { return nil }
-            return box.value
+        case 12: return cpuSummary(input)
         default: return nil
         }
+    }
+
+    private static func validatedInfoURL(_ input: Data) throws -> Data? {
+        // Numeric private LAN only. No DNS, credentials, arbitrary paths or query strings.
+        guard let address = String(data: input, encoding: .utf8) else { return nil }
+        let device = MinerDevice(name: "", address: address)
+        let url = try device.validatedURL()
+        guard url.scheme == "http", let host = url.host, MinerDevice.isIPAddress(host),
+              !host.hasSuffix("."), !host.contains(":"),
+              address == host || url.port.map({ address == "\(host):\($0)" }) == true || address == "\(host):80"
+        else { return nil }
+        let octets = host.split(separator: ".").compactMap { UInt8($0) }
+        guard octets.count == 4, octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168) else { return nil }
+        return Data((url.absoluteString + MinerEndpoint.info.path).utf8)
+    }
+
+    private static func fleetSummary(_ input: Data, encoder: JSONEncoder) throws -> Data? {
+        let samples = try JSONDecoder().decode([Sample].self, from: input)
+        let rates = samples.compactMap(\.rate), powers = samples.compactMap(\.watts)
+        let rate = rates.reduce(0, +), power = powers.reduce(0, +)
+        let complete = !samples.isEmpty && rates.count == samples.count && powers.count == samples.count
+        return try encoder.encode([
+            "rate": rates.isEmpty ? "No readings" : FleetFormat.hashrateWithUnit(rate),
+            "power": FleetFormat.measurement(powers.isEmpty ? nil : power, unit: "W", decimals: 1),
+            "efficiency": FleetFormat.measurement(complete && rate > 0 && power > 0 ? power / (rate / 1000) : nil,
+                                                  unit: "J/TH", decimals: 1),
+            "coverage": "\(rates.count) of \(samples.count) reporting hashrate  ·  \(powers.count) reporting power"
+        ])
+    }
+
+    private static func soloOdds(_ input: Data, encoder: JSONEncoder) throws -> Data? {
+        let values = try JSONDecoder().decode([Double].self, from: input)
+        guard values.count == 2 else { return nil }
+        let odds = [1, 7, 30, 365].compactMap { days -> Double? in
+            SoloMiningMath.estimate(hashrateHPS: values[0] * 1e9, difficulty: values[1],
+                                    duration: TimeInterval(days * 86400))?.probabilityAtLeastOne
+        }
+        guard odds.count == 4 else { return nil }
+        return try encoder.encode(odds)
+    }
+
+    private static func settingsPayload(_ input: Data, encoder: JSONEncoder) throws -> Data? {
+        let fields = try JSONDecoder().decode([String: String].self, from: input)
+        guard fields["acknowledged"] == "yes" else { return nil }
+        switch fields["kind"] {
+        case "cooling":
+            guard let target = fields["target"], let value = Int(target), (35...66).contains(value) else { return nil }
+            return try encoder.encode(MinerTuningDraft.coolingPayload(automatic: true, manualSpeed: "", target: target))
+        case "pool":
+            guard let slot = fields["slot"].flatMap(Int.init), let server = fields["server"],
+                  let port = fields["port"], let user = fields["user"],
+                  server.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 46 || $0 == 45 }),
+                  !user.contains(where: { $0.isWhitespace || $0.isNewline }) else { return nil }
+            let draft = MinerTuningPoolDraft(slot: slot, server: server, port: port, user: user,
+                stratumProtocol: "SV1", replacePassword: false, password: "")
+            return try encoder.encode(draft.payload(replacementAcknowledged: true))
+        default: return nil
+        }
+    }
+
+    private static func cpuSummary(_ input: Data) -> Data? {
+        // Reuse the original recognizer and unit conversion. Transport is supplied bytes only.
+        let box = SummaryResult()
+        Task.detached {
+            defer { box.done.signal() }
+            let device = MinerDevice(name: "CPU", address: "cpu.invalid", kind: .xmrig)
+            let client = XMRigAPIClient(fixtureDevice: device) { req in
+                guard let url = req.url, req.httpMethod == "GET", url.path == "/2/summary",
+                      let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else { throw MinerAPIError.invalidResponse }
+                return (input, ok)
+            }
+            if let result = try? await client.summary() {
+                box.value = try? JSONEncoder().encode(Reading(result))
+            }
+        }
+        guard box.done.wait(timeout: .now() + 3) == .success else { return nil }
+        return box.value
     }
 }
 

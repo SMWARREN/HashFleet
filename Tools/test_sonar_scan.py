@@ -32,6 +32,8 @@ class SonarScanTests(unittest.TestCase):
                            'exit "${MOCK_PREFLIGHT_EXIT:-0}"; fi\n'
                            + "exec " + shlex.quote(sys.executable) + ' "$@"')
         self.write_command("sonar-scanner", 'printf "SCANNER_CALLED\\n"; printf "%s\\n" "$@"')
+        self.write_command("bash", 'if [[ "$1" == Android/compile-java.sh && "$2" == --sonar ]]; then '
+                           'echo ANDROID_COMPILE; exit "${MOCK_COMPILE_EXIT:-0}"; fi\nexec /bin/bash "$@"')
         self.environment = dict(os.environ)
         self.environment.update(
             PATH=str(self.bin) + os.pathsep + self.environment.get("PATH", ""),
@@ -58,6 +60,13 @@ class SonarScanTests(unittest.TestCase):
             text=True,
             check=False,
         )
+
+    def test_java_compile_failure_prevents_scan(self):
+        self.environment["MOCK_COMPILE_EXIT"] = "7"
+        result = self.run_scan()
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("ANDROID_COMPILE", result.stdout)
+        self.assertNotIn("SCANNER_CALLED", result.stdout)
 
     def test_absolute_result_bundle_is_passed_project_relative(self):
         result = self.run_scan("-Dsonar.projectVersion=test-fixture")

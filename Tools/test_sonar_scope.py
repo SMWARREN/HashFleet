@@ -21,6 +21,21 @@ def matches(path, patterns):
 
 
 class SonarScopeTests(unittest.TestCase):
+    def test_android_and_windows_scopes(self):
+        config = properties()
+        roots = config["sonar.sources"].split(",")
+        for name in ("Android/FleetBridge.swift", "Android/core/PublicReadings.swift", "Android/MainActivity.java",
+                     "Sources/HashFleetWindows/HashFleetWindows.swift", "App/DesktopShared/WinUI/DesktopAdaptiveGrid.swift"):
+            with self.subTest(path=name):
+                self.assertTrue((ROOT / name).is_file())
+                self.assertTrue(any(name.startswith(root + "/") for root in roots))
+                self.assertFalse(matches(name, config["sonar.test.inclusions"]))
+                self.assertFalse(matches(name, config["sonar.exclusions"]))
+        self.assertIn("Android", config["sonar.tests"].split(","))
+        self.assertTrue(matches("Android/emulator_test.py", config["sonar.test.inclusions"]))
+        self.assertTrue(matches("Android/.build/preview/R.java", config["sonar.exclusions"]))
+        self.assertEqual(config["sonar.java.binaries"], "build/sonar/android/classes")
+
     def test_mixed_website_roots_are_available_to_both_classifiers(self):
         config = properties()
         for root in ("website/src", "website/Tools"):

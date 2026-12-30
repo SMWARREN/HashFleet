@@ -7,19 +7,10 @@ platform="$ANDROID_HOME/platforms/android-36/android.jar"
 mkdir -p .build
 out=$(mktemp -d "$PWD/.build/preview.XXXXXXXX")
 bash native.sh "$out"
-assets=../App/Resources/Assets.xcassets
-mkdir -p "$out"/{res/drawable-nodpi,classes,assets}
-if [[ -d res ]]; then cp -R res/. "$out/res/"; fi
-cp "$assets/AppIcon.appiconset/AppIconLight.png" "$out/res/drawable-nodpi/icon.png"
-cp "$assets/MinerFans.imageset/miner-fans@3x.png" "$out/res/drawable-nodpi/fans.png"
-cp ../LICENSE "$out/assets/HashFleet.txt"
+mkdir -p "$out/assets"
 cp "$SWIFT_USR/share/swift/LICENSE.txt" "$out/assets/Swift.txt"
 cp "$ANDROID_NDK_HOME/NOTICE" "$out/assets/AndroidNDK.txt"
-"$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -A "$out/assets" \
-    --java "$out" -o "$out/base.apk" "$out/res.zip"
-"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$tools/core-lambda-stubs.jar:$platform" \
-    -d "$out/classes" "$out/app/hashfleet/preview/R.java" ./*.java
+bash compile-java.sh "$out"
 "$tools/d8" --lib "$platform" --min-api 28 --release --output "$out" "$out"/classes/app/hashfleet/preview/*.class
 cd "$out"
 zip -q -9 base.apk classes.dex lib/arm64-v8a/*.so
