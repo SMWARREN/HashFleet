@@ -33,3 +33,8 @@ bbb6261f66d4e794cece74ab95defe4451cfe1c5f075c9a57ddac5380d1f3402  ../App/Resourc
 723c9988444134080e16d9b2d4d4b0b9e292b5d0c3e935533411e67466d38779  ../App/Design/MiningDifficultyFormat.swift
 17b07d6d36ed8d9bf4631d3867019e5913e31fcfc9801ad14e76bc6bd8564b78  ../App/Features/Miner/SoloPoolPreset.swift
 6347ccc425419481d284a9be3927d302f7972ec3b8b588b139c1c8f03b8ee092  ../App/Features/Miner/MinerCompatibilityView.swift
+b000f504bf60cc544a0d670768e33fa08435ab8d6d9d4b741f1eb57b56607ad6  ../App/Features/Miner/MinerDetailView+Supporting.swift
+8a0c375806889f0c328a6c97ae735b1dfbb6c8eb3b139b9d0e340c87855b077d  ../App/Features/Miner/MinerDiagnosticsModel.swift
+7b35186155564853887570b9e5f8d8ccf75032f10c59ef31affec5b367ebe54a  ../App/Features/Miner/MinerDiagnosticsModel+Formatting.swift
+b257dacdb9625666a3367ddf658dff3079a2a292cf30de8099b515182fe0dda3  ../App/Features/Miner/MinerDiagnosticsModel+Insights.swift
+6e3a731c60da75965c9d83440d056736e18c09918f298905c02c3d5fc879f9fe  ../App/Features/Miner/MinerDiagnosticsModel+Parsing.swift

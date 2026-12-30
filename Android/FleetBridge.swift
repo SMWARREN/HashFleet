@@ -15,6 +15,7 @@ private struct Reading: Encodable {
     let rate: Double?
     let watts: Double?
     let metrics: [String: String]
+    let sections: [DiagnosticSection]
     let trend: [Double]
     let temp, vrTemp, fan, uptime: Double?
     let accepted, rejected, blocks: Int?
@@ -62,6 +63,117 @@ private struct Reading: Encodable {
             "Accepted": count("sharesAccepted"), "Rejected": count("sharesRejected"),
             "Mining paused": info["miningPaused"]?.boolValue.map { $0 ? "Yes" : "No" } ?? "Not reported"
         ]
+        sections = AndroidDiagnostics.sections(for: info)
+    }
+}
+
+/// Mac diagnostic rows for electrical, thermal and performance. Labels, units and the
+/// missing-versus-zero policy come from the pinned MinerDiagnosticsModel. Secrets stay out.
+struct DiagnosticRow: Encodable {
+    let label: String
+    let value: String
+}
+
+struct DiagnosticSection: Encodable {
+    let title: String
+    let rows: [DiagnosticRow]
+    let notes: [String]
+}
+
+enum AndroidDiagnostics {
+    static func sections(for info: MinerInfo) -> [DiagnosticSection] {
+        let model = MinerDiagnosticsModel(info: info)
+        return [
+            electrical(model.electrical),
+            thermal(model.thermal),
+            performance(model)
+        ]
+    }
+
+    private static func electrical(_ clocks: MinerDiagnosticsModel.ElectricalAndClocks) -> DiagnosticSection {
+        DiagnosticSection(
+            title: "Electrical & clocks",
+            rows: [
+                row("Frequency (configured)", MinerDiagnosticsModel.formatFrequency(clocks.configuredFrequencyMHz)),
+                row("Frequency (measured)", MinerDiagnosticsModel.formatFrequency(clocks.actualFrequencyMHz)),
+                row("Core voltage (configured)", MinerDiagnosticsModel.formatMillivolts(clocks.configuredCoreVoltageMV)),
+                row("Core voltage (measured)", MinerDiagnosticsModel.formatMillivolts(clocks.actualCoreVoltageMV)),
+                row("Board input voltage", MinerDiagnosticsModel.formatMillivolts(clocks.inputVoltageMV)),
+                row("Nominal board voltage", MinerDiagnosticsModel.formatVolts(clocks.nominalVoltageV)),
+                row("Regulator current (DC)", MinerDiagnosticsModel.formatMilliamps(clocks.currentMilliamps)),
+                row("Power draw", MinerDiagnosticsModel.formatWatts(clocks.powerWatts)),
+                row("Est. daily energy", MinerDiagnosticsModel.formatEnergyKWhPerDay(clocks.dailyEnergyEstimateKWh)),
+                row(
+                    "Reported efficiency",
+                    clocks.efficiencyJoulesPerTerahash.map {
+                        "\($0.formatted(.number.precision(.fractionLength(1)))) J/TH"
+                    } ?? "Not reported"
+                )
+            ],
+            notes: [
+                MinerDiagnosticsModel.ElectricalAndClocks.energyEstimateDisclaimer,
+                MinerDiagnosticsModel.ElectricalAndClocks.mainsCurrentDisclaimer
+            ]
+        )
+    }
+
+    private static func thermal(_ cooling: MinerDiagnosticsModel.ThermalAndCooling) -> DiagnosticSection {
+        var rows = [
+            row("Primary chip temp", MinerDiagnosticsModel.formatTemperature(cooling.primaryChipTempCelsius)),
+            row(
+                "Secondary chip temp",
+                cooling.isSecondaryTempAvailable
+                    ? MinerDiagnosticsModel.formatTemperature(cooling.secondaryChipTempCelsius)
+                    : "Not reported / unavailable"
+            ),
+            row(
+                "VR / regulator temp",
+                cooling.isVRTempAvailable
+                    ? MinerDiagnosticsModel.formatTemperature(cooling.vrTempCelsius)
+                    : "Not reported / unavailable"
+            ),
+            row("Fan speed (control)", MinerDiagnosticsModel.formatPercentage(cooling.fanSpeedPercent, decimals: 0)),
+            row("Primary fan speed", MinerDiagnosticsModel.formatFanRPM(cooling.fan1RPM)),
+            row(
+                "Secondary fan speed",
+                cooling.isFan2Available
+                    ? MinerDiagnosticsModel.formatFanRPM(cooling.fan2RPM)
+                    : "Not reported / unavailable"
+            )
+        ]
+        if let target = cooling.targetTempCelsius {
+            rows.append(row("Target temperature", MinerDiagnosticsModel.formatTemperature(target)))
+        }
+        if let minFan = cooling.minFanSpeedPercent {
+            rows.append(row("Minimum fan speed", MinerDiagnosticsModel.formatPercentage(minFan, decimals: 0)))
+        }
+        return DiagnosticSection(title: "Thermal & cooling", rows: rows, notes: [])
+    }
+
+    private static func performance(_ model: MinerDiagnosticsModel) -> DiagnosticSection {
+        let hashrate = model.hashrate
+        var rows = [
+            row("Hashrate (current)", MinerDiagnosticsModel.formatHashrate(hashrate.currentHashrateGHs)),
+            row("Hashrate (1m avg)", MinerDiagnosticsModel.formatHashrate(hashrate.hashrate1mGHs)),
+            row("Hashrate (10m avg)", MinerDiagnosticsModel.formatHashrate(hashrate.hashrate10mGHs)),
+            row("Hashrate (1h avg)", MinerDiagnosticsModel.formatHashrate(hashrate.hashrate1hGHs))
+        ]
+        if let trend = model.hashrateTrend {
+            rows.append(row("Recent trend", trend.title))
+        }
+        rows += [
+            row("Expected hashrate", MinerDiagnosticsModel.formatHashrate(hashrate.expectedHashrateGHs)),
+            row("ASIC error rate", MinerDiagnosticsModel.formatPercentage(hashrate.asicErrorPercentage)),
+            row("Rejected share rate", MinerDiagnosticsModel.formatPercentage(hashrate.rejectedSharePercentage)),
+            row("Shares accepted", hashrate.sharesAccepted.map { "\($0.formatted())" } ?? "Not reported"),
+            row("Shares rejected", hashrate.sharesRejected.map { "\($0.formatted())" } ?? "Not reported"),
+            row("Shares pending (SV2)", hashrate.sharesPending.map { "\($0.formatted())" } ?? "0 (SV1 or synced)")
+        ]
+        return DiagnosticSection(title: "Hashrate & performance", rows: rows, notes: model.attentionNotes)
+    }
+
+    private static func row(_ label: String, _ value: String) -> DiagnosticRow {
+        DiagnosticRow(label: label, value: value)
     }
 }
 
