@@ -3,8 +3,7 @@ import UWP
 import WinUI
 
 extension MinerDiagnosticsView {
-    // Native navigation hosts the three complete sections compiled from the Mac source.
-    // Pool and system are private in the outer SwiftUI screen, not in the shared extension.
+    // WinUI hosts three sections from the original extension and two pinned declarations.
     func readings() -> Grid {
         let sidebar = StackPanel()
         sidebar.spacing = 8
@@ -14,7 +13,9 @@ extension MinerDiagnosticsView {
         let entries = [
             ("electrical", "Electrical & clocks", clocksAndElectricalSection.native),
             ("thermal", "Thermal & cooling", thermalAndCoolingSection.native),
-            ("performance", "Hashrate & performance", hashrateAndPerformanceSection.native)
+            ("performance", "Hashrate & performance", hashrateAndPerformanceSection.native),
+            ("pool", "Pool & connection", poolReadings.native),
+            ("system", "System & firmware", systemReadings.native)
         ]
         let buttons = entries.map { entry in
             let button = WinUI.Button()
