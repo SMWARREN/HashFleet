@@ -62,9 +62,20 @@ final class MinerTools {
             readings(a,"Hashrate & performance",new String[]{"Frequency","Best share","Blocks"},item,metrics);
             return;
         }
+        // Mirror the desktop's category picker on a phone. Keep a single-scroll
+        // option, but don't bury the review actions below five expanded groups.
+        LinearLayout[] cards = new LinearLayout[sections.length()];
+        String[] names = new String[cards.length + 1];
+        names[cards.length] = "All readings";
+        Button picker = new Button(a);
+        picker.setAllCaps(false);
+        picker.setMinHeight(a.dp(48));
+        a.body.addView(picker, -1, -2);
         for(int i=0;i<sections.length();i++) {
             JSONObject section=sections.getJSONObject(i);
+            names[i] = section.optString("title", "Readings");
             LinearLayout card=a.card();
+            cards[i] = card;
             heading(a,card,section.optString("title","Readings"));
             JSONArray rows=section.optJSONArray("rows");
             if(rows==null||rows.length()==0) a.text(card,"Not reported",15,a.quiet,false);
@@ -87,7 +98,23 @@ final class MinerTools {
                 if(!note.isEmpty()) a.text(card,note,13,a.quiet,false);
             }
         }
+        showCategory(picker, cards, names, 0);
+        picker.setOnClickListener(view -> new AlertDialog.Builder(a).setTitle("Readings")
+            .setSingleChoiceItems(names, (Integer) picker.getTag(), (dialog, selected) -> {
+                showCategory(picker, cards, names, selected);
+                dialog.dismiss();
+            }).setNegativeButton("Cancel", null).show());
     }
+
+    private static void showCategory(Button picker, LinearLayout[] cards, String[] names, int selected) {
+        picker.setTag(selected);
+        picker.setText("Readings: " + names[selected]);
+        for (int i = 0; i < cards.length; i++) {
+            boolean visible = selected == cards.length || selected == i;
+            cards[i].setVisibility(visible ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+    }
+
     private static void readings(MainActivity a, String title, String[] labels, JSONObject item, JSONObject metrics) throws JSONException {
         LinearLayout card=a.card();
         heading(a,card,title);
