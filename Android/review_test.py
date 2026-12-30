@@ -62,6 +62,8 @@ with http.server.HTTPServer(('127.0.0.1',0),Device) as server:
     tap(address)
     shell('input swipe 540 1850 540 430 350')
     tap('Miner settings & diagnostics')
+    # The diagnostics cards precede the review controls on a phone.
+    shell('input swipe 540 1750 540 950 350')
     for mode in ['cancel','stale','allow']:
         tap('Review automatic cooling')
         tap('Target',True)

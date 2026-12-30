@@ -90,12 +90,14 @@ final class Review {
                 if(!identity.equals(verify())) throw new IOException();
                 java.util.concurrent.FutureTask<Boolean> check=new java.util.concurrent.FutureTask<>(this::current);
                 owner.runOnUiThread(check);
-                if(!check.get(2,java.util.concurrent.TimeUnit.SECONDS)) throw new IOException();
+                if (!check.get(2, java.util.concurrent.TimeUnit.SECONDS) || Thread.currentThread().isInterrupted()) {
+                    throw new IOException();
+                }
                 URL url=new URL(Fleet.endpoint(host),path);
-                HttpURLConnection c=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
+                HttpURLConnection c = Fleet.open(url);
                 try {
                     byte[] bytes=payload.getBytes(StandardCharsets.UTF_8);
-                    c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setUseCaches(false);c.setInstanceFollowRedirects(false);
+                    c.setReadTimeout(5000);
                     c.setRequestMethod(verb);c.setRequestProperty("Content-Type","application/json");
                     c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
                     message="Outcome unknown. Check the miner before doing anything else.";
@@ -103,7 +105,9 @@ final class Review {
                     int status=c.getResponseCode();
                     message=status>=200 && status<300 ? "Request accepted. Verify settings on the device." : "Device returned HTTP "+status+". Check settings before retrying.";
                 } finally {c.disconnect();}
-            } catch(Exception ignored) { /* Do not expose sensitive device details or retry. */ }
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+            } catch (Exception ignored) { /* Do not expose sensitive device details or retry. */ }
             String result=message;
             owner.runOnUiThread(()->{owner.checking=false;if(owner.active)owner.toast(result);});
         });

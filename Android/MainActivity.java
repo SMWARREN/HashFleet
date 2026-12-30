@@ -72,8 +72,8 @@ public final class MainActivity extends Activity {
             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
 
-    @Override public void onStart() { super.onStart(); Checks.foregroundEpoch++; Checks.visible++; active = true; latest.clear(); refresh(); }
-    @Override public void onStop() { Checks.visible--; lifecycle++; Discovery.stop(this); active = false; cancel(); super.onStop(); }
+    @Override public void onStart() { super.onStart(); Checks.window.activityStarted(); active = true; latest.clear(); refresh(); }
+    @Override public void onStop() { Checks.window.activityStopped(); lifecycle++; Discovery.stop(this); active = false; cancel(); super.onStop(); }
     @Override public void onDestroy() { workers.shutdownNow(); super.onDestroy(); }
     @Override public void onSaveInstanceState(Bundle b) { b.putInt("detail", selected); b.putString("page",page); super.onSaveInstanceState(b); }
     @Override public void onBackPressed() {

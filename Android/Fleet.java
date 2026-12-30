@@ -51,11 +51,27 @@ final class Fleet {
         return result;
     }
 
-    static byte[] get(URL url) throws IOException {
+    // AxeOS uses HTTP. Recheck the final destination after resolving any relative path,
+    // using the same private IPv4 validator as discovery and manual entry.
+    static HttpURLConnection open(URL url) throws IOException {
+        if (url.getUserInfo() != null) throw new IOException("Credentials in URL");
+        if ("http".equals(url.getProtocol())) {
+            URL miner = endpoint(url.getAuthority());
+            if (!miner.getHost().equals(url.getHost()) || miner.getPort() != url.getPort()) {
+                throw new IOException("Unexpected miner address");
+            }
+        } else if (!"https".equals(url.getProtocol())) {
+            throw new IOException("Unsupported protocol");
+        }
         HttpURLConnection request = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
         request.setInstanceFollowRedirects(false);
         request.setUseCaches(false);
         request.setConnectTimeout(3000);
+        return request;
+    }
+
+    static byte[] get(URL url) throws IOException {
+        HttpURLConnection request = open(url);
         request.setReadTimeout(4000);
         request.setRequestMethod("GET");
         final int limit = 1024 * 1024;

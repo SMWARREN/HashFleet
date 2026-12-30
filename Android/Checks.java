@@ -7,15 +7,15 @@ import android.os.*;
 import org.json.*;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** A single, optional read-only job. Nothing is restored automatically after reboot. */
 public final class Checks extends JobService {
     private static final int ID = 3412;
     private static final String TOKEN = "scheduled", PINS = "checkPins";
-    static volatile int visible;
-    static volatile long foregroundEpoch;
+    static final CheckWindow window = new CheckWindow();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile Thread worker;
+    private final AtomicReference<Thread> worker = new AtomicReference<>();
 
     static void disable(MainActivity a) {
         a.prefs.edit().remove(TOKEN).remove(PINS).apply();
@@ -73,26 +73,26 @@ public final class Checks extends JobService {
         });
     }
 
-    private boolean authorized(SharedPreferences p, String token, long epoch, Thread owner) {
-        return visible == 0 && epoch == foregroundEpoch && worker == owner && !owner.isInterrupted()
+    private boolean authorized(SharedPreferences p, String token, Object interval, Thread owner) {
+        return interval != null && interval == window.current() && worker.get() == owner && !owner.isInterrupted()
             && token.equals(p.getString(TOKEN,null)) && !p.getBoolean("demo",true);
     }
 
     @Override public boolean onStartJob(JobParameters job) {
         String token = job.getExtras().getString(TOKEN);
-        if (token == null || visible != 0 || worker != null) return false;
+        Object interval = window.current();
+        if (token == null || interval == null) return false;
         SharedPreferences p = getSharedPreferences("local",MODE_PRIVATE);
-        long epoch = foregroundEpoch;
-        worker = new Thread(() -> {
+        Thread next = new Thread(() -> {
             Thread owner = Thread.currentThread();
             try {
-                if (!authorized(p,token,epoch,owner)) return;
+                if (!authorized(p, token, interval, owner)) return;
                 JSONObject pins = new JSONObject(p.getString(PINS,"{}"));
                 JSONArray roster = new JSONArray(p.getString("hosts","[]"));
                 for (int i=0; i<roster.length(); i++) {
                     String host = roster.getString(i), pin = pins.optString(host, "");
                     if (pin.isEmpty() || p.getBoolean("cpu:"+host,false)) continue;
-                    if (!authorized(p,token,epoch,owner)) return;
+                    if (!authorized(p, token, interval, owner)) return;
                     JSONObject reading;
                     try {
                         reading = Fleet.read(host,false,pin);
@@ -101,23 +101,23 @@ public final class Checks extends JobService {
                     } catch (IOException | JSONException unavailable) { reading = new JSONObject(); }
                     JSONObject result = reading;
                     main.post(() -> {
-                        if (authorized(p,token,epoch,owner)) Journal.recordVerified(this,host,result);
+                        if (authorized(p, token, interval, owner)) Journal.recordVerified(this,host,result);
                     });
                 }
             } catch (JSONException invalidRoster) { /* Never probe a fallback address. */ }
             finally {
                 main.post(() -> {
-                    if (worker == owner) { worker = null; jobFinished(job,false); }
+                    if (worker.compareAndSet(owner, null)) jobFinished(job, false);
                 });
             }
         },"FleetCheck");
-        worker.start();
+        if (!worker.compareAndSet(null, next)) return false;
+        next.start();
         return true;
     }
 
     @Override public boolean onStopJob(JobParameters job) {
-        Thread current = worker;
-        worker = null;
+        Thread current = worker.getAndSet(null);
         if (current != null) current.interrupt();
         return false;
     }
