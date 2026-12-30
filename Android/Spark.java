@@ -2,53 +2,62 @@ package app.hashfleet.preview;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.view.View;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Small hashrate or power line. Null and missing points break the line instead of becoming zero. */
+/** Windowed readings use elapsed time; the archive's ordered daily buckets keep equally spaced dates. */
 final class Spark extends View {
-    private final JSONArray points;
-    private final String key;
+    private final double[] values, positions;
+    private final boolean[] connected;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
 
     Spark(MainActivity activity, JSONArray points, String key) {
+        this(activity, points, key, 0, 0);
+    }
+
+    Spark(MainActivity activity, JSONArray points, String key, long start, long end) {
         super(activity);
-        this.points = points;
-        this.key = key;
+        int length = points.length();
+        values = new double[length];
+        positions = new double[length];
+        connected = new boolean[length];
+        long previousTime = 0;
+        int count = 0;
+        for (int i = 0; i < length; i++) {
+            JSONObject point = points.optJSONObject(i);
+            values[i] = HistorySeries.value(point, key);
+            long time = point == null ? 0 : point.optLong("observed", 0);
+            positions[i] = end > start ? (time - start) / (double) (end - start)
+                : length == 1 ? 0.5 : (double) i / (length - 1);
+            connected[i] = i > 0 && Double.isFinite(values[i - 1])
+                && (time == 0 || (time >= previousTime && time - previousTime <= 120_000L));
+            previousTime = time;
+            if (!Double.isFinite(values[i])) continue;
+            low = Math.min(low, values[i]);
+            high = Math.max(high, values[i]);
+            count++;
+        }
         stroke.setColor(activity.accent);
         stroke.setStrokeWidth(activity.dp(2));
-        stroke.setStyle(Paint.Style.STROKE);
-        setContentDescription(points.length() + " " + key + " readings");
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        setContentDescription(count + " " + key + " readings");
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        double high = 0, low = Double.MAX_VALUE;
-        int count = 0;
-        for (int i = 0; i < points.length(); i++) {
-            JSONObject point = points.optJSONObject(i);
-            if (point == null || !point.has(key) || point.isNull(key)) continue;
-            double value = point.optDouble(key, Double.NaN);
-            if (!Double.isFinite(value) || value < 0) continue;
-            high = Math.max(high, value);
-            low = Math.min(low, value);
-            count++;
+        super.onDraw(canvas);
+        float pad = stroke.getStrokeWidth();
+        float width = Math.max(0, getWidth() - 2 * pad), height = Math.max(0, getHeight() - 2 * pad);
+        float lastX = 0, lastY = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (!Double.isFinite(values[i])) continue;
+            float x = pad + (float) positions[i] * width;
+            float y = high == low ? getHeight() / 2f : pad + (float) ((high - values[i]) / (high - low)) * height;
+            if (connected[i]) canvas.drawLine(lastX, lastY, x, y, stroke);
+            canvas.drawCircle(x, y, pad, stroke); // Isolated observations are visible, including zero.
+            lastX = x;
+            lastY = y;
         }
-        if (count < 2) return;
-        Path path = new Path();
-        boolean start = true;
-        int width = getWidth(), height = getHeight();
-        float pad = height * 0.12f;
-        for (int i = 0; i < points.length(); i++) {
-            JSONObject point = points.optJSONObject(i);
-            double value = point == null ? Double.NaN : point.optDouble(key, Double.NaN);
-            if (!Double.isFinite(value) || value < 0) { start = true; continue; }
-            float x = points.length() == 1 ? width / 2f : (float) i * width / (points.length() - 1);
-            float y = high == low ? height / 2f : pad + (float) ((high - value) / (high - low)) * (height - pad * 2);
-            if (start) path.moveTo(x, y); else path.lineTo(x, y);
-            start = false;
-        }
-        canvas.drawPath(path, stroke);
     }
 }

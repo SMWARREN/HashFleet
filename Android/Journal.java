@@ -47,6 +47,7 @@ public final class Journal {
         JSONObject sample = sample(item, now);
         if (sample != null) {
             Archive.save(activity,host,sample);
+            miner.hours.add(sample, System.currentTimeMillis());
             miner.samples.add(sample);
             while (miner.samples.size() > SAMPLE_LIMIT) miner.samples.remove(0);
         }
@@ -110,27 +111,49 @@ public final class Journal {
         if (activity == null) return;
         String name = activity.nameAt(index);
         JSONArray points = samples(activity, index);
-        activity.text(activity.body, name, 28, activity.ink, true);
+        activity.text(activity.body, name, 28, activity.ink, true).setAccessibilityHeading(true);
         activity.text(activity.body, activity.demo
             ? "Sample trend. Nothing is saved from the demo."
             : points.length() + " saved readings on this phone", 14, activity.accent, true);
+        long now = System.currentTimeMillis();
+        HistoryPanel.trend(activity, points, activity.isCPU(index), now);
+        activityStrip(activity, index, points, now);
+        Archive.controls(activity,index,points);
         if (points.length() == 0) {
-            activity.text(activity.card(), "No saved history yet. A reading is kept only after a successful check.", 16, activity.ink, false);
+            activity.text(activity.card(), activity.demo ? "No sample readings." : "No saved history yet. A reading is kept only after a successful check.", 16, activity.ink, false);
             return;
         }
-        android.widget.LinearLayout card = activity.card();
-        card.addView(new Spark(activity, points, "rate"), -1, activity.dp(92));
-        activity.text(card, activity.demo ? "Sample hashrate. Not a saved log." : "Hashrate, oldest to newest. Gaps are missing checks.", 13, activity.quiet, false);
         summarize(activity, points, activity.isCPU(index));
-        Archive.controls(activity,index,points);
         int shown = Math.min(points.length(), 8);
         android.widget.LinearLayout list = activity.card();
+        activity.text(list, "Latest readings", 17, activity.ink, true).setAccessibilityHeading(true);
         for (int i = points.length() - 1; i >= points.length() - shown; i--) {
             JSONObject point = points.optJSONObject(i);
             if (point == null) continue;
             activity.pair(list, clock(point.optLong("observed")),
                 activity.isCPU(index) && point.has("rate") ? Archive.rate(point.optDouble("rate"),true) : number(point, "rate", " GH/s") + "  " + number(point, "watts", " W") + "  " + number(point, "temp", " C"));
         }
+    }
+
+    /** Adds the same 24-hour card to miner detail without navigating or starting a check. */
+    public static void activityStrip(MainActivity activity, int index) {
+        if (activity == null || index < 0 || index >= (activity.demo ? activity.samples.length() : activity.hosts.size())) return;
+        JSONArray points = activity.demo ? samples(activity, index) : null;
+        activityStrip(activity, index, points, System.currentTimeMillis());
+    }
+
+    private static void activityStrip(MainActivity activity, int index, JSONArray points, long now) {
+        HistoryHours hours;
+        if (activity.demo) {
+            hours = new HistoryHours();
+            for (int i = 0; i < points.length(); i++) {
+                JSONObject sample = points.optJSONObject(i);
+                if (sample != null) hours.add(sample, now);
+            }
+        } else {
+            hours = Store.load(activity).miner(activity.hosts.get(index)).hours;
+        }
+        HistoryPanel.activity(activity, hours.window(now), now, activity.isCPU(index));
     }
 
     public static void achievements(MainActivity activity) {
@@ -255,6 +278,7 @@ public final class Journal {
             if (point.has("blocks")) blocks = Math.max(blocks, point.optInt("blocks", -1));
         }
         android.widget.LinearLayout card = activity.card();
+        activity.text(card, "All retained readings", 17, activity.ink, true).setAccessibilityHeading(true);
         activity.pair(card, "Average hashrate", rates == 0 ? "Not reported" : Archive.rate(rate / rates,cpu));
         activity.pair(card, "Average power", powers == 0 ? "Not reported" : trim(watts / powers) + " W");
         activity.pair(card, "Average chip", temps == 0 ? "Not reported" : trim(temp / temps) + " C");
@@ -392,6 +416,7 @@ public final class Journal {
     }
 
     static final class Miner {
+        final HistoryHours hours = new HistoryHours();
         final List<JSONObject> samples = new ArrayList<>();
         boolean seen, wasLive, powerHot, powerSeen, tempHot, tempSeen;
         long lastSeen, tempAlertAt, powerAlertAt;
@@ -403,6 +428,7 @@ public final class Journal {
             JSONArray rows = new JSONArray();
             for (JSONObject sample : samples) rows.put(sample);
             item.put("samples", rows);
+            item.put("hours", hours.encode());
             item.put("seen", seen);
             item.put("live", wasLive);
             item.put("tempSeen", tempSeen);
@@ -426,6 +452,14 @@ public final class Journal {
             if (rows != null) for (int i = 0; i < rows.length() && miner.samples.size() < SAMPLE_LIMIT; i++) {
                 JSONObject sample = rows.optJSONObject(i);
                 if (sample != null && sample.has("observed")) miner.samples.add(sample);
+            }
+            long now = System.currentTimeMillis();
+            JSONArray hours = item.optJSONArray("hours");
+            if (hours == null) {
+                // Legacy journals have no aggregates. Seed once using only retained observations.
+                for (JSONObject sample : miner.samples) miner.hours.add(sample, now);
+            } else {
+                miner.hours.restore(hours, now);
             }
             miner.seen = item.optBoolean("seen");
             miner.wasLive = item.optBoolean("live");
