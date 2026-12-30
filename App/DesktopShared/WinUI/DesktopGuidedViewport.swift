@@ -296,12 +296,15 @@ final class DesktopGuidedNativeHost: NSView {
         revealTask = Task { @MainActor [weak self] in
             for delay in [0, 40, 120] {
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
-                guard let self, let target = self.validTarget() else {
-                    if !Task.isCancelled { self?.revealTask = nil }
-                    return
-                }
+                guard let self, !Task.isCancelled else { return }
                 self.layoutSubtreeIfNeeded()
                 self.restrictedPage.layoutSubtreeIfNeeded()
+                // The page may still be hidden during its first layout. Keep the
+                // overlay inactive and use the remaining bounded reveal attempts.
+                guard let target = self.validTarget() else {
+                    self.present(nil)
+                    continue
+                }
                 if let scroll = target.enclosingScrollView, scroll.isDescendant(of: self.restrictedPage),
                    let document = scroll.documentView {
                     var region = target.convert(target.bounds, to: document)

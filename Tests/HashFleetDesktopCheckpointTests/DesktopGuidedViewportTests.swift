@@ -33,6 +33,26 @@ struct DesktopGuidedViewportTests {
         #expect(FleetTourGeometry.clippedTarget(partlyVisible, outset: 0, in: .infinite) == nil)
     }
 
+    @Test func spotlightRecoversWhenPageIsHiddenDuringFirstLayout() async throws {
+        let mounted = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
+            targetID: "guide.sample", actionTitle: "Sample", isInteractive: false, action: {},
+            content: { SampleButtons(duplicate: false, rawAction: {}) }
+        ))
+        mounted.layout(width: 480, height: 260)
+        let host = try #require(find("tour.spotlight", in: mounted.root))
+        let sample = try #require(find("fixture.sample", in: host))
+        var page = sample as NSView
+        while let parent = page.superview, parent !== host { page = parent }
+        try #require(page.superview === host)
+        page.isHidden = true
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(find("tour.highlight", in: host)?.isHidden == true)
+        page.isHidden = false
+        let highlight = try await requireVisible("tour.highlight", in: host)
+        #expect(highlight.frame == sample.convert(sample.bounds, to: host))
+    }
+
     @Test func onlyTheMeasuredOverlayActionRunsAndStaleGeometryCannotReplay() async throws {
         var rawActivations = 0
         var guideActivations = 0
