@@ -1,0 +1,58 @@
+import Foundation
+import ReportCore
+
+/// A saved fleet is never overlaid on the sample or loopback settings session.
+/// Opening, selecting, sorting and renaming entries are entirely offline.
+final class RosterWorkspace {
+    var roster: LocalRoster
+    var selectedID: UUID?
+    var readings: [UUID: LocalReading] = [:]
+    var histories: [UUID: SimulatorHistory] = [:]
+    var selection: LocalRoster.Entry? { roster.entries.first { $0.id == selectedID } }
+    var current: LocalReading? { selectedID.flatMap { readings[$0] } }
+    var scopeLabel: String { roster.scope == .privateLAN ? "Private network" : "Loopback test" }
+
+    init() throws {
+        let arguments = CommandLine.arguments
+        if let flag = arguments.firstIndex(of: "--roster-fixture") {
+            guard let token = arguments.dropFirst(flag + 1).first, let id = UUID(uuidString: token) else {
+                throw RosterError.storage
+            }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("HashFleet-test-" + id.uuidString)
+                .appendingPathComponent("miners.json")
+            roster = try LocalRoster(file: file, scope: .loopbackFixture)
+        } else {
+            guard let folder = ProcessInfo.processInfo.environment["LOCALAPPDATA"], !folder.isEmpty else { throw RosterError.storage }
+            let file = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("HashFleet").appendingPathComponent("miners-v1.json")
+            roster = try LocalRoster(file: file, scope: .privateLAN)
+        }
+        selectedID = roster.entries.first?.id
+    }
+
+    func record(_ reading: LocalReading, for entry: LocalRoster.Entry) {
+        readings[entry.id] = reading
+        histories[entry.id, default: SimulatorHistory()].record(reading.info, observedAt: reading.observedAt)
+        selectedID = entry.id
+    }
+
+    func remove(_ entry: LocalRoster.Entry) throws {
+        try roster.remove(entry.id)
+        readings[entry.id] = nil
+        histories[entry.id] = nil
+        selectedID = roster.entries.first?.id
+    }
+
+    func visible(search: String, order: PreviewFleet.Sort) -> [LocalRoster.Entry] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = roster.entries.filter {
+            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.baseURL.absoluteString.contains(query)
+        }
+        func value(_ item: LocalRoster.Entry, _ key: String) -> Double { readings[item.id]?.info[key]?.doubleValue ?? -1 }
+        switch order {
+        case .original: return matches
+        case .name: return matches.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .rate: return matches.sorted { value($0, "hashRate") > value($1, "hashRate") }
+        case .temperature: return matches.sorted { value($0, "temp") > value($1, "temp") }
+        }
+    }
+}

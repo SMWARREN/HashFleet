@@ -10,11 +10,24 @@ extension MinerDashboard {
     func installNavigator() {
         let sidebar = StackPanel()
         sidebar.spacing = 8
-        sidebar.children.append(Text("Demo fleet · \(fleet.miners.count) miners").fleetFont(.subheadline, weight: .semibold)
-            .accessibilityAddTraits(.isHeader).native)
-        let rate = FleetReportSnapshot.formattedHashrate(fleet.hashrate)
-        let power = FleetFormat.measurement(fleet.watts, unit: "W", decimals: 1)
-        sidebar.children.append(Text("\(rate) · \(power)").fleetFont(.headline).monospacedDigit().native)
+        if let saved {
+            sidebar.children.append(Text("My miners · \(saved.roster.entries.count) saved").fleetFont(.subheadline, weight: .semibold)
+                .accessibilityAddTraits(.isHeader).native)
+            sidebar.children.append(control("Add miner", "roster.add", primary: true) { $0.editLocal(nil) })
+            sidebar.children.append(control("Back to demo", "roster.demo") { owner in
+                owner.saved = nil
+                owner.search = ""
+                owner.order = .original
+                owner.overview()
+            })
+        } else {
+            sidebar.children.append(Text("Demo fleet · \(fleet.miners.count) miners").fleetFont(.subheadline, weight: .semibold)
+                .accessibilityAddTraits(.isHeader).native)
+            sidebar.children.append(control("My miners", "roster.open") { $0.openRoster() })
+            let rate = FleetReportSnapshot.formattedHashrate(fleet.hashrate)
+            let power = FleetFormat.measurement(fleet.watts, unit: "W", decimals: 1)
+            sidebar.children.append(Text("\(rate) · \(power)").fleetFont(.headline).monospacedDigit().native)
+        }
         let filter = TextBox()
         filter.placeholderText = "Find a miner"
         filter.text = search
@@ -46,10 +59,14 @@ extension MinerDashboard {
         refreshList(rows)
         sidebar.children.append(rows)
         sidebar.children.append(Divider().native)
-        sidebar.children.append(control("Fleet history", "fleet.history") { $0.history(aggregate: true) })
-        sidebar.children.append(control("Energy & efficiency", "fleet.energy") { $0.energy() })
-        sidebar.children.append(control("Solo odds", "fleet.odds") { $0.odds() })
-        sidebar.children.append(control("Reports & export", "fleet.reports") { $0.reports() })
+        if saved == nil {
+            sidebar.children.append(control("Fleet history", "fleet.history") { $0.history(aggregate: true) })
+            sidebar.children.append(control("Energy & efficiency", "fleet.energy") { $0.energy() })
+            sidebar.children.append(control("Solo odds", "fleet.odds") { $0.odds() })
+        }
+        if saved?.roster.entries.isEmpty != true {
+            sidebar.children.append(control("Reports & export", "fleet.reports") { $0.reports() })
+        }
         let detail = StackPanel()
         detail.spacing = 12
         page.children.append(readingLayout(sidebar, detail, sidebar: true))
@@ -58,6 +75,7 @@ extension MinerDashboard {
 
     private func refreshList(_ rows: StackPanel) {
         rows.children.clear()
+        if let saved { return refreshLocalList(saved, rows: rows) }
         let visible = fleet.visible(search: search, order: order)
         if visible.isEmpty {
             rows.children.append(Text("No matching miners").fleetFont(.caption).native)
@@ -96,25 +114,26 @@ extension MinerDashboard {
     }
 
     private func reports(_ outcome: String? = nil) {
-        start("Reports & export", outcome ?? "All demo miners · Names, addresses and credentials excluded")
+        let scope = saved == nil ? "All demo miners" : "My miners · Last reads in this session"
+        start("Reports & export", outcome ?? scope + " · Names, addresses and credentials excluded")
         action("Back to dashboard", "back") { $0.overview() }
-        let rows = fleet.miners.map {
+        let report = saved.map(localReport) ?? FleetReportSnapshot(capturedAt: fleet.capturedAt, isDemo: true, miners: fleet.miners.map {
             reportRow(id: $0.id, info: $0.info, observed: fleet.capturedAt, captured: fleet.capturedAt)
-        }
-        let report = FleetReportSnapshot(capturedAt: fleet.capturedAt, isDemo: true, miners: rows)
+        })
         add(Text(FleetReportSnapshot.privacyNote).fleetFont(.caption).foregroundStyle(.secondary))
         action("Save anonymous CSV to Documents", "report.save", primary: true) { owner in
             do {
                 let folder = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
                                                          appropriateFor: nil, create: true)
-                let file = folder.appendingPathComponent("HashFleet-demo-\(UUID().uuidString).csv")
+                let prefix = report.isDemo ? "HashFleet-demo-" : "HashFleet-report-"
+                let file = folder.appendingPathComponent(prefix + UUID().uuidString + ".csv")
                 try FleetReportCSV.encode(report).write(to: file, options: .withoutOverwriting)
                 owner.reports("Saved: " + file.path)
             } catch {
                 owner.reports("Could not save the report. Check access to Documents.")
             }
         }
-        for row in rows { page.children.append(FleetReportMinerPreview(miner: row).native) }
+        for row in report.miners { page.children.append(FleetReportMinerPreview(miner: row).native) }
     }
 
     private func energy() {

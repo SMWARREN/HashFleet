@@ -20,7 +20,8 @@ final class MinerDashboard {
     var navigationControls: [FrameworkElement] = []
     var simulatorHistory = SimulatorHistory()
     private(set) var snapshot: LabSnapshot?
-    private var generation = 0
+    var saved: RosterWorkspace?
+    private(set) var generation = 0
     private let missing = CommandLine.arguments.contains("--missing")
 
     init(window: Window) {
@@ -71,12 +72,17 @@ final class MinerDashboard {
     }
 
     private var reading: MinerInfo {
-        snapshot?.info ?? selected?.info ?? MinerInfo(raw: [:])
+        if let saved { return saved.current?.info ?? MinerInfo(raw: [:]) }
+        return snapshot?.info ?? selected?.info ?? MinerInfo(raw: [:])
     }
 
-    var name: String { snapshot == nil ? (selected?.name ?? "Sample miner") : "Virtual Gamma" }
+    var name: String {
+        if let saved { return saved.selection?.name ?? "My miners" }
+        return snapshot == nil ? (selected?.name ?? "Sample miner") : "Virtual Gamma"
+    }
 
     func overview(_ message: String? = nil) {
+        if let saved { return showRoster(saved, message: message) }
         start(name, message ?? (snapshot == nil ? "Offline preview · Read only" : "Local simulator · No hardware"))
         if selected != nil && snapshot == nil { installNavigator() }
         let observed = snapshot?.observedAt ?? selected.map { _ in fleet.capturedAt }
@@ -106,11 +112,11 @@ final class MinerDashboard {
         }
     }
 
-    private func diagnostics() {
+    func diagnostics() {
         start("Miner diagnostics", name)
         action("Back to dashboard", "back") { $0.overview() }
         let sections = MinerDiagnosticsView(model: MinerDiagnosticsModel(info: reading))
-        page.children.append(sections.readings())
+        page.children.append(sections.readings(controls: &navigationControls))
         if let snapshot {
             add(Text("Firmware: settings-lab-1   ·   Pool 0: \(snapshot.pool.rawValue)"))
         }

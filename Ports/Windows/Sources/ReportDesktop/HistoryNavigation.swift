@@ -7,7 +7,9 @@ import WinUI
 extension MinerDashboard {
     func history(aggregate: Bool, window: String = "15m", metric: TrendMetric = .hashrate) {
         let values: PreviewHistory?
-        if snapshot != nil {
+        if let saved, let id = saved.selection?.id {
+            values = saved.histories[id]?.history(window: window, now: Date(), metric: metric)
+        } else if snapshot != nil {
             values = simulatorHistory.history(window: window, now: Date(), metric: metric)
         } else {
             values = fleet.history(for: aggregate ? nil : selected, window: window, metric: metric)

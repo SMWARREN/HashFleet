@@ -4,7 +4,7 @@ import WinUI
 
 extension MinerDiagnosticsView {
     // WinUI hosts three sections from the original extension and two pinned declarations.
-    func readings() -> Grid {
+    func readings(controls retained: inout [FrameworkElement]) -> Grid {
         let sidebar = StackPanel()
         sidebar.spacing = 8
         sidebar.children.append(Text("Readings").fleetFont(.subheadline, weight: .semibold)
@@ -27,6 +27,8 @@ extension MinerDiagnosticsView {
             sidebar.children.append(button)
             return button
         }
+        // Keep Swift projections alive for this page, not in the button handler itself.
+        retained.append(contentsOf: buttons)
         // Event handlers must not retain the buttons that own them.
         let controls = buttons.map { button in { [weak button] in button } }
         func select(_ index: Int) {
