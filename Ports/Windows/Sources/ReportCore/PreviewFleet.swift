@@ -33,6 +33,7 @@ public struct PreviewFleet {
         case temperature = "Temperature"
     }
 
+    private let fleetHashrates: [HashratePoint]
     public let miners: [Miner]
     public let capturedAt: Date
     public let hashrate: Double?
@@ -49,11 +50,18 @@ public struct PreviewFleet {
         hashrate = totals.hashrate.hasReading ? totals.hashrate.value : nil
         watts = totals.power.hasReading ? totals.power.value : nil
         efficiency = totals.efficiency.value
-        miners = devices.enumerated().compactMap { index, device in
+        let roster: [Miner] = devices.enumerated().compactMap { index, device in
             guard let snapshot = snapshots[device.id], let info = snapshot.info else { return nil }
             let history = MinerHistorySeries(id: device.id, name: device.name, points: snapshot.history)
             return Miner(id: index + 1, name: device.name, info: Self.filtered(info), series: history)
         }
+        miners = roster
+        // Align and sum the immutable capture once. Repeating the shared model's
+        // dictionary reduction per window can change the last bit of the same
+        // reading when Swift chooses a different iteration order.
+        let histories = roster.map(\.series)
+        fleetHashrates = FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
+            .flatMap(\.points)
     }
 
     // Do not expose addresses, configuration dictionaries, worker identifiers
@@ -86,9 +94,7 @@ public struct PreviewFleet {
 
     public func history(for miner: Miner?, window: String, metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard let range = FleetRecentRange(rawValue: window) else { return nil }
-        let series = miner.map { [$0.series] } ?? miners.map(\.series)
-        let segments = FleetHistoryAggregation.segments(histories: series, expectedIDs: series.map(\.id))
-        let hashrates = segments.flatMap(\.points)
+        let hashrates = miner?.series.points ?? fleetHashrates
         let points: [HashratePoint]
         switch metric {
         case .hashrate:
