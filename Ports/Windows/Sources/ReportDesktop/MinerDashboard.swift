@@ -5,20 +5,32 @@ import SwiftUI
 import UWP
 import WinUI
 
-// The dashboard uses the pinned report card and three native diagnostic sections.
+// Native window navigation hosts the pinned report card and diagnostic sections.
 // Only the local simulator gets review controls. Sample and missing modes are read-only.
 final class MinerDashboard {
     private let window: Window
     private let client = VirtualMiner()
-    private var page = StackPanel()
-    private var snapshot: LabSnapshot?
+    var page = StackPanel()
+    let fleet = PreviewFleet()
+    var selected: PreviewFleet.Miner?
+    var order = PreviewFleet.Sort.original
+    var search = ""
+    // The XAML visual tree owns COM objects, not the Swift projections captured
+    // weakly by event handlers. Keep those projections alive only on this page.
+    var navigationControls: [FrameworkElement] = []
+    var simulatorHistory = SimulatorHistory()
+    private(set) var snapshot: LabSnapshot?
     private var generation = 0
     private let missing = CommandLine.arguments.contains("--missing")
 
-    init(window: Window) { self.window = window }
+    init(window: Window) {
+        self.window = window
+        if !missing { selected = fleet.miners.first }
+    }
 
-    private func start(_ title: String, _ subtitle: String) {
+    func start(_ title: String, _ subtitle: String) {
         generation += 1
+        navigationControls.removeAll()
         page = StackPanel()
         page.spacing = 12
         page.margin = .init(left: 20, top: 18, right: 20, bottom: 20)
@@ -31,10 +43,15 @@ final class MinerDashboard {
         add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning))
     }
 
-    private func add(_ element: Element) { page.children.append(element.native) }
+    func add(_ element: Element) { page.children.append(element.native) }
 
-    private func action(_ title: String, _ id: String, primary: Bool = false,
-                        _ work: @escaping (MinerDashboard) -> Void) {
+    func action(_ title: String, _ id: String, primary: Bool = false,
+                _ work: @escaping (MinerDashboard) -> Void) {
+        page.children.append(control(title, id, primary: primary, work))
+    }
+
+    func control(_ title: String, _ id: String, primary: Bool = false,
+                 _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
         let button = WinUI.Button()
         button.content = Text(title).fleetFont(.subheadline, weight: .semibold).native
         button.horizontalAlignment = .stretch
@@ -50,27 +67,26 @@ final class MinerDashboard {
             guard let self, self.generation == expected else { return }
             work(self)
         }
-        page.children.append(button)
+        return button
     }
 
     private var reading: MinerInfo {
-        snapshot?.info ?? (missing ? MinerInfo(raw: [:]) : ReportFixture.sample)
+        snapshot?.info ?? selected?.info ?? MinerInfo(raw: [:])
     }
 
-    private var name: String { snapshot == nil ? "Sample miner" : "Virtual Gamma" }
+    var name: String { snapshot == nil ? (selected?.name ?? "Sample miner") : "Virtual Gamma" }
 
     func overview(_ message: String? = nil) {
         start(name, message ?? (snapshot == nil ? "Offline preview · Read only" : "Local simulator · No hardware"))
-        let sample = reading
-        let unknown = missing && snapshot == nil
-        let miner = FleetReportSnapshot.Miner(
-            id: 1, connection: unknown ? .unknown : .online, freshness: unknown ? .unknown : .fresh,
-            observedAt: unknown ? nil : snapshot?.observedAt ?? Date(), hashrateGHs: sample["hashRate"]?.doubleValue,
-            powerWatts: sample["power"]?.doubleValue, temperatureCelsius: sample["temp"]?.doubleValue,
-            fanRPM: sample["fanrpm"]?.doubleValue, uptimeSeconds: sample["uptimeSeconds"]?.doubleValue
-        )
+        if selected != nil && snapshot == nil { installNavigator() }
+        let observed = snapshot?.observedAt ?? selected.map { _ in fleet.capturedAt }
+        let miner = reportRow(id: selected?.id ?? 1, info: reading, observed: observed,
+                              captured: snapshot == nil ? fleet.capturedAt : Date())
         page.children.append(FleetReportMinerPreview(miner: miner).native)
         action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
+        if snapshot != nil || selected != nil {
+            action("History & mining activity", "history") { $0.history(aggregate: false) }
+        }
         if let snapshot {
             add(Text("Automatic cooling: \(snapshot.target) °C   ·   Pool 0: \(snapshot.pool.rawValue)"))
             action("Edit automatic cooling", "cooling") { $0.cooling(snapshot) }
@@ -78,9 +94,11 @@ final class MinerDashboard {
             action("Refresh readings", "refresh") { $0.load() }
             action("Disconnect simulator", "disconnect") { owner in
                 owner.snapshot = nil
+                owner.simulatorHistory = SimulatorHistory()
                 owner.overview()
             }
         } else {
+            if let selected { showShares(selected) }
             action("Connect Virtual Gamma", "connect", primary: true) { $0.load() }
             add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
                 .fleetFont(.caption).foregroundStyle(.secondary))
@@ -163,6 +181,11 @@ final class MinerDashboard {
             }
             _ = try? dispatcher.tryEnqueue { [weak self] in
                 guard let self, self.generation == expected else { return }
+                if let result {
+                    self.simulatorHistory.record(result.info, observedAt: result.observedAt)
+                } else {
+                    self.simulatorHistory = SimulatorHistory()
+                }
                 self.snapshot = result
                 self.overview(message)
             }
