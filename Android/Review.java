@@ -39,6 +39,8 @@ final class Review {
         });
     }
     static final class Settings {
+        private static final String AUTO_FAN = "autofanspeed";
+        private static final String TARGET = "temptarget";
         private final String identity;
         private final JSONObject data;
         private final String state;
@@ -49,7 +51,7 @@ final class Review {
             this.state = state;
         }
 
-        static Settings read(String host, boolean pool) throws Exception {
+        static Settings read(String host, boolean pool) throws IOException, JSONException {
             byte[] info = Fleet.get(Fleet.endpoint(host));
             Fleet.swift(1, info);
             JSONObject data = new JSONObject(new String(info, StandardCharsets.UTF_8));
@@ -58,7 +60,7 @@ final class Review {
             if (!mac.matches("[a-fA-F0-9]{12}") || mac.matches("0+|[fF]+")
                     || !board.matches("[A-Za-z0-9._-]{1,32}") || version.isEmpty()) throw new IOException();
             String state = pool ? data.getJSONArray("pools").toString()
-                    : data.getString("autofanspeed") + ":" + data.getString("temptarget");
+                    : data.getString(AUTO_FAN) + ":" + data.getString(TARGET);
             return new Settings(data, mac + "/" + board + "/" + version, state);
         }
 
@@ -69,10 +71,18 @@ final class Review {
         boolean matches(Settings after, int slot, JSONObject sent) throws JSONException {
             if (!identity.equals(after.identity)) return false;
             if (slot < 0) {
-                return sent.get("autofanspeed").equals(after.data.opt("autofanspeed"))
-                        && sent.get("temptarget").equals(after.data.opt("temptarget"));
+                return sent.get(AUTO_FAN).equals(after.data.opt(AUTO_FAN))
+                        && sent.get(TARGET).equals(after.data.opt(TARGET));
             }
-            JSONArray pools = after.data.getJSONArray("pools");
+            JSONObject selected = findPool(after.data.getJSONArray("pools"), slot);
+            if (selected == null) return false;
+            for (String key : new String[]{"stratumURL", "stratumPort", "stratumUser", "stratumProtocol"}) {
+                if (!sent.get(key).equals(selected.opt(key))) return false;
+            }
+            return true;
+        }
+
+        private static JSONObject findPool(JSONArray pools, int slot) throws JSONException {
             JSONObject selected = null;
             boolean indexed = false;
             for (int i = 0; i < pools.length(); i++) {
@@ -80,16 +90,11 @@ final class Review {
                 if (!item.has("id")) continue;
                 indexed = true;
                 if (item.getInt("id") == slot) {
-                    if (selected != null) return false;
+                    if (selected != null) return null;
                     selected = item;
                 }
             }
-            if (!indexed) selected = pools.optJSONObject(slot);
-            if (selected == null) return false;
-            for (String key : new String[]{"stratumURL", "stratumPort", "stratumUser", "stratumProtocol"}) {
-                if (!sent.get(key).equals(selected.opt(key))) return false;
-            }
-            return true;
+            return indexed ? selected : pools.optJSONObject(slot);
         }
     }
 
@@ -135,7 +140,7 @@ final class Review {
     }
 
     // Called once, only after revalidating the active review. A 2xx alone is not proof of a change.
-    private static boolean sendAndVerify(String host, Settings before, int slot, String payload) throws Exception {
+    private static boolean sendAndVerify(String host, Settings before, int slot, String payload) throws IOException, JSONException {
         if (slot < -1 || slot > 7) throw new IOException();
         URL url = new URL(Fleet.endpoint(host), slot < 0 ? "/api/system" : "/api/system/pools/" + slot);
         HttpURLConnection c = Fleet.open(url);
