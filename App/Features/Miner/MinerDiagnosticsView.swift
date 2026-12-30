@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 /// Read-only diagnostics shared by the embedded disclosure and the dedicated page.
@@ -6,10 +11,26 @@ struct MinerDiagnosticsView: View {
     struct PageContext {
         let minerName: String
         let readingSource: String
+        #if HASHFLEET_DESKTOP_ADAPTER
+        var copySSID: DesktopSensitiveCopyAction?
+        #endif
     }
 
-    private enum Category: String, CaseIterable {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    static func readingSource(for snapshot: MinerSnapshot, isDemo: Bool, now: Date = Date()) -> String {
+        if isDemo { return "Simulated readings" }
+        if snapshot.isCached || snapshot.error != nil || snapshot.isReconnecting
+            || MinerSnapshotFreshness(updatedAt: snapshot.completeSnapshotAt, now: now)?.isStale != false {
+            return "Last available readings"
+        }
+        return "Read-only miner readings"
+    }
+    #endif
+
+    private enum Category: String, CaseIterable, Identifiable {
         case electrical, thermal, performance, pool, system
+
+        var id: String { rawValue }
 
         var title: String {
             switch self {
@@ -34,16 +55,30 @@ struct MinerDiagnosticsView: View {
 
     let model: MinerDiagnosticsModel
     private let page: PageContext?
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Environment(\.desktopTextScale) private var textScale
+    #else
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title3) private var iconColumnWidth: CGFloat = 28
-    @State private var isExpanded: Bool = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @ScaledMetric(relativeTo: .title3) var iconColumnWidth: CGFloat = 28
+    #endif
+    @State var isExpanded: Bool = false
     @State private var category: Category = .electrical
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var desktopSSIDCopyAction: DesktopSensitiveCopyAction? {
+        guard let copySSID = page?.copySSID else { return nil }
+        return { value in
+            guard category == .system else { return .denied }
+            return copySSID(value)
+        }
+    }
+    #endif
 
     init(model: MinerDiagnosticsModel, isExpanded: Bool = false, page: PageContext? = nil) {
         self.model = model
         self.page = page
-        _isExpanded = State(initialValue: isExpanded)
+        _isExpanded = State(wrappedValue: isExpanded)
     }
 
     var body: some View {
@@ -58,7 +93,21 @@ struct MinerDiagnosticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 pageHeader(page)
-                #if os(macOS)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                // Same 228 + 16 + 350 minimum as the Mac ViewThatFits composition.
+                DesktopAdaptiveGrid([Pane.categories, .readings], minimumWidth: (228 + 350) / 2,
+                                    columnSpacing: 16, rowSpacing: 14, maximumColumns: 2,
+                                    leadingPaneWidth: 228) { pane in
+                    switch pane {
+                    case .categories:
+                        VStack(alignment: .leading, spacing: 14) {
+                            categoryList
+                            snapshotNotes
+                        }
+                    case .readings: readingCard
+                    }
+                }
+                #elseif os(macOS)
                 if !dynamicTypeSize.isAccessibilitySize {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 16) {
@@ -78,7 +127,7 @@ struct MinerDiagnosticsView: View {
                 compactReadings
                 #endif
             }
-            #if os(macOS)
+            #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
             .fleetPageContainer()
             #else
             .frame(maxWidth: 560)
@@ -87,10 +136,13 @@ struct MinerDiagnosticsView: View {
             #endif
         }
         .background(FleetTheme.canvas)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var compactReadings: some View {
         VStack(alignment: .leading, spacing: 14) {
             categoryMenu
@@ -98,21 +150,47 @@ struct MinerDiagnosticsView: View {
             snapshotNotes
         }
     }
+    #endif
 
     private var readingCard: some View {
-        FleetSettingsCard {
-            switch category {
-            case .electrical: clocksAndElectricalSection
-            case .thermal: thermalAndCoolingSection
-            case .performance: hashrateAndPerformanceSection
-            case .pool: poolAndConnectionSection
-            case .system: systemAndFirmwareSection
-            }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 8) {
+            Text(category.title)
+                .fleetOverviewID("diagnostics.section.heading", heading: true)
+                .fleetFont(.headline)
+            categoryReadings
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
+        #else
+        FleetSettingsCard { categoryReadings }
+        #endif
+    }
+
+    @ViewBuilder private var categoryReadings: some View {
+        switch category {
+        case .electrical: clocksAndElectricalSection
+        case .thermal: thermalAndCoolingSection
+        case .performance: hashrateAndPerformanceSection
+        case .pool: poolAndConnectionSection
+        case .system: systemAndFirmwareSection
         }
     }
 
     @ViewBuilder private var snapshotNotes: some View {
         if !model.attentionNotes.isEmpty {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(model.attentionNotes, id: \.self) { note in
+                    Text(note)
+                        .fleetFont(.footnote)
+                        .foregroundColor(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 18)
+            #else
             FleetSettingsCard {
                 ForEach(model.attentionNotes, id: \.self) { note in
                     Label(note, systemImage: "info.circle")
@@ -121,10 +199,46 @@ struct MinerDiagnosticsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            #endif
         }
     }
 
-    #if os(macOS)
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private enum Pane: Identifiable {
+        case categories, readings
+        var id: Self { self }
+    }
+
+    private var categoryList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Readings").fleetOverviewID("diagnostics.categories", heading: true).fleetFont(.headline)
+            ForEach(Category.allCases, id: \.id) { item in
+                Button {
+                    category = item
+                } label: {
+                    HStack(spacing: 9) {
+                        FleetReportDesktopGlyph(symbol: item.symbol,
+                                                tint: category == item ? FleetTheme.accent : FleetTheme.ink, size: 16)
+                        Text(item.title)
+                            .fleetFont(.subheadline, weight: .semibold)
+                            .foregroundColor(category == item ? FleetTheme.accent : FleetTheme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 9)
+                    .background {
+                        RoundedRectangle(cornerRadius: 9)
+                            .fill(category == item ? FleetTheme.accent.opacity(0.12) : FleetTheme.surface)
+                    }
+                }
+                .desktopSidebarControl(item.title, id: "diagnostics.category.\(item.rawValue)",
+                                       status: category == item ? "Selected" : "")
+                .buttonStyle(.plain)
+            }
+        }
+        .fleetCard(padding: 12, border: FleetTheme.separator, cornerRadius: 16)
+    }
+    #elseif os(macOS)
     private var categoryList: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Readings")
@@ -154,6 +268,26 @@ struct MinerDiagnosticsView: View {
     #endif
 
     private func pageHeader(_ page: PageContext) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(page.minerName)
+                    .fleetOverviewID("diagnostics.minerName", heading: true)
+                    .fleetFont(.title, weight: .bold)
+                Text(page.readingSource)
+                    .fleetOverviewID("diagnostics.source")
+                    .fleetFont(.subheadline)
+                    .foregroundColor(FleetTheme.secondary)
+            }
+            Spacer(minLength: 0)
+            if textScale < FleetTypography.expandedTextScale {
+                FleetSidebarIconTile(style: .init(symbol: "stethoscope", tint: .amber), size: 38)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background { FleetWelcomeLighting(placement: .wideHero) }
+        #else
         let shape = RoundedRectangle(cornerRadius: 22)
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
@@ -181,8 +315,10 @@ struct MinerDiagnosticsView: View {
         .padding(16)
         .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
         .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var categoryMenu: some View {
         Menu {
             Picker("Reading category", selection: $category) {
@@ -216,219 +352,54 @@ struct MinerDiagnosticsView: View {
         .accessibilityValue(category.title)
         .accessibilityIdentifier("diagnostics.category")
     }
-
-    private var embeddedDisclosure: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.18)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                header
-                    .frame(maxWidth: .infinity, minHeight: 44,
-                           maxHeight: isExpanded ? nil : .infinity, alignment: .leading)
-                    .padding(16)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("detail.diagnosticsDisclosure")
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            .accessibilityHint("Shows or hides read-only diagnostics. Does not change miner settings.")
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 18) {
-                    clocksAndElectricalSection
-                    thermalAndCoolingSection
-                    hashrateAndPerformanceSection
-                    poolAndConnectionSection
-                    systemAndFirmwareSection
-                }
-                .padding([.horizontal, .bottom], 16)
-                .padding(.top, 14)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isExpanded ? .topLeading : .leading)
-        .fleetCard(padding: 0)
-        .accessibilityElement(children: .contain)
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "stethoscope")
-                .fleetFont(.title3)
-                .foregroundStyle(FleetTheme.accent)
-                .frame(width: iconColumnWidth)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Miner Diagnostics")
-                    .fleetFont(.headline)
-                    .foregroundStyle(FleetTheme.ink)
-                Text("Telemetry, clocks, cooling, energy & pool state")
-                    .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-                // Calm, factual notes listed first so gaps and explicit zero readings are
-                // visible even while the section is collapsed. No verdicts, no alarms.
-                ForEach(Array(model.attentionNotes.prefix(2)), id: \.self) { note in
-                    Label(note, systemImage: "info.circle")
-                        .fleetFont(.caption)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .fleetFont(.caption, weight: .semibold)
-                .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                .accessibilityHidden(true)
-        }
-    }
-    // MARK: - Pool & Connection
-
-    private var poolAndConnectionSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("POOL & STRATUM CONNECTION", symbol: "network")
-            VStack(spacing: 7) {
-                diagURLRow(
-                    model.pool.activeConnectionTitle,
-                    value: model.pool.activeConnectionURL,
-                    id: "diagnostics.pool.active"
-                )
-                if let primary = model.pool.primaryURL {
-                    diagURLRow("Primary URL", value: primary, id: "diagnostics.pool.primary.url")
-                }
-                if let port = model.pool.primaryPort {
-                    diagRow("Primary port", value: "\(port)", id: "diagnostics.pool.primary.port")
-                }
-                if let proto = model.pool.primaryProtocol {
-                    diagRow("Primary protocol", value: proto, id: "diagnostics.pool.primary.protocol")
-                }
-                if let tls = model.pool.primaryTLS {
-                    diagRow("Primary TLS", value: tls ? "Enabled" : "Disabled", id: "diagnostics.pool.primary.tls")
-                }
-                if let fallback = model.pool.fallbackURL {
-                    diagURLRow("Fallback URL", value: fallback, id: "diagnostics.pool.fallback.url")
-                }
-                if let port = model.pool.fallbackPort {
-                    diagRow("Fallback port", value: "\(port)", id: "diagnostics.pool.fallback.port")
-                }
-                if let proto = model.pool.fallbackProtocol {
-                    diagRow("Fallback protocol", value: proto, id: "diagnostics.pool.fallback.protocol")
-                }
-                if let tls = model.pool.fallbackTLS {
-                    diagRow("Fallback TLS", value: tls ? "Enabled" : "Disabled", id: "diagnostics.pool.fallback.tls")
-                }
-                diagRow(
-                    "Pool response time",
-                    value: model.pool.responseTimeMs
-                        .map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) ms" } ?? "Not reported",
-                    id: "diagnostics.pool.responseTime"
-                )
-                if let batch = model.pool.responseShareBatch {
-                    diagRow("Response share batch", value: "\(batch)", id: "diagnostics.pool.batch")
-                }
-                diagRow(
-                    "Pool difficulty",
-                    value: FleetFormat.difficulty(model.pool.poolDifficulty),
-                    id: "diagnostics.pool.difficulty"
-                )
-                if let info = model.pool.poolConnectionInfo {
-                    diagRow("Address family", value: info, id: "diagnostics.pool.connInfo")
-                }
-            }
-
-            if !model.pool.rejectionReasons.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Rejection reasons:")
-                        .fleetFont(.caption, weight: .medium)
-                        .foregroundStyle(FleetTheme.ink)
-                    ForEach(model.pool.rejectionReasons, id: \.self) { reason in
-                        HStack {
-                            Text("• \(reason.message)")
-                                .fleetFont(.caption)
-                                .foregroundStyle(FleetTheme.warning)
-                            Spacer()
-                            Text("(\(reason.count.formatted()))")
-                                .fleetFont(.caption, design: .monospaced).monospacedDigit()
-                                .foregroundStyle(FleetTheme.secondary)
-                                .fleetNumericUpdate("(\(reason.count.formatted()))", reduceMotion: reduceMotion)
-                        }
-                    }
-                }
-                .padding(.top, 4)
-                .accessibilityIdentifier("diagnostics.pool.rejectionReasons")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("diagnostics.section.pool")
-    }
-
-    // MARK: - System & Firmware
-
-    private var systemAndFirmwareSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("SYSTEM & FIRMWARE", symbol: "cpu")
-            VStack(spacing: 7) {
-                diagRow("Session uptime",
-                    value: MinerDiagnosticsModel.formatDuration(model.system.sessionUptimeSeconds),
-                    id: "diagnostics.system.sessionUptime")
-                diagRow("Total uptime",
-                    value: MinerDiagnosticsModel.formatDuration(model.system.totalUptimeSeconds),
-                    id: "diagnostics.system.totalUptime")
-                diagRow("Free heap",
-                    value: MinerDiagnosticsModel.formatHeapBytes(model.system.freeHeapBytes),
-                    id: "diagnostics.system.freeHeap")
-                if let cpu = model.system.cpuUsagePercent {
-                    diagRow("CPU usage",
-                        value: MinerDiagnosticsModel.formatPercentage(cpu, decimals: 1),
-                        id: "diagnostics.system.cpu")
-                }
-                if let reset = model.system.resetReason {
-                    diagRow("Last reset reason", value: reset, id: "diagnostics.system.resetReason")
-                }
-                if let part = model.system.runningPartition {
-                    diagRow("Running partition", value: part, id: "diagnostics.system.partition")
-                }
-                if let fw = model.system.firmwareVersion {
-                    diagRow("Firmware version", value: fw, id: "diagnostics.system.firmware")
-                }
-                if let osVersion = model.system.axeOSVersion {
-                    diagRow("AxeOS version", value: osVersion, id: "diagnostics.system.axeOS")
-                }
-                if let board = model.system.boardVersion {
-                    diagRow("Board version", value: board, id: "diagnostics.system.board")
-                }
-                if let rssi = model.system.wifiRSSI {
-                    diagRow("Wi-Fi signal",
-                        value: "\(rssi.formatted(.number.precision(.fractionLength(0)))) dBm",
-                        id: "diagnostics.system.wifiRSSI")
-                }
-                if let ssid = model.system.wifiSSID {
-                    FleetSensitiveValue(
-                        title: "Wi-Fi SSID",
-                        value: ssid,
-                        identifier: "diagnostics.system.wifiSSID"
-                    )
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("diagnostics.section.system")
-    }
+    #endif
 
     // MARK: - Common Row Builders
 
     @ViewBuilder func sectionHeader(_ title: String, symbol: String) -> some View {
         if page == nil {
             HStack(spacing: 6) {
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 Image(systemName: symbol)
                     .fleetFont(.caption2, weight: .bold)
+                #endif
                 Text(title)
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    .fleetFont(.caption, weight: .semibold)
+                    #else
                     .font(FleetTheme.mono(10))
                     .tracking(1.5)
+                    #endif
             }
-            .foregroundStyle(FleetTheme.secondary)
+            .fleetOverviewInk(FleetTheme.secondary)
             .padding(.bottom, 2)
         }
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    func diagRow(_ title: String, value: String, id: String) -> some View {
+        let stacked = textScale >= FleetTypography.expandedTextScale
+        return DesktopOverviewAxis(stacked: stacked, rowSpacing: 16, stackSpacing: 4, rowAlignment: .top) {
+            Text(title).desktopDecorativeText().foregroundColor(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !stacked { Spacer(minLength: 8) }
+            Text(value)
+                .desktopTextAccessibility(id: id, spokenText: "\(title), \(value)")
+                .fleetFont(page == nil ? .caption : .subheadline, weight: page == nil ? .regular : .medium)
+                .foregroundColor(FleetTheme.ink)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .fleetFont(page == nil ? .caption : .subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, page == nil ? 0 : 4)
+    }
+
+    func diagURLRow(_ title: String, value: String, id: String) -> some View {
+        // Present the reported endpoint as text. This route never opens a browser or copies raw URLs.
+        diagRow(title, value: MinerDiagnosticsModel.desktopPoolHost(value), id: id)
+    }
+    #else
     private var stacksRows: Bool { page != nil && dynamicTypeSize.isAccessibilitySize }
     private var rowLayout: AnyLayout {
         stacksRows ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .top))
@@ -467,8 +438,10 @@ struct MinerDiagnosticsView: View {
         .padding(.vertical, page == nil ? 0 : 4)
         .accessibilityElement(children: .contain)
     }
+    #endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 #Preview("Diagnostics") {
     MinerDiagnosticsView(model: MinerDiagnosticsModel(info: MinerInfo(raw: [
         "hostname": .string("Workshop Gamma"),
@@ -481,3 +454,4 @@ struct MinerDiagnosticsView: View {
     ])))
     .padding()
 }
+#endif

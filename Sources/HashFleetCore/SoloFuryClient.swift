@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Non-identifying fields from a reported block event. Public wallet/worker identifiers are discarded.
 public actor SoloFuryClient {

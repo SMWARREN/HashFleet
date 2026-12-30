@@ -1,44 +1,70 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
 import Charts
+#endif
+import Foundation
 import HashFleetCore
+
+#if HASHFLEET_DESKTOP_ADAPTER
+// The Overview never supplies an uptime plot. Miner-detail uptime needs its own native renderer.
+typealias FleetHistoryUptimeSlot = Never
+#else
+typealias FleetHistoryUptimeSlot = MinerUptimeHeatmap
+#endif
 
 struct FleetHistoryCard: View {
     let devices: [MinerDevice]
     let snapshots: [UUID: MinerSnapshot]
     let isDemo: Bool
     let database: MinerTelemetryDatabase?
+    let allowsSavedHistory: Bool
     let isMinerDetail: Bool
     let isCompactDashboard: Bool
     let dashboardMode: FleetPreferences.DashboardMode
     let numberFirst: Bool
     let adaptiveSurface: Bool
     let fillsRow: Bool
-    /// Miner detail only: a 24-hour uptime row rendered inside this card under the chart.
-    var uptime: MinerUptimeHeatmap?
+    /// Miner detail only. The desktop miner-detail uptime chart is not implemented yet.
+    var uptime: FleetHistoryUptimeSlot?
     /// The dashboard history card is a compact companion to the live hashrate card. Detail views
     /// still scale naturally through Dynamic Type, but the dashboard should not make the chart
     /// consume the height of a second hero card.
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Environment(\.desktopTextScale) var desktopTextScale
+    var chartHeight: CGFloat { 92 * CGFloat(max(1, desktopTextScale)) }
+    private var baseContentHeight: CGFloat { 112 * CGFloat(max(1, desktopTextScale)) }
+    var dynamicTypeSize: DesktopFleetHistoryCardTypeSize {
+        DesktopFleetHistoryCardTypeSize(scale: desktopTextScale)
+    }
+    #else
     @ScaledMetric(relativeTo: .body) var chartHeight: CGFloat = 92
     @ScaledMetric(relativeTo: .body) private var baseContentHeight: CGFloat = 112
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    #endif
     @State var selectedWindow: HistoryWindow = .daily
     @State var recentRange: FleetRecentRange
     @State private var selectedKind: FleetHistoryKind?
     @State var displayMode: FleetHistoryDisplay
     @State var showsHistoryControls = false
     @State var selectedMetric: MinerHistoryMetric = .hashrate
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @State var showsDetailMetrics = false
+    #endif
 
     init(devices: [MinerDevice], snapshots: [UUID: MinerSnapshot], isDemo: Bool,
          initialDisplay: FleetHistoryDisplay = .fleet, initialRecentRange: FleetRecentRange = .oneMinute,
          database: MinerTelemetryDatabase? = nil, isMinerDetail: Bool = false,
-         isCompactDashboard: Bool = false, uptime: MinerUptimeHeatmap? = nil,
+         isCompactDashboard: Bool = false, uptime: FleetHistoryUptimeSlot? = nil,
          dashboardMode: FleetPreferences.DashboardMode = .full, numberFirst: Bool = false,
-         adaptiveSurface: Bool = false, fillsRow: Bool = false) {
+         adaptiveSurface: Bool = false, fillsRow: Bool = false, allowsSavedHistory: Bool = true) {
         self.devices = devices
         self.snapshots = snapshots
         self.isDemo = isDemo
         self.database = database
+        self.allowsSavedHistory = allowsSavedHistory
         self.isMinerDetail = isMinerDetail
         self.isCompactDashboard = isCompactDashboard
         self.uptime = uptime
@@ -46,9 +72,15 @@ struct FleetHistoryCard: View {
         self.numberFirst = numberFirst
         self.adaptiveSurface = adaptiveSurface
         self.fillsRow = fillsRow
+        #if HASHFLEET_DESKTOP_ADAPTER
+        _displayMode = State(wrappedValue: initialDisplay)
+        _recentRange = State(wrappedValue: initialRecentRange)
+        _isLoadingHistory = State(wrappedValue: !isDemo && allowsSavedHistory)
+        #else
         _displayMode = State(initialValue: initialDisplay)
         _recentRange = State(initialValue: initialRecentRange)
-        _isLoadingHistory = State(initialValue: !isDemo)
+        _isLoadingHistory = State(initialValue: !isDemo && allowsSavedHistory)
+        #endif
     }
 
     var isFleetView: Bool { displayMode == .fleet }
@@ -67,9 +99,15 @@ struct FleetHistoryCard: View {
 
     // The narrow plot and equal-width range rail have a finite label budget. Keep those
     // labels legible without limiting the primary readings, heading, or saved-history rows.
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var numberFirstChartLabelSize: DesktopFleetHistoryCardTypeSize {
+        DesktopFleetHistoryCardTypeSize(scale: desktopTextScale)
+    }
+    #else
     var numberFirstChartLabelSize: DynamicTypeSize {
         numberFirst && isMinerDetail ? min(dynamicTypeSize, .xxxLarge) : dynamicTypeSize
     }
+    #endif
 
     var effectiveChartHeight: CGFloat {
         if isMinerDetail { return numberFirst ? min(chartHeight + 20, 144) : chartHeight }
@@ -130,6 +168,9 @@ struct FleetHistoryCard: View {
                 if numberFirst {
                     if isMinerDetail, sensorDevice != nil {
                         numberFirstMinerChartHeading
+                        #if HASHFLEET_DESKTOP_ADAPTER
+                        if showsDetailMetrics { metricMenu }
+                        #endif
                     } else {
                         chartTitle
                     }
@@ -138,6 +179,24 @@ struct FleetHistoryCard: View {
                     chartTitle
                     if !devices.isEmpty { essentialsHistoryControls }
                 } else {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    FleetHorizontalFit {
+                        HStack(spacing: 12) {
+                            chartTitle.fixedSize()
+                            Spacer(minLength: 0)
+                            if !devices.isEmpty {
+                                // The adaptive rail reports one column without a width proposal.
+                                // Measure the full row so FleetHorizontalFit can fall back below the title.
+                                windowControls.frame(width: desktopInlineRangeWidth)
+                            }
+                        }
+                    } fallback: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            chartTitle
+                            if !devices.isEmpty { windowControls }
+                        }
+                    }
+                    #else
                     ViewThatFits(in: .horizontal) {
                         if !dynamicTypeSize.isAccessibilitySize {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -153,18 +212,19 @@ struct FleetHistoryCard: View {
                             if !devices.isEmpty { windowControls }
                         }
                     }
+                    #endif
                 }
                 if showsSavedSensor {
                     Text("\(rangeTitle) · \(selectedMetric.unit)")
-                        .fleetFont(.caption2).foregroundStyle(chartSecondary)
+                        .fleetFont(.caption2).fleetOverviewInk(chartSecondary)
                 } else if isMinerDetail && !numberFirst {
                     Text((isDemo ? "Simulated hashrate history" : "Recorded hashrate history") + " · \(activeKind.title)")
                         .fleetFont(.caption2)
-                        .foregroundStyle(chartSecondary)
+                        .fleetOverviewInk(chartSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(isEssentials ? rangeTitle : rangeHeading) · \(displayUnit(forHistories: selectedPage?.histories ?? []).rawValue)")
                         .fleetFont(.caption2, design: .monospaced)
-                        .foregroundStyle(chartSecondary)
+                        .fleetOverviewInk(chartSecondary)
                 } else {
                     let source = isDemo ? "Simulated hashrate history" : "Recorded hashrate history"
                     let unit = displayUnit(forHistories: selectedPage?.histories ?? []).rawValue
@@ -173,28 +233,33 @@ struct FleetHistoryCard: View {
                     Text(numberFirst ? "\(isDemo ? "Simulated" : "Recorded") · \(activeKind.title) · \(savedPeriod)\(unit)"
                          : "\(source) · \(activeKind.title) · \(period)\(unit)")
                         .fleetFont(numberFirst ? .caption : .footnote)
+                        #if !HASHFLEET_DESKTOP_ADAPTER
                         .dynamicTypeSize(numberFirstChartLabelSize)
-                        .foregroundStyle(chartSecondary)
+                        #endif
+                        .fleetOverviewInk(chartSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if sensorDevice != nil && !numberFirst { metricMenu }
             }
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .accessibilityElement(children: .contain)
+            #endif
 
             if devices.isEmpty {
                 emptyState
-            } else if showsSavedSensor, let device = sensorDevice {
-                MinerSensorHistoryPlot(
+            } else if showsSavedSensor {
+                if let device = sensorDevice { MinerSensorHistoryPlot(
                     deviceID: device.id, metric: selectedMetric, rangeTitle: rangeTitle,
                     interval: selectedWindow == .daily ? recentRange.interval : selectedWindow.interval,
                     observationMinute: snapshots[device.id]?.updatedAt.map { Int($0.timeIntervalSince1970 / 60) },
                     axisFormat: selectedWindow.axisFormat(recentRange: recentRange), isDemo: isDemo,
-                    database: database ?? .shared, height: effectiveChartHeight,
+                    database: allowsSavedHistory && !isDemo ? (database ?? .shared) : nil,
+                    height: effectiveChartHeight,
                     onViewHashrate: {
                         selectedMetric = .hashrate
                         rawSelectedDate = nil
                     }
-                )
+                ) }
             } else {
                 if !isEssentials || showsHistoryControls { algorithmControls }
                 windowPager(selectedPage: selectedPage, activeSelection: activeSelection)
@@ -206,19 +271,21 @@ struct FleetHistoryCard: View {
                     historyLegend(for: histories, selection: activeSelection)
                 }
                 if isLoadingHistory {
-                    Text("Loading saved readings…").fleetFont(.caption2).foregroundStyle(chartSecondary)
+                    Text("Loading saved readings…").fleetFont(.caption2).fleetOverviewInk(chartSecondary)
                 }
                 if isMinerDetail && !isSingleMinerDetail {
                     Text(isFleetView ? "Complete samples · aligned within 30s · gaps stay visible." :
                          "Recorded samples only. Gaps over 5 minutes are not connected.")
                         .fleetFont(.caption2)
-                        .foregroundStyle(chartSecondary)
+                        .fleetOverviewInk(chartSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 if let uptime {
                     Divider().overlay(FleetTheme.separator.opacity(0.5)).padding(.top, 4)
                     uptime
                 }
+                #endif
             }
         }
         .frame(maxHeight: fillsRow ? .infinity : nil, alignment: .center)
@@ -229,6 +296,13 @@ struct FleetHistoryCard: View {
             cornerRadius: adaptiveSurface || isMinerDetail ? 22 : 16
         )
         .padding(.horizontal, 0)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .onChange(of: activeKind) { rawSelectedDate = nil }
+        .onChange(of: selectedWindow) { rawSelectedDate = nil }
+        .onChange(of: displayMode) { rawSelectedDate = nil }
+        .onChange(of: recentRange) { rawSelectedDate = nil }
+        .onChange(of: historySignatures) { validateSelection() }
+        #else
         .onChange(of: activeKind) { _, _ in
             rawSelectedDate = nil
         }
@@ -244,7 +318,9 @@ struct FleetHistoryCard: View {
         .onChange(of: historySignatures) { _, _ in
             validateSelection()
         }
-        .task(id: showsSavedSensor ? nil : FleetHistoryLoadIdentity(window: selectedWindow, devices: devices.map(\.id))) {
+        #endif
+        .task(id: showsSavedSensor ? nil : FleetHistoryLoadIdentity(window: selectedWindow, devices: devices.map(\.id),
+                                                                  savedHistoryAllowed: allowsSavedHistory && !isDemo)) {
             guard !showsSavedSensor else { return }
             await loadHistoricalData(for: selectedWindow)
         }
@@ -254,15 +330,19 @@ struct FleetHistoryCard: View {
 extension FleetHistoryCard {
     private var emptyState: some View {
         VStack(spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopFleetHistoryGlyph(kind: .trend, tint: chartAccent, size: 26)
+            #else
             Image(systemName: "waveform.path")
                 .fleetFont(.title)
-                .foregroundStyle(chartAccent)
+                .fleetOverviewInk(chartAccent)
                 .accessibilityHidden(true)
+            #endif
             Text("Your history will appear here over time.")
                 .fleetFont(.subheadline, weight: .medium)
             Text("Readings appear here as your miners report in. Pull down to refresh.")
                 .fleetFont(.footnote)
-                .foregroundStyle(chartSecondary)
+                .fleetOverviewInk(chartSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, minHeight: 140)
@@ -270,7 +350,7 @@ extension FleetHistoryCard {
 
     private func windowPager(selectedPage: PageData?, activeSelection: FleetChartSelection?) -> some View {
         Group {
-            #if os(macOS)
+            #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
             // Native Mac displays one page directly. Let its content determine its height,
             // rather than feeding its measured height back into its own frame. The fixed
             // height below exists only because the iOS paging TabView has no intrinsic height.
@@ -301,18 +381,24 @@ extension FleetHistoryCard {
             #endif
         }
         // Disable parent page swiping while a point is actively selected/scrubbed to eliminate gesture conflict
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .scrollDisabled(rawSelectedDate != nil)
         .accessibilityLabel(
             (isDemo ? "Simulated" : "Recorded") +
                 (isFleetView ? " fleet hashrate history" : " hashrate history by miner")
         )
+        #endif
     }
 
     private func staticHistoryPage(selectedPage: PageData?, activeSelection: FleetChartSelection?) -> some View {
         periodPage(for: selectedWindow, selectedPage: selectedPage, activeSelection: activeSelection)
             .frame(minHeight: effectiveBaseContentHeight)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .desktopSidebarText(id: "dashboard.historyWindow.\(selectedWindow.identifier)")
+            #else
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dashboard.historyWindow.\(selectedWindow.identifier)")
+            #endif
     }
 
     @ViewBuilder
@@ -322,6 +408,11 @@ extension FleetHistoryCard {
             HStack(spacing: 8) {
                 ForEach(kinds) { kind in
                     let selected = kind == activeKind
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    Button(kind.title) { selectedKind = kind }
+                        .desktopSidebarControl(kind.title, id: "dashboard.historyKind.\(kind.rawValue)",
+                                               status: selected ? "Selected" : "")
+                    #else
                     Button { selectedKind = kind } label: {
                         ZStack {
                             Text(kind.title)
@@ -331,7 +422,7 @@ extension FleetHistoryCard {
                                 ))
                                 .fleetPillPadding()
                                 .frame(minWidth: 44, minHeight: 44)
-                                .foregroundStyle(selected ? chartAccent : chartSecondary)
+                                .fleetOverviewInk(selected ? chartAccent : chartSecondary)
                                 .background(
                                     selected ? chartAccent.opacity(0.14) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 6)
@@ -344,8 +435,12 @@ extension FleetHistoryCard {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("dashboard.historyKind.\(kind.rawValue)")
+                    #endif
                 }
             }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetCard(padding: 4, fill: FleetTheme.raised, borderWidth: 0, cornerRadius: 8)
+            #else
             .padding(4)
             .background {
                 RoundedRectangle(cornerRadius: 8)
@@ -353,6 +448,7 @@ extension FleetHistoryCard {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Hashrate chart source")
+            #endif
         }
     }
 
@@ -390,13 +486,13 @@ extension FleetHistoryCard {
                 if histories.allSatisfy({ $0.points.count == 1 }) {
                     Text("The first readings are in. More samples will show the trend.")
                         .fleetFont(.caption)
-                        .foregroundStyle(chartSecondary)
+                        .fleetOverviewInk(chartSecondary)
                 }
 
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        #if !os(macOS)
+        #if !HASHFLEET_DESKTOP_ADAPTER && !os(macOS)
         .background(
             GeometryReader { proxy in
                 Color.clear.preference(
@@ -406,62 +502,6 @@ extension FleetHistoryCard {
             }
         )
         #endif
-    }
-
-    private func emptyWindow(for window: HistoryWindow) -> some View {
-        let missingAlignment = isFleetView && !minerSeries(for: window).isEmpty
-        let guidance = missingAlignment
-            ? "A fleet total needs a reading from each miner within 30 seconds."
-            : (window == .daily
-               ? "Hashrate history appears as connected miners report readings."
-               : "Longer ranges use telemetry saved on this device.")
-        let layout = FleetLayout.isMac && !dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        let buttonStyle = FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
-                                                  fullWidth: !FleetLayout.isMac || dynamicTypeSize.isAccessibilitySize)
-        return layout {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: missingAlignment ? "square.stack.3d.up" : "chart.xyaxis.line")
-                    .fleetFont(.headline, weight: .semibold)
-                    .foregroundStyle(chartAccent)
-                    .frame(width: 38, height: 38)
-                    .background(chartAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(missingAlignment ? "No complete fleet samples in this window." : "No readings in this time window yet.")
-                        .fleetFont(.subheadline, weight: .semibold)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("dashboard.historyEmpty.title")
-                    Text(guidance)
-                        .fleetFont(.caption)
-                        .foregroundStyle(chartSecondary)
-                        .accessibilityIdentifier("dashboard.historyEmpty.guidance")
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if missingAlignment {
-                Button("View individual miners", systemImage: "cpu") { displayMode = .miners }
-                    .buttonStyle(buttonStyle)
-                    .accessibilityIdentifier("dashboard.historyEmpty.individual")
-            } else if window != .daily {
-                Button("Return to recent range", systemImage: "clock.arrow.circlepath") {
-                    normalizeRecentRange()
-                    selectedWindow = .daily
-                    showsHistoryControls = false
-                }
-                .buttonStyle(buttonStyle)
-                .accessibilityIdentifier("dashboard.historyEmpty.recent")
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-        .foregroundStyle(chartInk)
-        .fleetCard(padding: 12, fill: FleetTheme.raised, border: chartAccent.opacity(0.18), cornerRadius: 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dashboard.historyEmpty")
     }
 
     private func selection(for histories: [MinerHistorySeries], window: HistoryWindow) -> FleetChartSelection? {
@@ -512,7 +552,15 @@ extension FleetHistoryCard {
     }
 
     private func loadHistoricalData(for window: HistoryWindow) async {
-        guard !isDemo else { normalizeRecentRange(); return }
+        guard allowsSavedHistory, !isDemo, !devices.isEmpty else {
+            if !databaseSeries.isEmpty {
+                databaseSeries = [:]
+                databaseSeriesRevision += 1
+            }
+            isLoadingHistory = false
+            normalizeRecentRange()
+            return
+        }
         isLoadingHistory = true
         defer { if !Task.isCancelled { isLoadingHistory = false } }
         let now = Date()

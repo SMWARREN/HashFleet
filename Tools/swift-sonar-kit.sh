@@ -15,6 +15,9 @@ fi
 action="${1:---help}"
 if [[ $# -gt 0 ]]; then shift; fi
 export PYTHONPATH="$KIT/src${PYTHONPATH:+:$PYTHONPATH}"
+if [[ "$action" == project-scan || "$action" == project-run ]]; then
+    bash "$ROOT/Android/compile-java.sh" --sonar
+fi
 case "$action" in
   project-test|project-scan|project-run)
     exec "$PYTHON" -m swift_sonar_kit "$action" --root "$ROOT" --config Tools/swift-sonar-project.json "$@"

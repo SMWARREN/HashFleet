@@ -1,7 +1,12 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 extension MinerTuningSessionView {
+    #if !HASHFLEET_DESKTOP_ADAPTER
     var info: MinerInfo? { store.snapshot(for: device.id)?.info }
 
     /// Self-contained title identity so every entry point (quick link, card gear, dashboard,
@@ -16,6 +21,7 @@ extension MinerTuningSessionView {
             market: coin.flatMap { insights?.coinMarkets[$0] }
         )
     }
+    #endif
 
     var capabilityReport: MinerCapabilityReport? {
         store.capabilities.reports[device.id]
@@ -27,9 +33,10 @@ extension MinerTuningSessionView {
     }
 
     var configuredFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["frequency"]?.doubleValue) }
-    private var actualFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["actualFrequency"]?.doubleValue) }
     var configuredVoltage: Double? { info.flatMap(MinerTuningPreviewDraft.configuredVoltage(from:)) }
-    private var measuredVoltage: Double? { MinerTuningSessionMath.validMeasuredVoltage(diagnostics.electrical.actualCoreVoltageMV) }
+    #if !HASHFLEET_DESKTOP_ADAPTER
+    private var actualFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["actualFrequency"]?.doubleValue) }
+    var measuredVoltage: Double? { MinerTuningSessionMath.validMeasuredVoltage(diagnostics.electrical.actualCoreVoltageMV) }
 
     var chipCount: Int {
         max(1, MinerTuningSessionMath.chipCount(reference: reference, info: info) ?? 1)
@@ -54,11 +61,13 @@ extension MinerTuningSessionView {
     }
 
     var referenceMaximum: Double? { MinerTuningSessionMath.referenceMaximum(reference) }
+    #endif
 
     var isBeyondReference: Bool {
         MinerTuningSessionMath.isBeyondReference(frequency, reference: reference)
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var controlRange: ClosedRange<Double> {
         MinerTuningSessionMath.controlRange(
             current: setpoints.frequencyBaseline ?? 1, reference: reference
@@ -66,11 +75,13 @@ extension MinerTuningSessionView {
     }
 
     var voltageReferenceMaximum: Double? { MinerTuningSessionMath.voltageReferenceMaximum(reference) }
+    #endif
 
     var isVoltageBeyondReference: Bool {
         MinerTuningSessionMath.isVoltageBeyondReference(coreVoltage, reference: reference)
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var voltageRange: ClosedRange<Double> {
         MinerTuningSessionMath.voltageControlRange(
             current: setpoints.voltageBaseline ?? 1,
@@ -191,4 +202,5 @@ extension MinerTuningSessionView {
         guard let info else { return "Not reported" }
         return MinerShareSummary(info: info).firmwareErrorPercentageDisplay ?? "Not reported"
     }
+    #endif
 }

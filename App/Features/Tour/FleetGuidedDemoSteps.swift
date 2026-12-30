@@ -10,6 +10,25 @@ struct FleetGuidedDemoStep: Identifiable, Sendable {
     let instruction: String
     let tapTitle: String?
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    func targetID(firstMinerID: UUID?) -> String {
+        if id == "openMiner", let firstMinerID { return "guide.miner.\(firstMinerID.uuidString)" }
+        return target
+    }
+
+    var desktopInstruction: String {
+        switch id {
+        case "history": "Use the time ranges on Hashrate trend to switch between recent readings and longer history."
+        case "pools": "Essentials shows your primary connection and its backup. Pool editing is not available on Windows yet."
+        case "openAlerts": "Open this lesson to see where notification delivery is checked. Windows notifications are not available yet. The demo won’t ask for permission or send alerts."
+        case "alerts": "This is a read-only preview of the original test entry. It does not request permission, send a test notification, or change saved choices."
+        case "complete":
+            "You’ve practiced checking fleet readings, finding appearance options, choosing displayed coins, estimating costs, and previewing a report. Select Done to return to App settings."
+        default: instruction
+        }
+    }
+    #endif
+
     static let essentials: [Self] = [
         .init(id: "overview", screen: .fleet, target: "guide.hero", title: "Start with your fleet",
               instruction: "Essentials puts the fleet’s total hashrate up top. These are sample miners, so nothing you try here changes a real miner.",

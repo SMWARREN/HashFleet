@@ -1,21 +1,42 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
+
+struct MinerEndpointCatalogFilters {
+    enum Scope: String, CaseIterable {
+        case all = "All"
+        case reads = "Reads"
+        case writes = "Writes"
+    }
+
+    var search = ""
+    var scope: Scope = .all
+}
 
 struct MinerEndpointCatalogView: View {
     let device: MinerDevice
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore?
 
-    @State private var search = ""
-    @State private var scope: Scope = .all
-    @Environment(\.dynamicTypeSize) private var textSize
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @Binding var filters: MinerEndpointCatalogFilters
+    let openRead: @MainActor @Sendable (DesktopMinerEndpointRead) -> Void
 
-    private enum Scope: String, CaseIterable {
-        case all = "All"
-        case reads = "Reads"
-        case writes = "Writes"
+    private struct OperationSection: Identifiable {
+        let endpoints: [MinerEndpoint]
+        let writes: Bool
+        var id: Bool { writes }
     }
+    #else
+    @State private var filters = MinerEndpointCatalogFilters()
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var navigationIdentity: MinerNavigationIdentity {
         let context = MinerMiningContext.resolve(info: store.snapshot(for: device.id)?.info)
         let coin = context.pool?.coin
@@ -26,56 +47,74 @@ struct MinerEndpointCatalogView: View {
             market: coin.flatMap { insights?.coinMarkets[$0] }
         )
     }
+    #endif
 
     private var report: MinerCapabilityReport? {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        store.isDemo ? nil : store.capabilities.report(for: device)
+        #else
         store.isDemo ? nil : store.capabilities.reports[device.id]
+        #endif
     }
 
     private var usesReadOnlyDriver: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Self.usesTCPDriver(for: device, store: store)
+        #else
         let info = store.snapshot(for: device.id)?.info
         return !store.isDemo && store.minerDriverCapabilities(for: device, info: info).isReadOnly
+        #endif
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    static func usesTCPDriver(for device: MinerDevice, store: FleetStore) -> Bool {
+        guard !store.isDemo else { return false }
+        if (try? device.validatedURL())?.port == MinerFirmwareAdapter.portCgminer { return true }
+        let report = store.capabilities.report(for: device)
+        func isTCPFamily(_ family: String?) -> Bool {
+            guard let family else { return false }
+            let normalized = family.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return ["luxos", "braiins", "canaan", "canaannano3", "cgminer"].contains(normalized)
+                || MinerDriverCapabilities.forFamily(normalized).isReadOnly
+        }
+        func hasTCPEvidence(_ info: MinerInfo?, asic: JSONValue? = nil) -> Bool {
+            isTCPFamily(info?.raw["firmwareFamily"]?.stringValue)
+                || isTCPFamily(MinerFirmwareAdapter.detectedFamily(from: info, asic: asic))
+        }
+        // A generic saved family or older compatibility report cannot override a TCP identification.
+        return isTCPFamily(device.firmwareFamily) || hasTCPEvidence(report?.info, asic: report?.asic)
+            || hasTCPEvidence(store.snapshot(for: device.id)?.info)
+    }
+
+    static func canOpenRead(device: MinerDevice, store: FleetStore) -> Bool {
+        device.kind == .espMiner && (try? device.validatedURL()) != nil && !usesTCPDriver(for: device, store: store)
+    }
+    #endif
+
     private var matchingEndpoints: [MinerEndpoint] {
-        let terms = search.split(whereSeparator: \.isWhitespace)
-        let endpoints: [MinerEndpoint] = usesReadOnlyDriver ? [.info] : MinerEndpoint.catalog
+        let terms = filters.search.split(whereSeparator: \.isWhitespace)
+        let isTCP = usesReadOnlyDriver
+        let endpoints: [MinerEndpoint] = isTCP ? [.info] : MinerEndpoint.catalog
         return endpoints.filter { endpoint in
-            let text = usesReadOnlyDriver ? "TCP cgminer \(endpoint.title)"
+            let text = isTCP ? "TCP cgminer \(endpoint.title)"
                 : "\(endpoint.method) \(endpoint.path) \(endpoint.title)"
             return terms.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }
     }
 
     var body: some View {
-        let matches = matchingEndpoints
-        let reads = scope == .writes && !usesReadOnlyDriver ? [] : matches.filter { !$0.isDestructive }
-        let writes = scope == .reads || usesReadOnlyDriver ? [] : matches.filter(\.isDestructive)
-
+        #if HASHFLEET_DESKTOP_ADAPTER
+        ScrollView { catalogContent }
+            .background(FleetTheme.canvas)
+        #else
         ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    MinerToolMasthead(title: "Endpoint explorer", deviceName: device.name,
-                                      symbol: "terminal", identifier: "endpointCatalog.title")
-                        .id("endpointCatalog.top")
-                    filterPanel(count: reads.count + writes.count)
-                    if reads.isEmpty && writes.isEmpty {
-                        emptyState
-                    } else {
-                        FleetMinerDetailGrid(maximumColumns: FleetLayout.isMac && !textSize.isAccessibilitySize ? 2 : 1,
-                                             minimumColumnWidth: 330, spacing: 12) {
-                            if !reads.isEmpty { operations(reads, writes: false) }
-                            if !writes.isEmpty { operations(writes, writes: true) }
-                        }
-                    }
-                }
-                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-            }
-            .fleetEditingScroll()
-            .onChange(of: search) { _, _ in scroll.scrollTo("endpointCatalog.top", anchor: .top) }
+            ScrollView { catalogContent }
+                .fleetEditingScroll()
+                .onChange(of: filters.search) { _, _ in scroll.scrollTo("endpointCatalog.top", anchor: .top) }
         }
         .navigationTitle("Endpoint explorer")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, placement: FleetToolbarLocation.search, prompt: "Find path, method, or operation")
+        .searchable(text: $filters.search, placement: FleetToolbarLocation.search, prompt: "Find path, method, or operation")
         .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .toolbar {
@@ -84,116 +123,248 @@ struct MinerEndpointCatalogView: View {
             }
         }
         .environment(\.minerNavigationIdentity, navigationIdentity)
+        #endif
+    }
+
+    private var catalogContent: some View {
+        let matches = matchingEndpoints
+        let reads = filters.scope == .writes && !usesReadOnlyDriver ? [] : matches.filter { !$0.isDestructive }
+        let writes = filters.scope == .reads || usesReadOnlyDriver ? [] : matches.filter(\.isDestructive)
+        return VStack(alignment: .leading, spacing: 12) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            desktopEndpointHeading("Endpoint explorer", deviceName: device.name, id: "endpointCatalog.title")
+            #else
+            MinerToolMasthead(title: "Endpoint explorer", deviceName: device.name,
+                              symbol: "terminal", identifier: "endpointCatalog.title")
+                .id("endpointCatalog.top")
+            #endif
+            filterPanel(count: reads.count + writes.count)
+            if reads.isEmpty && writes.isEmpty {
+                emptyState
+            } else {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                let sections = [OperationSection(endpoints: reads, writes: false),
+                                OperationSection(endpoints: writes, writes: true)].filter { !$0.endpoints.isEmpty }
+                DesktopAdaptiveGrid(sections, minimumWidth: 330, columnSpacing: 12, rowSpacing: 12,
+                                    maximumColumns: 2) { section in
+                    operations(section.endpoints, writes: section.writes)
+                }
+                #else
+                FleetMinerDetailGrid(maximumColumns: FleetLayout.isMac && !textSize.isAccessibilitySize ? 2 : 1,
+                                     minimumColumnWidth: 330, spacing: 12) {
+                    if !reads.isEmpty { operations(reads, writes: false) }
+                    if !writes.isEmpty { operations(writes, writes: true) }
+                }
+                #endif
+            }
+        }
+        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
     }
 
     private func filterPanel(count: Int) -> some View {
-        MinerToolCommand {
+        catalogCommand {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Firmware-dependent capabilities")
                     .fleetFont(.headline)
-                    .foregroundStyle(FleetTheme.ink)
+                    .fleetOverviewInk(FleetTheme.ink)
                 Text("Open an operation to inspect its request.")
                     .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
+                    .fleetOverviewInk(FleetTheme.secondary)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Text(usesReadOnlyDriver ? "TCP tools are not available on Windows yet."
+                     : "Open an available read to check a saved miner. Writes and live streams aren’t available here.")
+                    .fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
+                if store.isDemo {
+                    Text("Demo mode previews operations without sending requests.")
+                        .fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
+                }
+                #else
                 if store.isDemo {
                     Label("Demo mode previews operations without sending requests.", systemImage: "lock.fill")
                         .fleetFont(.caption)
                         .foregroundStyle(FleetTheme.secondary)
                 }
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
+        } controls: {
             VStack(alignment: .trailing, spacing: 4) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                TextField("Find path, method, or operation", text: $filters.search)
+                    .addMinerInput(id: "endpointCatalog.search", label: "Find path, method, or operation")
+                    .frame(minHeight: 44)
                 if !usesReadOnlyDriver {
-                    Picker("Endpoint category", selection: $scope) {
-                        ForEach(Scope.allCases, id: \.self) { choice in
+                    HStack(spacing: 5) {
+                        ForEach(MinerEndpointCatalogFilters.Scope.allCases, id: \.self) { choice in
+                            DesktopFleetHistorySegment(title: choice.rawValue, name: choice.rawValue,
+                                selected: filters.scope == choice, identifier: "endpointCatalog.scope.\(choice.rawValue)",
+                                mark: nil, individualSurface: true, fillsWidth: false) { filters.scope = choice }
+                        }
+                    }
+                }
+                #else
+                if !usesReadOnlyDriver {
+                    Picker("Endpoint category", selection: $filters.scope) {
+                        ForEach(MinerEndpointCatalogFilters.Scope.allCases, id: \.self) { choice in
                             Text(choice.rawValue).tag(choice)
                         }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize(horizontal: FleetLayout.isMac, vertical: false)
-                    .accessibilityIdentifier("endpointCatalog.scope")
+                        .accessibilityIdentifier("endpointCatalog.scope")
                 }
+                #endif
 
                 Text(count == 1 ? "1 operation" : "\(count) operations")
                     .fleetFont(.caption)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .accessibilityIdentifier("endpointCatalog.count")
+                    .fleetOverviewInk(FleetTheme.secondary)
+                    .fleetOverviewID("endpointCatalog.count")
             }
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .frame(maxWidth: FleetLayout.isMac ? 300 : .infinity, alignment: .trailing)
+            #endif
         }
         .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
     }
 
     private var emptyState: some View {
-        MinerToolCommand {
+        catalogCommand {
             HStack(alignment: .top, spacing: 12) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                FleetOverviewGlyph(kind: .find, tint: FleetTheme.accent, size: 24)
+                #else
                 Image(systemName: "magnifyingglass")
                     .fleetFont(.title3, weight: .semibold)
                     .foregroundStyle(FleetTheme.accent)
                     .frame(width: 44, height: 44)
                     .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityHidden(true)
+                #endif
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text("No matching endpoints")
                         .fleetFont(.title3, weight: .semibold)
-                        .foregroundStyle(FleetTheme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("endpointCatalog.empty.title")
+                        .fleetOverviewInk(FleetTheme.ink)
+                        .fleetOverviewID("endpointCatalog.empty.title", heading: true)
                     Text("Try a different method, path, or operation name.")
                         .fleetFont(.subheadline)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .accessibilityIdentifier("endpointCatalog.empty.guidance")
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("endpointCatalog.empty.guidance")
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button("Clear search") { search = "" }
+        } controls: {
+            Button("Clear search") { filters.search = "" }
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .desktopSidebarControl("Clear search", id: "endpointCatalog.clear")
+                .frame(minHeight: 44)
+                #else
                 .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: !FleetLayout.isMac))
                 .accessibilityIdentifier("endpointCatalog.clear")
+                #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fleetCard(padding: 16, fill: FleetTheme.surface, border: FleetTheme.accent.opacity(0.24), cornerRadius: 18)
     }
 
-    private func operations(_ endpoints: [MinerEndpoint], writes: Bool) -> some View {
+    @ViewBuilder private func catalogCommand<Description: View, Controls: View>(
+        @ViewBuilder description: () -> Description, @ViewBuilder controls: () -> Controls
+    ) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 10) {
+            description()
+            controls()
+        }
+        #else
+        MinerToolCommand {
+            description()
+            controls()
+        }
+        #endif
+    }
+
+    func operations(_ endpoints: [MinerEndpoint], writes: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: headerAlignment, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    Text(writes ? "Write endpoints" : "Read endpoints")
+                        .fleetFont(.headline).fleetOverviewInk(FleetTheme.ink)
+                        .fleetOverviewID(writes ? "endpointCatalog.writes.title" : "endpointCatalog.reads.title", heading: true)
+                    #else
                     Label(writes ? "Write endpoints" : "Read endpoints",
                           systemImage: writes ? "square.and.pencil" : "arrow.down.to.line")
                         .fleetFont(.headline)
                         .foregroundStyle(FleetTheme.ink)
                         .accessibilityAddTraits(.isHeader)
+                    #endif
                     if !usesReadOnlyDriver {
-                        Text(writes ? "Writes always require exact review." : "Read requests and live streams.")
+                        Text(operationGuidance(writes: writes))
                             .fleetFont(.caption)
-                            .foregroundStyle(writes ? FleetTheme.accent : FleetTheme.secondary)
+                            .fleetOverviewInk(writes ? FleetTheme.accent : FleetTheme.secondary)
                     }
                 }
                 Spacer(minLength: 4)
                 Text(endpoints.count.formatted())
                     .fleetFont(.caption, weight: .semibold, design: .monospaced)
-                    .foregroundStyle(FleetTheme.secondary)
+                    .fleetOverviewInk(FleetTheme.secondary)
+                    #if !HASHFLEET_DESKTOP_ADAPTER
                     .accessibilityLabel("\(endpoints.count) endpoints")
+                    #endif
             }
             .padding(.bottom, 10)
 
             ForEach(endpoints) { endpoint in
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Divider()
+                #else
                 Divider().overlay(FleetTheme.separator)
+                #endif
                 endpointLink(endpoint)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fleetCard(padding: 15, border: FleetTheme.separator, cornerRadius: 18)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(writes ? "endpointCatalog.writes" : "endpointCatalog.reads")
+        #endif
     }
 
-    private func endpointLink(_ endpoint: MinerEndpoint) -> some View {
+    private var headerAlignment: VerticalAlignment {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        .top
+        #else
+        .firstTextBaseline
+        #endif
+    }
+
+    private func operationGuidance(writes: Bool) -> String {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        writes ? "Listed for reference only." : "Firmware reads and streams."
+        #else
+        writes ? "Writes always require exact review." : "Read requests and live streams."
+        #endif
+    }
+
+    @ViewBuilder private func endpointLink(_ endpoint: MinerEndpoint) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let canOpen = Self.canOpenRead(device: device, store: store)
+            && (endpoint != .dashboardStatistics || DesktopDashboardStatisticsReceipt.readPath(for: device) != nil)
+        let operation = canOpen ? DesktopMinerEndpointRead(endpoint) : nil
+        let row = MinerCatalogEndpointRow(endpoint: endpoint, report: report, usesCgminer: usesReadOnlyDriver,
+                                          availableOnDesktop: operation != nil)
+        if let operation {
+            Button { openRead(operation) } label: { row }
+                .desktopSidebarControl(endpoint.title, id: "endpointCatalog.row.\(endpoint.id)", help: endpoint.id)
+                .buttonStyle(.plain)
+        } else {
+            row
+        }
+        #else
         NavigationLink {
             if endpoint.isWebSocket {
                 MinerLiveView(device: device, isDemo: store.isDemo, initialEndpoint: endpoint,
@@ -207,6 +378,7 @@ struct MinerEndpointCatalogView: View {
         .buttonStyle(.plain)
         .fleetPointerHover()
         .accessibilityIdentifier("endpointCatalog.row.\(endpoint.id)")
+        #endif
     }
 }
 
@@ -214,7 +386,11 @@ private struct MinerCatalogEndpointRow: View {
     let endpoint: MinerEndpoint
     let report: MinerCapabilityReport?
     let usesCgminer: Bool
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let availableOnDesktop: Bool
+    #else
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     private var checkedStatus: MinerProbeStatus? {
         switch endpoint {
@@ -226,193 +402,95 @@ private struct MinerCatalogEndpointRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: 4) {
+                methodBadge
+                rowDetails
+            }
+            #else
             let layout = textSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
             layout {
                 methodBadge
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(endpoint.title)
-                        .fleetFont(.subheadline, weight: .semibold)
-                        .foregroundStyle(FleetTheme.ink)
-                    Text(usesCgminer ? "cgminer" : endpoint.path)
-                        .fleetFont(.caption, design: .monospaced)
-                        .foregroundStyle(FleetTheme.secondary)
-                    statusLine
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                rowDetails
             }
             Image(systemName: "chevron.right")
                 .fleetFont(.caption2, weight: .semibold)
                 .foregroundStyle(FleetTheme.secondary)
                 .accessibilityHidden(true)
+            #endif
         }
         .padding(.vertical, 11)
         .frame(minHeight: 44)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .contentShape(Rectangle())
+        #endif
+    }
+
+    private var rowDetails: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(endpoint.title)
+                .fleetFont(.subheadline, weight: .semibold)
+                .fleetOverviewInk(FleetTheme.ink)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                .fleetOverviewID("endpointCatalog.operation.\(endpoint.id)")
+                #endif
+            Text(usesCgminer ? "cgminer" : endpoint.path)
+                .fleetFont(.caption, design: .monospaced)
+                .fleetOverviewInk(FleetTheme.secondary)
+            statusLine
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if !availableOnDesktop {
+                Text("Not available on Windows").fleetFont(.caption2).fleetOverviewInk(FleetTheme.secondary)
+                    .fleetOverviewID("endpointCatalog.unavailable.\(endpoint.id)")
+            }
+            #endif
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var methodBadge: some View {
         let tint = endpoint.isDestructive ? FleetTheme.accent : FleetTheme.positive
         return Text(usesCgminer ? "TCP" : endpoint.isWebSocket ? "WS" : endpoint.method)
             .fleetFont(.caption2, weight: .semibold, design: .monospaced)
-            .foregroundStyle(tint)
+            .fleetOverviewInk(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
             .frame(minWidth: 54)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetCard(padding: 0, fill: tint.opacity(0.11), borderWidth: 0, cornerRadius: 7)
+            #else
             .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
             .accessibilityLabel(usesCgminer ? "TCP" : endpoint.isWebSocket ? "WebSocket" : endpoint.method)
+            #endif
     }
 
     @ViewBuilder private var statusLine: some View {
         if let report, let status = checkedStatus {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            VStack(alignment: .leading, spacing: 4) { checkedDetails(status, date: report.checkedAt) }
+            #else
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { checkedDetails(status, date: report.checkedAt) }
                     .fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 4) { checkedDetails(status, date: report.checkedAt) }
             }
+            #endif
         } else {
             Text(endpoint.isLegacy ? "Legacy endpoint · support unverified" : "Support: unverified on this firmware")
                 .fleetFont(.caption2)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
         }
     }
 
     @ViewBuilder private func checkedDetails(_ status: MinerProbeStatus, date: Date) -> some View {
         Text("Detected: \(status.friendlyTitle)")
             .fleetFont(.caption2, weight: .semibold)
-            .foregroundStyle(status.tint)
-        Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
+            .fleetOverviewInk(status.tint)
+        Text(date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
             .fleetFont(.caption2)
-            .foregroundStyle(FleetTheme.secondary)
-    }
-}
-
-#Preview("Endpoint explorer · demo") {
-    let store = FleetStore(defaults: UserDefaults(suiteName: "app.hashfleet.endpoint-catalog-preview")!)
-    store.loadDemo()
-    return NavigationStack {
-        MinerEndpointCatalogView(device: store.devices[0], store: store)
-    }
-}
-
-/// Shared validation and formatting keeps every mutation on the same review path.
-enum MinerRequestSafety {
-    static let maximumUploadBytes = 16 * 1_024 * 1_024
-    static let maximumJSONBytes = 256 * 1_024
-
-    static func jsonData(_ text: String) throws -> Data {
-        let data = Data(text.utf8)
-        guard data.count <= maximumJSONBytes else {
-            throw MinerToolError.message("JSON is limited to 256 KiB. Use the binary importer for OTA images.")
-        }
-        let value = try JSONSerialization.jsonObject(with: data)
-        guard let object = value as? [String: Any], !object.isEmpty else {
-            throw MinerToolError.message("Enter a non-empty JSON object. Only the fields you include will be sent.")
-        }
-        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    }
-
-    static func pretty(_ data: Data) -> String {
-        if let json = try? JSONSerialization.jsonObject(with: data),
-            let pretty = try? JSONSerialization.data(
-                withJSONObject: json,
-                options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]
-            ),
-            let text = String(data: pretty, encoding: .utf8) {
-            return text
-        }
-        return String(data: data, encoding: .utf8) ?? "Binary response: \(data.count.formatted()) bytes"
-    }
-
-    static func reviewedBody(_ data: Data?) -> String {
-        guard let data else { return "No request body" }
-        guard (try? JSONSerialization.jsonObject(with: data)) != nil else {
-            return "Raw binary image · \(data.count.formatted()) bytes"
-        }
-        return JSONRedactor.prettyString(from: data)
-    }
-
-    static func isWrite(_ endpoint: MinerEndpoint) -> Bool {
-        endpoint.isDestructive || !["GET", "OPTIONS"].contains(endpoint.method.uppercased())
-    }
-
-    static func isHighRisk(_ endpoint: MinerEndpoint, data: Data?) -> Bool {
-        if [.otaFirmware, .otaWWW, .boot].contains(endpoint) { return true }
-        guard let data, let object = try? JSONSerialization.jsonObject(with: data) else { return false }
-        func containsHardwareField(_ value: Any) -> Bool {
-            if let fields = value as? [String: Any] {
-                return fields.contains { key, nested in
-                    let field = key.lowercased()
-                    let isHardware =
-                        field != "statsfrequency"
-                        && ["corevoltage", "frequency", "overheat", "overclock", "fanspeed", "temptarget"].contains {
-                            field.contains($0)
-                        }
-                    return isHardware || containsHardwareField(nested)
-                }
-            }
-            if let values = value as? [Any] { return values.contains(where: containsHardwareField) }
-            return false
-        }
-        return containsHardwareField(object)
-    }
-
-    static func coreVoltage(in data: Data?) -> Double? {
-        guard let data, let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
-
-        func find(_ value: Any) -> Double? {
-            if let fields = value as? [String: Any] {
-                if let number = fields.first(where: { $0.key.lowercased() == "corevoltage" })?.value,
-                    let value = number as? NSNumber {
-                    return value.doubleValue
-                }
-                for nested in fields.values {
-                    if let value = find(nested) { return value }
-                }
-            } else if let values = value as? [Any] {
-                for nested in values {
-                    if let value = find(nested) { return value }
-                }
-            }
-            return nil
-        }
-
-        return find(object)
-    }
-}
-
-enum MinerToolError: LocalizedError {
-    case message(String)
-    var errorDescription: String? {
-        switch self {
-        case .message(let text): text
-        }
-    }
-}
-
-struct PendingMinerWrite: Identifiable {
-    let id = UUID()
-    let endpoint: MinerEndpoint
-    let body: Data?
-    let query: [URLQueryItem]
-    let filename: String?
-    var opensExactRequest = true
-    var poolSlotDescription: String?
-    var highRisk: Bool { MinerRequestSafety.isHighRisk(endpoint, data: body) }
-    var hasRequestParameters: Bool { body != nil || !query.isEmpty || filename != nil }
-}
-
-extension MinerEndpoint {
-    var plainCommandEffect: String? {
-        switch self {
-        case .pause: "This stops mining on this device until you resume."
-        case .resume: "This asks the miner to start hashing again."
-        case .identify: "This asks the miner to signal so you can find the physical device."
-        case .dismissBlockFound: "This clears the miner’s block-found alert and preserves its block count."
-        case .restart: "This restarts the device. Mining and monitoring will be interrupted while it comes back online."
-        default: nil
-        }
+            .fleetOverviewInk(FleetTheme.secondary)
     }
 }

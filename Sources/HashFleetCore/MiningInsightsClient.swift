@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Explicit, one-shot public-data requests. No polling, retries, discovery, or miner configuration access.
 public struct MiningInsightsClient: Sendable {
@@ -10,7 +13,7 @@ public struct MiningInsightsClient: Sendable {
     public init(session: URLSession? = nil, timeout: TimeInterval = 15) {
         let boundedTimeout = timeout.isFinite && timeout > 0 ? min(timeout, 60) : 15
         self.timeout = boundedTimeout
-        let configuration = session?.configuration ?? .ephemeral
+        let configuration = PlatformHTTP.copyConfiguration(from: session)
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
@@ -20,7 +23,9 @@ public struct MiningInsightsClient: Sendable {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.timeoutIntervalForRequest = boundedTimeout
         configuration.timeoutIntervalForResource = boundedTimeout
+        #if canImport(Darwin)
         configuration.waitsForConnectivity = false
+        #endif
         self.transport = MiningInsightsTransport(configuration: configuration)
     }
 
@@ -105,9 +110,8 @@ public struct MiningInsightsClient: Sendable {
         do {
             try Task.checkCancellation()
             let request = try request(for: endpoint, url: sourceURL)
-            let (data, response) = try await transport.session.data(
-                for: request,
-                delegate: MiningInsightsRequestGuard()
+            let (data, response) = try await PlatformHTTP.data(
+                using: transport.session, for: request, delegate: MiningInsightsRequestGuard()
             )
             try Task.checkCancellation()
             guard let http = response as? HTTPURLResponse else { throw MiningInsightsError.invalidResponse }
@@ -194,11 +198,15 @@ final class MiningInsightsRequestGuard: NSObject, URLSessionDataDelegate, Sendab
         didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
+        #if canImport(Darwin)
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
             completionHandler(.performDefaultHandling, nil)
-        } else {
-            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
         }
+        #endif
+        // Outside Darwin, FoundationNetworking validates TLS in the transport and does not
+        // expose a server-trust challenge. Never supply user credentials on any platform.
+        completionHandler(.cancelAuthenticationChallenge, nil)
     }
 
     func urlSession(

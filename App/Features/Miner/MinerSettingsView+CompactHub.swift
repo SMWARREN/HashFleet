@@ -1,6 +1,119 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
+private struct MinerCompactSettingsEntry {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let id: String
+
+    static let general = Self(title: "General", subtitle: "Hostname and on-device history",
+                              symbol: "gearshape", id: "settings.preview.general")
+    static let pools = Self(title: "Pools", subtitle: "Primary and fallback connections",
+                            symbol: "network", id: "settings.preview.pools")
+    static let display = Self(title: "Display", subtitle: "Rotation, colors and screen timeout",
+                              symbol: "display", id: "settings.preview.display")
+    static let cooling = Self(title: "Cooling", subtitle: "Fan mode, speed and temperature",
+                              symbol: "fan", id: "settings.preview.cooling")
+    static let tuning = Self(title: "Frequency & voltage", subtitle: "Board-wide tuning",
+                             symbol: "gauge.with.dots.needle.67percent", id: "settings.preview.tuning")
+}
+
+#if HASHFLEET_DESKTOP_ADAPTER
+enum DesktopMinerSettingsReading: CaseIterable, Hashable, Sendable {
+    case cooling, tuning, avalon, firmwareSettings, firmwareUpdates, harloTools
+
+    fileprivate var isTool: Bool { self == .firmwareUpdates || self == .harloTools }
+
+    fileprivate var entry: MinerCompactSettingsEntry {
+        switch self {
+        case .cooling: .cooling
+        case .tuning: .tuning
+        case .avalon:
+            .init(title: "Avalon controls", subtitle: "Reported work mode", symbol: "slider.horizontal.3", id: "settings.preview.avalon")
+        case .firmwareSettings:
+            .init(title: "Firmware settings", subtitle: "Reported options for this firmware", symbol: "cpu", id: "settings.preview.extras")
+        case .firmwareUpdates:
+            .init(title: "Firmware updates", subtitle: "Installed version and release information",
+                  symbol: "arrow.down.circle", id: "settings.preview.firmware")
+        case .harloTools:
+            .init(title: "Harlo OS tools", subtitle: "Reported device and integration settings",
+                  symbol: "square.grid.2x2", id: "settings.preview.harloTools")
+        }
+    }
+
+    var title: String { entry.title }
+}
+
+/// The original compact hub exposes only the categories whose views support this backend.
+struct MinerCompactSettingsReadingsHub: View {
+    let device: MinerDevice
+    let isDemo: Bool
+    let onOpenGeneral: (@MainActor @Sendable () -> Void)?
+    let onOpenPools: @MainActor @Sendable () -> Void
+    let onOpenDisplay: (@MainActor @Sendable () -> Void)?
+    let readings: [DesktopMinerSettingsReading]
+    let onOpenReading: @MainActor @Sendable (DesktopMinerSettingsReading) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 5) {
+                    if isDemo {
+                        Text("DEMO · READ ONLY").fleetFont(.caption, weight: .semibold, design: .monospaced)
+                            .fleetOverviewInk(FleetTheme.accent)
+                    }
+                    Text("Miner settings").desktopTextAccessibility(id: "settings.hubTitle", isHeading: true)
+                        .fleetFont(.largeTitle, weight: .bold)
+                    Text(device.name).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                    Text("Read only on Windows").fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background { FleetWelcomeLighting(placement: .wideHero) }
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Controls").desktopTextAccessibility(id: "settings.preview.controls", isHeading: true)
+                        .fleetFont(.headline)
+                    if let onOpenGeneral { category(.general, action: onOpenGeneral) }
+                    category(.pools, action: onOpenPools)
+                    if let onOpenDisplay { category(.display, action: onOpenDisplay) }
+                    ForEach(readings.filter { !$0.isTool }, id: \.self) { reading in
+                        category(reading.entry) { onOpenReading(reading) }
+                    }
+                }
+                if readings.contains(where: \.isTool) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("Tools & firmware").desktopTextAccessibility(id: "settings.preview.tools", isHeading: true)
+                            .fleetFont(.headline)
+                        ForEach(readings.filter(\.isTool), id: \.self) { reading in
+                            category(reading.entry) { onOpenReading(reading) }
+                        }
+                    }
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .fleetOverviewID("settings.preview.hub")
+    }
+
+    private func category(_ entry: MinerCompactSettingsEntry, action: @escaping @MainActor @Sendable () -> Void) -> some View {
+        let icon: FleetOverviewGlyph.Kind = switch entry.symbol {
+        case "network": .network
+        case "gearshape", "cpu": .settings
+        case "display", "square.grid.2x2": .columns
+        case "fan", "arrow.down.circle": .refreshing
+        default: .controls
+        }
+        return DesktopMinerLink(title: entry.title, subtitle: entry.subtitle, id: entry.id, icon: icon, action: action)
+    }
+}
+#else
 extension MinerSettingsView {
     /// Existing editors own edit state in both the design fixture and phone review build.
     func compactSettingsHub(_ availability: MinerNumberFirstAvailability) -> some View {
@@ -204,22 +317,15 @@ extension MinerSettingsView {
     @ViewBuilder private func compactCategory(_ category: MinerSettingsCategory) -> some View {
         switch category {
         case .general:
-            compactHubLink("General", subtitle: "Hostname and on-device history", icon: "gearshape",
-                           id: "settings.preview.general") { generalSettingsDestination }
+            compactHubLink(.general) { generalSettingsDestination }
         case .pools:
-            compactHubLink("Pools", subtitle: "Primary and fallback connections", icon: "network",
-                           id: "settings.preview.pools") { categoryDestination(.pools) }
+            compactHubLink(.pools) { categoryDestination(.pools) }
         case .display:
-            compactHubLink("Display", subtitle: "Rotation, colors and screen timeout", icon: "display",
-                           id: "settings.preview.display") {
-                displaySettingsDestination
-            }
+            compactHubLink(.display) { displaySettingsDestination }
         case .cooling:
-            compactHubLink("Cooling", subtitle: "Fan mode, speed and temperature", icon: "fan",
-                           id: "settings.preview.cooling") { categoryDestination(.cooling) }
+            compactHubLink(.cooling) { categoryDestination(.cooling) }
         case .tuning:
-            compactHubLink("Frequency & voltage", subtitle: "Board-wide tuning", icon: "gauge.with.dots.needle.67percent",
-                           id: "settings.preview.tuning") { categoryDestination(.tuning) }
+            compactHubLink(.tuning) { categoryDestination(.tuning) }
         case .advanced:
             EmptyView()
         }
@@ -255,6 +361,13 @@ extension MinerSettingsView {
     }
 
     private func compactHubLink<Destination: View>(
+        _ entry: MinerCompactSettingsEntry,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        compactHubLink(entry.title, subtitle: entry.subtitle, icon: entry.symbol, id: entry.id, destination: destination)
+    }
+
+    private func compactHubLink<Destination: View>(
         _ title: String, subtitle: String, icon: String, id: String,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
@@ -282,113 +395,4 @@ extension MinerSettingsView {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
-
-private struct MinerFirmwareUpdatesPage: View {
-    let deviceName: String
-    let notice: FirmwareUpdateNotice
-    let release: FirmwareRelease
-    let isDemo: Bool
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                masthead
-                FleetMinerDetailGrid(maximumColumns: textSize.isAccessibilitySize ? 1 : 2,
-                                     minimumColumnWidth: 132, spacing: 12) {
-                    versionCard("Installed version", version: notice.currentVersion, symbol: "cpu",
-                                tint: FleetTheme.secondary, id: "installed")
-                    versionCard("Available release", version: release.version, symbol: "arrow.down.circle",
-                                tint: FleetTheme.accent, id: "available")
-                }
-                if !isDemo {
-                    releaseInformation
-                }
-            }
-            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-        }
-        .background(FleetTheme.canvas)
-        .navigationTitle("Firmware updates")
-        .navigationBarTitleDisplayMode(.inline)
-        .tint(FleetTheme.accent)
-        .fleetPerformanceScreen("Firmware updates")
-    }
-
-    private var masthead: some View {
-        let shape = RoundedRectangle(cornerRadius: 22)
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Firmware updates")
-                    .fleetFont(.title2, weight: .bold)
-                    .foregroundStyle(FleetTheme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("settings.firmwareUpdate.title")
-                Text(deviceName)
-                    .fleetFont(.subheadline, weight: .semibold)
-                    .foregroundStyle(FleetTheme.ink)
-                HStack(spacing: 5) {
-                    Image(systemName: isDemo ? "sparkles" : "arrow.down.circle.fill")
-                        .accessibilityHidden(true)
-                    Text(isDemo ? "Demo release example · no install" : "Update available")
-                }
-                .fleetFont(.footnote, weight: .medium)
-                .foregroundStyle(isDemo ? FleetTheme.secondary : FleetTheme.accent)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if !textSize.isAccessibilitySize {
-                Image(systemName: "arrow.down.to.line")
-                    .fleetFont(.title2, weight: .semibold)
-                    .foregroundStyle(FleetTheme.accent)
-                    .frame(width: 52, height: 52)
-                    .background(FleetTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(FleetLayout.isMac ? 20 : 16)
-        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
-        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
-    }
-
-    private func versionCard(_ title: String, version: String, symbol: String, tint: Color, id: String) -> some View {
-        MinerControlsCard(fillsHeight: true) {
-            Label(title, systemImage: symbol)
-                .fleetFont(.footnote, weight: .semibold)
-                .foregroundStyle(tint)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(version)
-                .fleetFont(.title3, weight: .semibold, design: .monospaced)
-                .foregroundStyle(FleetTheme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("settings.firmwareUpdate.\(id)")
-        }
-    }
-
-    private var releaseInformation: some View {
-        MinerControlsCard {
-            MinerControlsHeader(title: "Release information",
-                                subtitle: "Last checked \(notice.checkedAt.formatted(date: .abbreviated, time: .shortened))",
-                                symbol: "doc.text")
-            if let url = release.url, url.scheme == "https", url.host != nil, url.user == nil, url.password == nil {
-                Link(destination: url) {
-                    Label("Open release link", systemImage: "arrow.up.right")
-                }
-                .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
-                .accessibilityIdentifier("settings.firmwareUpdate.releaseLink")
-            }
-        }
-    }
-}
-
-extension MinerSettingsView {
-    var firmwareExtrasSubtitle: String {
-        MinerFirmwareExtras.controls(for: device.firmwareFamily ?? "bitaxe").prefix(3).map(\.title).joined(separator: ", ")
-    }
-
-    var avalonControlsSubtitle: String {
-        let caps = MinerDriverCapabilities.forFamily(device.firmwareFamily, info: info)
-        if device.firmwareFamily == "canaannano3" { return "Work level" }
-        return caps.canIdentify ? "Work mode, LED, hash power" : "Work mode"
-    }
-}
+#endif

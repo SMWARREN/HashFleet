@@ -1,8 +1,13 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #else
 import AppKit
+#endif
 #endif
 
 // Building blocks for a *guided, restricted* preview session where the tour points at
@@ -48,6 +53,7 @@ extension EnvironmentValues {
 
 // MARK: - Anchor collection
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 /// Collects named bounds anchors for real on-screen controls the guided tour may want
 /// to spotlight. Only populated while `fleetGuidedDemo` is true; contributes nothing
 /// (and costs nothing extra to diff/layout) in every ordinary app session.
@@ -85,12 +91,19 @@ private struct FleetTourTargetModifier: ViewModifier {
     }
 }
 
+#endif
+
 extension View {
     /// Marks a real control as a guided-tour target by name. Outside a restricted
     /// guided demo session (`fleetGuidedDemo == false`) this is a no-op: no `.id`, no
     /// anchor preference, no behavior change to the underlying view or its identity.
+    @ViewBuilder
     func fleetTourTarget(_ id: String) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        DesktopGuidedTarget(id: id, content: self)
+        #else
         modifier(FleetTourTargetModifier(id: id))
+        #endif
     }
 }
 
@@ -109,24 +122,30 @@ enum FleetTourGeometry {
     /// has not laid out yet, a zero-size placeholder) and anchors that measured to a
     /// coordinate space entirely outside the current screen.
     static func isValid(_ rect: CGRect, in bounds: CGRect) -> Bool {
-        guard rect.origin.x.isFinite, rect.origin.y.isFinite,
-              rect.width.isFinite, rect.height.isFinite,
-              rect.width > 0, rect.height > 0,
-              bounds.width > 0, bounds.height > 0 else { return false }
-        return bounds.intersects(rect)
+        guard isUsable(rect), isUsable(bounds) else { return false }
+        return isUsable(bounds.intersection(rect))
+    }
+
+    private static func isUsable(_ rect: CGRect) -> Bool {
+        !rect.isNull && !rect.isInfinite
+            && rect.minX.isFinite && rect.minY.isFinite && rect.maxX.isFinite && rect.maxY.isFinite
+            && rect.size.width.isFinite && rect.size.height.isFinite
+            && rect.size.width > 0 && rect.size.height > 0
     }
 
     /// The portion of `rect` (expanded by `outset` on every side) that is actually
     /// visible inside `bounds`. Returns `nil` when the rect is invalid or the visible
     /// remainder is empty, so callers never draw or hit-test a bogus/offscreen shape.
     static func clippedTarget(_ rect: CGRect, outset: CGFloat, in bounds: CGRect) -> CGRect? {
-        guard isValid(rect, in: bounds) else { return nil }
+        guard outset.isFinite, outset >= 0, isValid(rect, in: bounds) else { return nil }
         let expanded = rect.insetBy(dx: -outset, dy: -outset)
+        guard isUsable(expanded) else { return nil }
         let visible = expanded.intersection(bounds)
-        return visible.isEmpty ? nil : visible
+        return isUsable(visible) ? visible : nil
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 // MARK: - Spotlight overlay
 
 /// A restricted-preview overlay that dims the real screen behind it except for a
@@ -388,3 +407,4 @@ private struct FleetGuidedScrollMarker: NSViewRepresentable {
     }
 }
 #endif
+#endif // !HASHFLEET_DESKTOP_ADAPTER

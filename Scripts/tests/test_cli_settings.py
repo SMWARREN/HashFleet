@@ -178,6 +178,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(SettingsFixture.requests, [("GET", "/api/system/info")])
         self.review(terminal)
         self.assertIn("gamma → gamma-desk", terminal.frame())
+        for phrase in (b"APPLYX", b"APPLYx", b"APPLYj"):
+            terminal.send(phrase + b"\r")
+            terminal.drain(0.2)
+            self.assertIn("Type APPLY, then press Enter", terminal.frame())
+            self.assertEqual(SettingsFixture.requests, [("GET", "/api/system/info")])
+            terminal.send(b"\x15")
         terminal.send(b"APPLY")
         terminal.drain()
         self.assertEqual(SettingsFixture.writes, [])

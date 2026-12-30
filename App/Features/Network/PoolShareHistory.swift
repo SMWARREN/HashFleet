@@ -1,4 +1,8 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 struct PoolShareHistory: View {
@@ -7,6 +11,10 @@ struct PoolShareHistory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            NetworkDesktopActionButton(title: "Share history", identifier: "poolHub.shareHistory",
+                                       status: expanded ? "Expanded" : "Collapsed") { expanded.toggle() }
+            #else
             Button {
                 expanded.toggle()
             } label: {
@@ -25,6 +33,7 @@ struct PoolShareHistory: View {
             .buttonStyle(.plain)
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityIdentifier("poolHub.shareHistory")
+            #endif
 
             if expanded {
                 VStack(spacing: 8) {
@@ -43,13 +52,16 @@ struct PoolShareHistory: View {
                 }
                 .fleetFont(.caption)
                 .padding(.bottom, 6)
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 .accessibilityElement(children: .contain)
+                #endif
                 .accessibilityIdentifier("poolHub.shareHistoryDetails")
             }
         }
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 #Preview("Pool stats · demo") {
     let store = FleetStore(defaults: UserDefaults(suiteName: "app.hashfleet.pool-stats-preview")!)
     store.loadDemo()
@@ -57,3 +69,4 @@ struct PoolShareHistory: View {
         PoolStatsHubView(fleet: store)
     }
 }
+#endif

@@ -1,4 +1,7 @@
 import Foundation
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
 import UniformTypeIdentifiers
 #if os(iOS)
@@ -46,11 +49,12 @@ struct FleetBackupFileDocument: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
+#endif
 
 /// A deliberately manual backup page. Export and import both open the system file/share surfaces;
 /// import never mutates the store until the user reviews and confirms the additions.
 struct FleetBackupView: View {
-    private struct PendingRestore: Hashable, Identifiable {
+    struct PendingRestore: Hashable, Identifiable {
         let id = UUID()
         let filename: String
         let data: Data
@@ -60,7 +64,7 @@ struct FleetBackupView: View {
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
-    private struct RestoreReceipt: Identifiable {
+    struct RestoreReceipt: Identifiable {
         let id = UUID()
         let filename: String
         let added: Int
@@ -69,28 +73,38 @@ struct FleetBackupView: View {
 
     let store: FleetStore
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var pageSpacing: Int { Int(FleetLayout.sectionSpacing) }
+    var allowsFileAccess = false
+    var pickBackup: @MainActor () throws -> URL? = { try DesktopFilePicker.open(fileExtension: "json", typeName: "Hash Fleet backup") }
+    var pickBackupDestination: @MainActor () throws -> URL? = {
+        try DesktopFilePicker.save(suggestedFilename: "hash-fleet-backup.json", fileExtension: "json", typeName: "Hash Fleet backup")
+    }
+    @Environment(\.desktopTextScale) private var textScale
+    var usesExpandedLayout: Bool { textScale >= FleetTypography.expandedTextScale }
+    @State var showExisting = false
+    #else
+    var pageSpacing: CGFloat { FleetLayout.sectionSpacing }
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var isExporting = false
+    var usesExpandedLayout: Bool { typeSize.isAccessibilitySize }
+    @State var isExporting = false
     @State private var exportDocument: FleetBackupFileDocument?
-    @State private var pendingRestore: PendingRestore?
-    @State private var failure: FleetBackupFailure?
-    @State private var isImporting = false
+    @State var isImporting = false
+    #endif
+    @State var pendingRestore: PendingRestore?
+    @State var failure: FleetBackupFailure?
     @State private var pendingReceipt: RestoreReceipt?
-    @State private var presentedReceipt: RestoreReceipt?
+    @State var presentedReceipt: RestoreReceipt?
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        page
+            .background(FleetTheme.canvas)
+            .fleetOverviewInk(FleetTheme.ink)
+            .fleetOverviewID("fleetBackup.view")
+        #else
         ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: FleetLayout.sectionSpacing) {
-                    introduction
-                    if !usesDedicatedReview, let pendingRestore {
-                        restorePreview(pendingRestore.preview).id("restoreReview")
-                    }
-                    backupActions
-                    privacyCard
-                }
-                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-            }
+            page
             .onChange(of: pendingRestore) { _, value in
                 if !usesDedicatedReview, value != nil { scroll.scrollTo("restoreReview", anchor: .top) }
             }
@@ -142,127 +156,38 @@ struct FleetBackupView: View {
             FleetBackupReceipt(filename: receipt.filename, added: receipt.added, alreadyPresent: receipt.alreadyPresent)
         }
         .fleetPerformanceScreen("Backup & restore")
-    }
-
-    private var introduction: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-            : AnyLayout(HStackLayout(spacing: 14))
-        return layout {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Back up your fleet")
-                    .fleetFont(FleetLayout.isMac ? .largeTitle : .title2, weight: .bold)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Save a copy of your miner list or bring it to another device.")
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "archivebox.fill")
-                .font(.system(size: FleetLayout.isMac ? 48 : 34, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(FleetTheme.accent)
-                .frame(width: FleetLayout.isMac ? 108 : 68, height: FleetLayout.isMac ? 92 : 66)
-                .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityHidden(true)
-        }
-        .padding(FleetLayout.isMac ? 24 : 18)
-        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
-        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("fleetBackup.introduction")
-    }
-
-    private var backupActions: some View {
-        // The two cards share the tallest measured height whenever the column can fit both.
-        FleetMinerDetailGrid(maximumColumns: typeSize.isAccessibilitySize ? 1 : 2,
-                             minimumColumnWidth: 280, spacing: 14) {
-            actionCard(title: "Export", symbol: "square.and.arrow.up", tint: FleetTheme.accent,
-                       description: store.isDemo ? "Export is unavailable in demo mode."
-                           : "Save your miner names and addresses to a JSON file.") {
-                Button("Export fleet backup", action: prepareExport)
-                    .buttonStyle(FleetPrimaryButtonStyle(tone: store.isDemo ? .secondary : .accent, size: .compact,
-                                                        fullWidth: !FleetLayout.isMac))
-                    .disabled(store.isDemo)
-                    .accessibilityIdentifier("fleetBackup.export")
-            }
-            actionCard(title: "Restore", symbol: "square.and.arrow.down", tint: FleetTheme.ink,
-                       description: "Open a Hash Fleet backup and review which miners it will add.") {
-                Button("Import fleet backup") {
-                    clearPreview()
-                    isImporting = true
-                }
-                    .buttonStyle(FleetPrimaryButtonStyle(tone: store.isDemo ? .accent : .secondary, size: .compact,
-                                                        fullWidth: !FleetLayout.isMac))
-                    .accessibilityIdentifier("fleetBackup.import")
-            }
-        }
-    }
-
-    private func actionCard<Control: View>(
-        title: String, symbol: String, tint: Color, description: String, @ViewBuilder control: () -> Control
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol)
-                    .fleetFont(.headline)
-                    .foregroundStyle(tint)
-                    .frame(width: 40, height: 40)
-                    .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .fleetFont(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(description)
-                        .fleetFont(.subheadline)
-                        .foregroundStyle(FleetTheme.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            control()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(FleetTheme.surface, in: shape)
-        .overlay { shape.strokeBorder(FleetTheme.controlBorder.opacity(0.65)).allowsHitTesting(false) }
-    }
-
-    private var privacyCard: some View {
-        MonitoringNoteRow(
-            symbol: "lock.shield", title: "What’s in the file",
-            message: FleetBackup.privacyWarning, tint: FleetTheme.ink
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard()
-        .accessibilityIdentifier("fleetBackup.privacy")
+        #endif
     }
 
     func restorePreview(_ preview: FleetBackupRestorePreview) -> some View {
         let skipped = preview.alreadyPresent.count
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 12) {
             Text("Review import")
                 .fleetFont(.title3, weight: .bold)
-                .accessibilityAddTraits(.isHeader)
+                .fleetOverviewID("fleetBackup.reviewHeading", heading: true)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            if let pendingRestore { Text(pendingRestore.filename).fleetOverviewInk(FleetTheme.secondary) }
+            #endif
             Text(preview.isEmpty ? "This file has no new miners to add." : "Only new miner addresses will be added.")
                 .fleetFont(.subheadline)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
             if store.isDemo && !preview.isEmpty {
                 Text("Adding these miners will switch from demo mode to your saved fleet.")
                     .fleetFont(.footnote, weight: .semibold)
-                    .foregroundStyle(FleetTheme.secondary)
+                    .fleetOverviewInk(FleetTheme.secondary)
             }
             ForEach(preview.additions, id: \.self) { entry in
                 restoreMinerRow(entry, symbol: "plus.circle.fill", tint: FleetTheme.accent)
             }
             if skipped > 0 {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                backupButton("\(skipped) already in your fleet", id: "fleetBackup.alreadyPresent", action: { showExisting.toggle() })
+                if showExisting {
+                    ForEach(preview.alreadyPresent, id: \.self) { entry in
+                        restoreMinerRow(entry, symbol: "checkmark.circle", tint: FleetTheme.secondary)
+                    }
+                }
+                #else
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(preview.alreadyPresent, id: \.self) { entry in
@@ -275,33 +200,56 @@ struct FleetBackupView: View {
                         .fleetFont(.subheadline, weight: .semibold)
                 }
                 .accessibilityIdentifier("fleetBackup.alreadyPresent")
+                #endif
             }
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopOverviewAxis(stacked: usesExpandedLayout, rowSpacing: 8, stackSpacing: 8) {
+                backupButton(preview.isEmpty ? "Done" : "Cancel", id: "fleetBackup.dismissPreview", action: clearPreview)
+                if !preview.isEmpty {
+                    backupButton(restoreTitle(preview), id: "fleetBackup.confirm", action: confirmImport)
+                        .disabled(!allowsFileAccess || pendingRestore == nil)
+                }
+            }
+            #else
+            let layout = usesExpandedLayout
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
             layout {
                 Button(preview.isEmpty ? "Done" : "Cancel", action: clearPreview)
                     .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
                     .accessibilityIdentifier("fleetBackup.dismissPreview")
                 if !preview.isEmpty {
-                    Button("Add \(preview.additionCount) miner\(preview.additionCount == 1 ? "" : "s")", action: confirmImport)
+                    Button(restoreTitle(preview), action: confirmImport)
                         .buttonStyle(FleetPrimaryButtonStyle(size: .compact))
                         .disabled(pendingRestore == nil)
                         .accessibilityIdentifier("fleetBackup.confirm")
                 }
             }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fleetCard()
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("fleetBackup.preview")
+        #endif
+        .fleetOverviewID("fleetBackup.preview")
     }
 
-    private var usesDedicatedReview: Bool {
-        #if os(iOS)
+    private func restoreTitle(_ preview: FleetBackupRestorePreview) -> String {
+        "Add \(preview.additionCount) miner\(preview.additionCount == 1 ? "" : "s")"
+    }
+
+    var usesDedicatedReview: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        false
+        #elseif os(iOS)
         UIDevice.current.userInterfaceIdiom == .phone
         #else
         true
         #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     #if os(iOS)
     private var dedicatedReviewItem: Binding<PendingRestore?> {
         usesDedicatedReview ? $pendingRestore : .constant(nil)
@@ -340,11 +288,44 @@ struct FleetBackupView: View {
             set: { failure = $0 }
         )
     }
+    #else
+    func backupButton(_ title: String, id: String, action: @escaping @MainActor () -> Void) -> some View {
+        Button(title) { action() }
+            .desktopSidebarControl(title, id: id)
+            .frame(minHeight: 44)
+    }
+    #endif
+
+    func prepareImport() {
+        clearPreview()
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard allowsFileAccess else { return }
+        failure = nil
+        presentedReceipt = nil
+        do {
+            if let url = try pickBackup() { readImport(.success([url])) }
+        } catch {
+            readImport(.failure(error))
+        }
+        #else
+        isImporting = true
+        #endif
+    }
 
     func prepareExport() {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard allowsFileAccess else { return }
+        failure = nil
+        #endif
         do {
-            exportDocument = FleetBackupFileDocument(data: try store.fleetBackupExportData())
+            let data = try store.fleetBackupExportData()
+            #if HASHFLEET_DESKTOP_ADAPTER
+            guard let destination = try pickBackupDestination() else { return }
+            try data.write(to: destination, options: .atomic)
+            #else
+            exportDocument = FleetBackupFileDocument(data: data)
             isExporting = true
+            #endif
         } catch {
             failure = FleetBackupFailure(operation: .export, error: error)
         }
@@ -356,8 +337,10 @@ struct FleetBackupView: View {
             let urls = try result.get()
             guard let url = urls.first else { return }
             filename = url.lastPathComponent
+            #if !HASHFLEET_DESKTOP_ADAPTER
             let secured = url.startAccessingSecurityScopedResource()
             defer { if secured { url.stopAccessingSecurityScopedResource() } }
+            #endif
             let data = try FleetBackup.readBoundedFile(from: url)
             let preview = try store.fleetBackupPreview(data: data)
             pendingRestore = PendingRestore(filename: url.lastPathComponent, data: data, preview: preview)
@@ -371,6 +354,9 @@ struct FleetBackupView: View {
     }
 
     func confirmImport() {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard allowsFileAccess else { return }
+        #endif
         guard let pendingRestore else { return }
         do {
             let count = try store.applyFleetBackup(data: pendingRestore.data, expectedPreview: pendingRestore.preview)
@@ -391,5 +377,9 @@ struct FleetBackupView: View {
 
     func clearPreview() {
         pendingRestore = nil
+        #if HASHFLEET_DESKTOP_ADAPTER
+        showExisting = false
+        if failure?.operation == .restore { failure = nil }
+        #endif
     }
 }

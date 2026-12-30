@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import HashFleetCore
 
@@ -14,11 +17,11 @@ private final class WriteTestRecorder: @unchecked Sendable {
         }
     }
 
-    func record(id: String, request: URLRequest) -> (Int, Data) {
+    func record(id: String, request: URLRequest) -> (Int, Data)? {
         lock.withLock {
+            guard let handler = responses[id] else { return nil }
             requests[id, default: []].append(request)
-            let handler = responses[id]
-            return handler?(request) ?? (200, Data(#"{"ok":true}"#.utf8))
+            return handler(request)
         }
     }
 
@@ -52,8 +55,12 @@ private final class WriteTestURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let captured = capturedRequest()
-        let id = captured.value(forHTTPHeaderField: "X-Write-Test-ID") ?? "default"
-        let (status, body) = sharedWriteRecorder.record(id: id, request: captured)
+        // FoundationNetworking adds session headers only in its built-in HTTP protocol.
+        // Use a unique synthetic host so custom URLProtocol sees the same ID on both platforms.
+        guard let id = captured.url?.host, let (status, body) = sharedWriteRecorder.record(id: id, request: captured) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
         let response = HTTPURLResponse(
             url: captured.url!,
             statusCode: status,
@@ -70,6 +77,8 @@ private final class WriteTestURLProtocol: URLProtocol, @unchecked Sendable {
 
 @Suite("Per-firmware write drivers & endpoint translation")
 struct MinerWriteDriversTests {
+    private func fixtureHost() -> String { "fixture-\(UUID().uuidString.lowercased()).invalid" }
+
     private func makeSession(
         id: String,
         handler: @escaping (URLRequest) -> (Int, Data) = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
@@ -77,7 +86,6 @@ struct MinerWriteDriversTests {
         sharedWriteRecorder.register(id: id, handler: handler)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [WriteTestURLProtocol.self]
-        config.httpAdditionalHeaders = ["X-Write-Test-ID": id]
         return URLSession(configuration: config)
     }
 
@@ -122,16 +130,16 @@ struct MinerWriteDriversTests {
 
     @Test("BitForge fan write sends all three fan key spellings (fanspeed, fanSpeed, manualFanSpeed)")
     func bitForgeFanWriteSpellings() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id)
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "BitForge Nano", address: "192.168.1.51", firmwareFamily: "bitforge")
+        let device = MinerDevice(name: "BitForge Nano", address: id, firmwareFamily: "bitforge")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
 
         #expect(try await adapter.setFanSpeed(75))
         let history = sharedWriteRecorder.history(id: id)
-        #expect(history.count == 1)
+        try #require(history.count == 1)
         #expect(history[0].httpMethod == "PATCH")
         #expect(history[0].url?.path == "/api/system")
         let body = try JSONDecoder().decode(JSONValue.self, from: try #require(history[0].httpBody))
@@ -155,18 +163,18 @@ struct MinerWriteDriversTests {
 
     @Test("NerdQAxe maps pause to /api/system/shutdown and resume to /api/system/restart")
     func nerdQAxeShutdownAndResumeMapping() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id)
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "NerdOCTAXE", address: "192.168.1.53", firmwareFamily: "nerdqaxe")
+        let device = MinerDevice(name: "NerdOCTAXE", address: id, firmwareFamily: "nerdqaxe")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
 
         _ = try await adapter.execute(.pause)
         _ = try await adapter.execute(.resume)
 
         let history = sharedWriteRecorder.history(id: id)
-        #expect(history.count == 2)
+        try #require(history.count == 2)
         #expect(history[0].httpMethod == "POST")
         #expect(history[0].url?.path == "/api/system/shutdown")
         #expect(history[1].httpMethod == "POST")
@@ -175,11 +183,11 @@ struct MinerWriteDriversTests {
 
     @Test("NMAxe fan writes route to PATCH /api/setting/preference")
     func nmaxeFanPreferenceWrites() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id)
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "NMQAxe++", address: "192.168.1.50", firmwareFamily: "nmaxe")
+        let device = MinerDevice(name: "NMQAxe++", address: id, firmwareFamily: "nmaxe")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
 
         #expect(try await adapter.setFanSpeed(80))
@@ -192,7 +200,7 @@ struct MinerWriteDriversTests {
         _ = try await adapter.execute(.settings, body: stdFan)
 
         let history = sharedWriteRecorder.history(id: id)
-        #expect(history.count == 3)
+        try #require(history.count == 3)
         for req in history {
             #expect(req.httpMethod == "PATCH")
             #expect(req.url?.path == "/api/setting/preference")
@@ -210,7 +218,7 @@ struct MinerWriteDriversTests {
 
     @Test("AxeForge write operations send X-AxeForge: 1 header and translate settings & endpoints")
     func axeForgeWritesAndHeaderGuard() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id) { req in
             if req.url?.path == "/api/pools" && req.httpMethod == "GET" {
                 let poolsData = Data(#"""
@@ -222,7 +230,7 @@ struct MinerWriteDriversTests {
         }
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "AxeForge NQ", address: "192.168.1.60", firmwareFamily: "axeForge")
+        let device = MinerDevice(name: "AxeForge NQ", address: id, firmwareFamily: "axeForge")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
 
         // 1. Direct write methods
@@ -294,7 +302,7 @@ struct MinerWriteDriversTests {
         _ = try await adapter.execute(.settings, body: settingsData)
 
         let commands = log.all()
-        #expect(commands.count == 8)
+        try #require(commands.count == 8)
         #expect(commands[0].contains(#""parameter":"0,fan-spd,65""#))
         #expect(commands[1].contains(#""parameter":"0,fan-spd,-1""#))
         #expect(commands[2].contains(#""parameter":"0,frequency,500:500:500:500-0-0-0""#))
@@ -304,70 +312,6 @@ struct MinerWriteDriversTests {
         #expect(commands[6].contains(#""parameter":"0,frequency,550:550:550:550-0-0-0""#))
         #expect(commands[7].contains(#""parameter":"0,fan-spd,80""#))
     }
-
-    private static let sampleHarloInfoJSON = Data(#"""
-    {
-      "firmware": "Harlo-OS-V2",
-      "firmware_version": "0.2.101",
-      "fleet_api_version": 1,
-      "macAddr": "02:11:22:33:44:55",
-      "profile": {
-        "id": "harlo-b30",
-        "name": "Harlo B30",
-        "algorithm": "sha256d",
-        "asic_count": 6,
-        "frequency_min_mhz": 400,
-        "frequency_max_mhz": 800,
-        "stock_frequency_mhz": 550,
-        "core_min_mv": 1100,
-        "core_max_mv": 1350,
-        "stock_core_mv": 1200,
-        "fan_channels": 2
-      }
-    }
-    """#.utf8)
-
-    private static let sampleHarloTelemetryJSON = Data(#"""
-    {
-      "miner_name": "harlo-b30-rack",
-      "firmware_version": "0.2.101",
-      "hashrate_ghs": 30250.0,
-      "device_power_w": 432.5,
-      "asic_temp_c": 57.5,
-      "vr_temp_c": 63.0,
-      "target_frequency_mhz": 600,
-      "active_pll_mhz": 598.5,
-      "target_core_mv": 1210,
-      "core_voltage_mv": 1205,
-      "input_voltage_v": 12.15,
-      "asic_regulator_input_current_a": 35.6,
-      "uptime_seconds": 86400,
-      "asic_paused": false,
-      "internal_heap_free_bytes": 184320,
-      "best_share_session": 250000000,
-      "best_share_all_time": 1250000000,
-      "pool_difficulty": 4096,
-      "pool_latency_ms": 24.5,
-      "fans": [
-        {"channel": 1, "mode": "auto", "percent": 68, "manual_percent": 70, "rpm": 4300, "target_c": 58, "sensor": "asic"},
-        {"channel": 2, "mode": "auto", "percent": 64, "manual_percent": 70, "rpm": 4100, "target_c": 58, "sensor": "asic"}
-      ],
-      "pools": [
-        {
-          "slot": 1,
-          "host": "us-east.harlolabs.com",
-          "port": 8888,
-          "user": "bitcoincash:qpztest.b30",
-          "connected": true,
-          "active_endpoint": "primary",
-          "accepted_shares": 512,
-          "rejected_shares": 3,
-          "blocks_mined": 0,
-          "latency_ms": 24.5
-        }
-      ]
-    }
-    """#.utf8)
 
     @Test("Harlo-OS (Harlo-OS-V2) discovery and telemetry read")
     func harloOSDiscoveryAndTelemetryRead() async throws {
@@ -413,7 +357,7 @@ struct MinerWriteDriversTests {
 
     @Test("Harlo-OS (Harlo-OS-V2) write operations and endpoint translation")
     func harloOSWriteOperationsAndEndpointTranslation() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id) { req in
             if req.url?.path == "/api/telemetry" { return (200, Self.sampleHarloTelemetryJSON) }
             if req.url?.path == "/api/info" { return (200, Self.sampleHarloInfoJSON) }
@@ -427,7 +371,7 @@ struct MinerWriteDriversTests {
         }
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "Harlo B30", address: "192.168.1.80", firmwareFamily: "harloOS")
+        let device = MinerDevice(name: "Harlo B30", address: id, firmwareFamily: "harloOS")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
 
         // Setting frequency alone reads current target_core_mv (1210) from /api/telemetry and sends PUT /api/tuning
@@ -454,7 +398,7 @@ struct MinerWriteDriversTests {
         _ = try await adapter.execute(.settings, body: settingsPayload)
 
         let writes = sharedWriteRecorder.history(id: id).filter { $0.httpMethod != "GET" }
-        #expect(writes.count == 8)
+        try #require(writes.count == 8)
         #expect(writes[0].httpMethod == "PUT" && writes[0].url?.path == "/api/tuning")
         let tune0 = try JSONDecoder().decode(JSONValue.self, from: try #require(writes[0].httpBody))
         #expect(tune0["frequency_mhz"]?.intValue == 650 && tune0["core_mv"]?.intValue == 1210)
@@ -507,11 +451,11 @@ struct MinerWriteDriversTests {
         let info = sample.toMinerInfo(preservingFlatRaw: true)
         #expect(MinerFirmwareAdapter.detectedFamily(from: info) == "warpAxe")
 
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id) { _ in (200, Data(#"{"ok":true}"#.utf8)) }
         defer { session.invalidateAndCancel() }
 
-        let device = MinerDevice(name: "Warp Duo", address: "127.0.0.1:18182", firmwareFamily: "warpAxe")
+        let device = MinerDevice(name: "Warp Duo", address: id, firmwareFamily: "warpAxe")
         let adapter = MinerFirmwareAdapter(device: device, session: session)
         #expect(adapter.capabilities.canPause)
         #expect(adapter.capabilities.canShutdown)
@@ -523,7 +467,7 @@ struct MinerWriteDriversTests {
         _ = try await adapter.execute(.resume)
 
         let reqs = sharedWriteRecorder.history(id: id)
-        #expect(reqs.count == 4)
+        try #require(reqs.count == 4)
         #expect(reqs[0].httpMethod == "POST" && reqs[0].url?.path == "/api/v1/chips/off")
         #expect(reqs[1].httpMethod == "POST" && reqs[1].url?.path == "/api/v1/chips/on")
         #expect(reqs[2].httpMethod == "POST" && reqs[2].url?.path == "/api/v1/chips/off")
@@ -532,18 +476,18 @@ struct MinerWriteDriversTests {
 
     @Test("NerdQAxe identify is GET /api/v2/identify; BS-1 routes pause/resume like NerdQAxe")
     func nerdFamilyUpstreamRoutes() async throws {
-        let id = UUID().uuidString
+        let id = fixtureHost()
         let session = makeSession(id: id)
         defer { session.invalidateAndCancel() }
 
         let nerd = MinerFirmwareAdapter(
-            device: MinerDevice(name: "NQ", address: "192.168.1.70", firmwareFamily: "nerdqaxe"),
+            device: MinerDevice(name: "NQ", address: id, firmwareFamily: "nerdqaxe"),
             session: session
         )
         #expect(try await nerd.identify())
 
         let bs1 = MinerFirmwareAdapter(
-            device: MinerDevice(name: "BS-1", address: "192.168.1.71", firmwareFamily: "bitfortun"),
+            device: MinerDevice(name: "BS-1", address: id, firmwareFamily: "bitfortun"),
             session: session
         )
         #expect(try await bs1.pause())
@@ -556,7 +500,7 @@ struct MinerWriteDriversTests {
         _ = try await bs1.execute(.settings, body: body)
 
         let reqs = sharedWriteRecorder.history(id: id)
-        #expect(reqs.count == 4)
+        try #require(reqs.count == 4)
         #expect(reqs[0].httpMethod == "GET" && reqs[0].url?.path == "/api/v2/identify")
         #expect(reqs[1].httpMethod == "POST" && reqs[1].url?.path == "/api/system/shutdown")
         #expect(reqs[2].httpMethod == "POST" && reqs[2].url?.path == "/api/system/restart")

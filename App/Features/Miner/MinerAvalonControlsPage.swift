@@ -1,5 +1,60 @@
-import SwiftUI
 import HashFleetCore
+
+private func avalonWorkModeName(_ mode: Int) -> String {
+    switch mode {
+    case 0: "Low"
+    case 1: "Mid"
+    default: "High"
+    }
+}
+
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+
+/// Displays the Canaan driver's reported work mode without providing a command sender.
+struct MinerAvalonControlsPage: View {
+    let device: MinerDevice
+    let store: FleetStore
+
+    static func isAvailable(device: MinerDevice, store: FleetStore) -> Bool {
+        guard device.kind == .espMiner else { return false }
+        let info = DesktopMinerSettingsSnapshot(device: device, store: store).info
+        let family = (info?.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily)?.lowercased()
+        return (family == "canaan" || family == "canaannano3")
+            && MinerDriverCapabilities.forFamily(family, info: info).canSetWorkmode
+    }
+
+    static func reportedMode(in info: MinerInfo?) -> String? {
+        // Only the canonical field emitted by the Canaan driver. Never infer mode from clock or power.
+        guard case .integer(let mode)? = info?.raw["workmode"], (0...2).contains(mode) else { return nil }
+        return avalonWorkModeName(Int(mode))
+    }
+
+    var body: some View {
+        let snapshot = DesktopMinerSettingsSnapshot(device: device, store: store)
+        let value = Self.reportedMode(in: snapshot.info) ?? "Not reported"
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Avalon controls")
+                    .desktopTextAccessibility(id: "avalon.title", isHeading: true)
+                    .fleetFont(.title2, weight: .bold)
+                Text(device.name).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                Text(snapshot.source)
+                    .desktopTextAccessibility(id: "avalon.source")
+                    .fleetFont(.footnote).fleetOverviewInk(FleetTheme.secondary)
+                MinerControlsCard {
+                    MinerControlsHeader(title: "Work mode", subtitle: "Reported mode only. Avalon commands are unavailable on Windows.", symbol: "slider.horizontal.3")
+                    Text(value).desktopTextAccessibility(id: "avalon.reported.workmode", spokenText: "Work mode, \(value)")
+                        .fleetFont(.body, weight: .semibold).fleetOverviewInk(FleetTheme.ink)
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+}
+#else
+import SwiftUI
 
 /// Canaan Avalon controls over the cgminer 4028 API.
 ///
@@ -256,11 +311,7 @@ struct MinerAvalonControlsPage: View {
     // MARK: Helpers
 
     static func modeName(_ mode: Int) -> String {
-        switch mode {
-        case 0: "Low"
-        case 1: "Mid"
-        default: "High"
-        }
+        avalonWorkModeName(mode)
     }
 
     private func card<Content: View>(
@@ -416,3 +467,4 @@ private struct MinerAvalonCommandReview: View {
         }
     }
 }
+#endif

@@ -122,7 +122,15 @@ public final class MinerTelemetryDatabase {
             appropriateFor: nil,
             create: true
         )
+        #if os(Windows)
+        // Foundation returns the whole LocalAppData folder on Windows. Keep SQLite and
+        // its sidecars in a private app namespace, rather than at that shared root.
+        let directory = appSupport.appendingPathComponent("Hash Fleet", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("miner_telemetry.db")
+        #else
         return appSupport.appendingPathComponent("miner_telemetry.db")
+        #endif
     }
 
     nonisolated private static func createSchema(in writer: any DatabaseWriter) throws {

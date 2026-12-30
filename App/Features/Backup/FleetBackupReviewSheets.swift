@@ -1,5 +1,9 @@
 import Foundation
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
 struct FleetBackupFailure: Identifiable {
     enum Operation {
@@ -54,6 +58,7 @@ struct FleetBackupFailure: Identifiable {
     }
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct FleetBackupFailureSheet: View {
     let failure: FleetBackupFailure
     @Environment(\.dismiss) private var dismiss
@@ -214,23 +219,32 @@ struct FleetBackupReceipt: View {
     }
 }
 
+#endif
+
 @MainActor func restoreMinerRow(_ entry: FleetBackupEntry, symbol: String, tint: Color) -> some View {
     HStack(alignment: .top, spacing: 10) {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        FleetOverviewGlyph(kind: symbol == "plus.circle.fill" ? .add : .check, tint: tint, size: 16)
+        #else
         Image(systemName: symbol)
             .foregroundStyle(tint)
             .accessibilityHidden(true)
+        #endif
         VStack(alignment: .leading, spacing: 3) {
             Text(entry.name.isEmpty ? "Automatic name" : entry.name)
                 .fleetFont(.subheadline, weight: .semibold)
             Text(entry.address)
                 .fleetFont(.caption, design: .monospaced)
-                .foregroundStyle(FleetTheme.secondary)
+                .fleetOverviewInk(FleetTheme.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
+    #if !HASHFLEET_DESKTOP_ADAPTER
     .accessibilityElement(children: .combine)
+    #endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct FleetBackupRestoreReview: View {
     let filename: String
     let preview: FleetBackupRestorePreview
@@ -479,3 +493,4 @@ struct FleetBackupRestoreReview: View {
         #endif
     }
 }
+#endif

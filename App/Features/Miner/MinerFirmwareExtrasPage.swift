@@ -1,5 +1,81 @@
-import SwiftUI
+import Foundation
 import HashFleetCore
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+
+/// The same firmware settings catalog, restricted to fields reported in the saved snapshot.
+struct MinerFirmwareExtrasPage: View {
+    let device: MinerDevice
+    let store: FleetStore
+
+    static func reportedControls(family: String?) -> [MinerFirmwareExtra] {
+        guard let family else { return [] }
+        // Auxiliary firmware documents, unknown keys and action endpoints are not read here.
+        return MinerFirmwareExtras.controls(for: family).filter { $0.readPath == nil && !$0.readKey.contains(".") }
+    }
+
+    static func isAvailable(device: MinerDevice, store: FleetStore) -> Bool {
+        guard device.kind == .espMiner else { return false }
+        let snapshot = DesktopMinerSettingsSnapshot(device: device, store: store)
+        return !reportedControls(family: snapshot.info?.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily).isEmpty
+    }
+
+    var body: some View {
+        let snapshot = DesktopMinerSettingsSnapshot(device: device, store: store)
+        let controls = Self.reportedControls(family: snapshot.info?.raw["firmwareFamily"]?.stringValue ?? device.firmwareFamily)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Firmware settings")
+                    .desktopTextAccessibility(id: "extras.title", isHeading: true)
+                    .fleetFont(.title2, weight: .bold)
+                Text(device.name).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                Text(snapshot.source)
+                    .desktopTextAccessibility(id: "extras.source")
+                    .fleetFont(.footnote).fleetOverviewInk(FleetTheme.secondary)
+                MinerControlsCard {
+                    MinerControlsHeader(title: "Reported settings", subtitle: "Firmware changes and actions are unavailable on Windows.", symbol: "cpu")
+                    ForEach(controls) { control in
+                        let value = Self.reportedValue(for: control, in: snapshot.info) ?? "Not reported"
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(control.title).fleetFont(.subheadline).fleetOverviewInk(FleetTheme.secondary)
+                            Text(value).desktopTextAccessibility(id: "extras.reported.\(control.key)", spokenText: "\(control.title), \(value)")
+                                .fleetFont(.body, weight: .semibold).fleetOverviewInk(FleetTheme.ink)
+                        }
+                    }
+                }
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+    }
+
+    static func reportedValue(for control: MinerFirmwareExtra, in info: MinerInfo?) -> String? {
+        guard control.readPath == nil, let value = info?.raw[control.readKey] else { return nil }
+        let integer: Int?
+        switch value {
+        case .integer(let number): integer = Int(exactly: number)
+        case .unsignedInteger(let number): integer = Int(exactly: number)
+        case .number(let number): integer = Int(exactly: number)
+        default: integer = nil
+        }
+        switch control.kind {
+        case .toggle:
+            if case .bool(let flag) = value { return flag ? "On" : "Off" }
+            if integer == 0 { return "Off" }
+            return integer == 1 ? "On" : nil
+        case .number(let range, let unit):
+            guard let integer, range.contains(integer) else { return nil }
+            return "\(integer) \(unit)"
+        case .choice(let options):
+            return options.first { $0.value == integer }?.label
+        case .textChoice(let options):
+            guard case .string(let text) = value else { return nil }
+            return options.first { $0.value.caseInsensitiveCompare(text) == .orderedSame }?.label
+        }
+    }
+}
+#else
+import SwiftUI
 
 /// Firmware-specific settings and actions verified in each firmware's source
 /// (see `MinerFirmwareExtras`). Each write is preceded by a fresh identity check and
@@ -421,112 +497,4 @@ struct MinerFirmwareExtrasPage: View {
         }
     }
 }
-
-private struct MinerFirmwareChangeReview: View {
-    let device: MinerDevice
-    let change: MinerFirmwareExtrasPage.Pending
-    let reported: Int?
-    let onApply: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    private var pairedLayout: AnyLayout {
-        textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-    }
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            pageContent.fixedSize(horizontal: false, vertical: true)
-            ScrollView { pageContent }
-                .scrollBounceBehavior(.basedOnSize)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .foregroundStyle(FleetTheme.ink)
-        .background(FleetTheme.canvas)
-        .presentationBackground(FleetTheme.canvas)
-        .fleetMinerDialog(width: 530, height: 385, startsCompactOnPhone: true, compactPhoneHeight: 460)
-        #if os(iOS)
-        .presentationDragIndicator(.visible)
-        #endif
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("extras.review")
-    }
-
-    private var pageContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            MinerToolMasthead(title: change.title, deviceName: device.name,
-                              symbol: change.risky ? "exclamationmark.shield" : "cpu",
-                              identifier: "extras.review.title")
-            details
-            actions
-        }
-        .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-    }
-
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(device.address, systemImage: "cpu")
-                .fleetFont(.caption, design: .monospaced)
-                .foregroundStyle(FleetTheme.secondary)
-                .accessibilityIdentifier("extras.review.address")
-            if let control = change.control {
-                pairedLayout {
-                    valueTile("Reported", value: valueLabel(reported, kind: control.kind), proposed: false)
-                    valueTile("Proposed", value: valueLabel(change.value, kind: control.kind), proposed: true)
-                }
-            } else if let action = change.action {
-                Text("\(action.method) \(action.path)")
-                    .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("extras.review.request")
-            }
-            Text(change.detail)
-                .fleetFont(.subheadline)
-                .foregroundStyle(change.risky ? FleetTheme.warning : FleetTheme.secondary)
-                .accessibilityIdentifier("extras.review.detail")
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
-    }
-
-    private func valueTile(_ title: String, value: String, proposed: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).fleetFont(.caption, weight: .medium).foregroundStyle(FleetTheme.secondary)
-            Text(value)
-                .fleetFont(.headline)
-                .foregroundStyle(proposed ? FleetTheme.accent : FleetTheme.ink)
-                .accessibilityIdentifier(proposed ? "extras.review.proposed" : "extras.review.reported")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(10)
-        .background(proposed ? FleetTheme.accent.opacity(0.09) : FleetTheme.raised, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func valueLabel(_ value: Int?, kind: MinerFirmwareExtra.Kind) -> String {
-        guard let value else { return "Not reported" }
-        switch kind {
-        case .toggle: return value == 1 ? "On" : "Off"
-        case .number(_, let unit): return "\(value) \(unit)"
-        case .choice(let options): return options.first { $0.value == value }?.label ?? String(value)
-        case .textChoice(let options): return options.indices.contains(value) ? options[value].label : "Not reported"
-        }
-    }
-
-    private var actions: some View {
-        pairedLayout {
-            Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("extras.review.cancel")
-            Button("Apply change", role: change.risky ? .destructive : nil) {
-                onApply()
-                dismiss()
-            }
-            .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
-            .accessibilityIdentifier("extras.review.apply")
-        }
-    }
-}
+#endif

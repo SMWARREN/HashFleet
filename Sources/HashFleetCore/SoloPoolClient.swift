@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Public REST client for SoloPool mining pool account statistics, DGB only.
 /// Hardened privacy controls, matching `SoloFuryClient`'s exact safety posture:

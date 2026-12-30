@@ -1,5 +1,21 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
+enum FleetNotificationSettingsCopy {
+    static let deliveryCardTitle = "Check delivery"
+    static let testActionTitle = "Send a local test notification"
+    static let testActionDescription = "Send a local test to this device. Your saved alert choices stay unchanged."
+    static let frequencyExplanation = """
+    Event-based, not scheduled. The first reading establishes a baseline and does not alert. \
+    Unchanged readings do not alert again. Checks can miss events between readings, and alerts \
+    from several miners may arrive together after a gap.
+    """
+}
+
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct FleetNotificationSettingsView: View {
     let preferences: FleetPreferences
     var onPreviewCelebration: ((FleetCelebration.Kind) -> Void)?
@@ -75,7 +91,7 @@ struct FleetNotificationSettingsSections: View {
                     deliveryCard("Notification access", symbol: "bell.badge") {
                         permissionControls
                     }
-                    deliveryCard("Check delivery", symbol: "paperplane") {
+                    deliveryCard(FleetNotificationSettingsCopy.deliveryCardTitle, symbol: "paperplane") {
                         testNotificationControls
                     }
                 }
@@ -178,7 +194,7 @@ struct FleetNotificationSettingsSections: View {
 
     @ViewBuilder
     private var testNotificationControls: some View {
-        supportingText("Send a local test to this device. Your saved alert choices stay unchanged.")
+        supportingText(FleetNotificationSettingsCopy.testActionDescription)
             .frame(maxHeight: .infinity, alignment: .topLeading)
         if let message = model.testNotificationState.message, model.testNotificationState != .queued {
             HStack(alignment: .top, spacing: 8) {
@@ -198,7 +214,7 @@ struct FleetNotificationSettingsSections: View {
         Button {
             Task { await model.sendTestNotification() }
         } label: {
-            Label("Send a local test notification", systemImage: "bell.badge")
+            Label(FleetNotificationSettingsCopy.testActionTitle, systemImage: "bell.badge")
         }
         .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
         .disabled(model.isRequesting)
@@ -423,3 +439,47 @@ struct FleetNotificationSettingsSections: View {
         .listRowBackground(FleetTheme.surface)
     }
 }
+#endif
+
+#if HASHFLEET_DESKTOP_ADAPTER
+/// Static, non-actionable rendering of the original delivery-test card for its guided lesson only.
+/// It owns no notification model or service and fails closed outside the active lesson target.
+struct FleetNotificationSettingsLessonSections: View {
+    let isGuidedLesson: Bool
+    @Environment(\.fleetGuidedDemo) private var guidedDemo
+    @Environment(\.fleetGuidedTargetID) private var requestedTarget
+
+    init(isGuidedLesson: Bool) {
+        self.isGuidedLesson = isGuidedLesson
+    }
+
+    var body: some View {
+        if isGuidedLesson && guidedDemo && requestedTarget == "guide.notificationTest" {
+            FleetSettingsSection {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(FleetNotificationSettingsCopy.deliveryCardTitle)
+                        .fleetFont(.headline)
+                        .fleetOverviewInk(FleetTheme.ink)
+                    Text(FleetNotificationSettingsCopy.testActionTitle)
+                        .fleetFont(.subheadline, weight: .semibold)
+                        .fleetOverviewInk(FleetTheme.ink)
+                        .fleetOverviewID("preferences.sendTestNotification")
+                        .fleetTourTarget("guide.notificationTest")
+                    Text("""
+                    Lesson preview only. The original control sends a local test notification; \
+                    this Windows preview does not request permission or send anything. \
+                    Saved alert choices stay unchanged.
+                    """)
+                        .fleetFont(.subheadline)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fleetCard(padding: 14, border: FleetTheme.controlBorder.opacity(0.55), cornerRadius: 18)
+            }
+        } else {
+            EmptyView()
+        }
+    }
+}
+#endif

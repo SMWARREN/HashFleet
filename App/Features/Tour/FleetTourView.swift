@@ -1,3 +1,4 @@
+#if !HASHFLEET_DESKTOP_ADAPTER
 import SwiftUI
 import HashFleetCore
 
@@ -444,3 +445,4 @@ struct FleetTourView: View {
         index = target
     }
 }
+#endif

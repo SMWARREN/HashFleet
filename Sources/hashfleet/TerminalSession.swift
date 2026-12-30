@@ -1,64 +1,27 @@
 import Foundation
-import Darwin
 
 /// Owns terminal state for one dashboard session. All exits pass through restore().
 final class TerminalSession {
-    static var isInteractive: Bool {
-        isatty(STDIN_FILENO) == 1 && hasTerminalOutput
-    }
-
-    static var hasTerminalOutput: Bool {
-        isatty(STDOUT_FILENO) == 1 && ProcessInfo.processInfo.environment["TERM"] != "dumb"
-    }
-
-    private var original = termios()
+    private let console: PlatformTerminal
     private var restored = false
 
     init() throws {
-        guard tcgetattr(STDIN_FILENO, &original) == 0 else {
-            throw POSIXError(.ENOTTY)
-        }
-        var raw = original
-        cfmakeraw(&raw)
-        // Keep output processing; only input needs character-at-a-time delivery.
-        raw.c_oflag = original.c_oflag
-        guard tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0 else { throw POSIXError(.ENOTTY) }
-        setlocale(LC_CTYPE, "")
+        console = try PlatformTerminal()
         write("\u{1B}[?1049h\u{1B}[?25l\u{1B}[?2004h\u{1B}[2J\u{1B}[H")
     }
 
-    var size: (columns: Int, rows: Int) { Self.outputSize }
-
-    static var outputSize: (columns: Int, rows: Int) {
-        var size = winsize()
-        guard ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 else { return (100, 30) }
-        return (size.ws_col == 0 ? 100 : Int(size.ws_col), size.ws_row == 0 ? 30 : Int(size.ws_row))
-    }
+    var size: (columns: Int, rows: Int) { PlatformTerminal.outputSize }
 
     /// nil means the terminal input closed; an empty array means no key is ready.
-    func input() -> [UInt8]? {
-        // stdin and stdout can share one open file description in embedded terminals.
-        // Setting O_NONBLOCK on stdin would then also break full-frame stdout writes.
-        var descriptor = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
-        let ready = poll(&descriptor, 1, 0)
-        if ready == 0 || (ready < 0 && errno == EINTR) { return [] }
-        guard ready > 0 else { return nil }
-        var bytes = [UInt8](repeating: 0, count: 128)
-        let count = Darwin.read(STDIN_FILENO, &bytes, bytes.count)
-        if count > 0 { return Array(bytes.prefix(count)) }
-        if count == 0 { return nil }
-        return errno == EAGAIN || errno == EINTR ? [] : nil
-    }
+    func input() -> [UInt8]? { console.readInput() }
 
-    func write(_ text: String) {
-        FileHandle.standardOutput.write(Data(text.utf8))
-    }
+    func write(_ text: String) { PlatformTerminal.write(text) }
 
     func restore() {
         guard !restored else { return }
         restored = true
         write("\u{1B}[?2004l\u{1B}[0m\u{1B}[?25h\u{1B}[?1049l")
-        tcsetattr(STDIN_FILENO, TCSANOW, &original)
+        console.restore()
     }
 
     deinit { restore() }
@@ -88,7 +51,7 @@ enum TerminalText {
     }
 
     static func width(_ character: Character) -> Int {
-        character.unicodeScalars.map { max(0, Int(wcwidth(Int32($0.value)))) }.max() ?? 0
+        character.unicodeScalars.map(PlatformTerminal.cellWidth).max() ?? 0
     }
 
     static func fit(_ text: String, _ columns: Int, right: Bool = false) -> String {

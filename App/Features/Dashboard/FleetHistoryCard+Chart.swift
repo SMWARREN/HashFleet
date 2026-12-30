@@ -1,5 +1,10 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
 import Charts
+#endif
+import Foundation
 import HashFleetCore
 
 enum MinerHistoryMetric: String, CaseIterable, Identifiable {
@@ -31,15 +36,21 @@ struct MinerSensorHistoryPlot: View {
     let observationMinute: Int?
     let axisFormat: Date.FormatStyle
     let isDemo: Bool
-    let database: MinerTelemetryDatabase
+    let database: MinerTelemetryDatabase?
     let height: CGFloat
+    #if HASHFLEET_DESKTOP_ADAPTER
+    var onViewHashrate: (@MainActor @Sendable () -> Void)?
+    @Environment(\.desktopTextScale) private var textScale
+    #else
     var onViewHashrate: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
 
     private struct Query: Equatable {
         let deviceID: UUID
         let interval: TimeInterval
         let observationMinute: Int?
+        let databaseID: ObjectIdentifier?
     }
 
     private struct Result {
@@ -51,15 +62,21 @@ struct MinerSensorHistoryPlot: View {
     @State private var result: Result?
 
     var body: some View {
-        let query = Query(deviceID: deviceID, interval: interval, observationMinute: observationMinute)
+        let query = Query(deviceID: deviceID, interval: interval, observationMinute: observationMinute,
+                          databaseID: isDemo ? nil : database.map(ObjectIdentifier.init))
         VStack(alignment: .leading, spacing: 6) {
-            if isDemo {
+            if query.databaseID == nil {
                 emptyHistory
-            } else if let result, result.query.deviceID == query.deviceID, result.query.interval == query.interval {
+            } else if let result, result.query.deviceID == query.deviceID,
+                      result.query.interval == query.interval, result.query.databaseID == query.databaseID {
                 let points = result.samples.compactMap { sample -> HashratePoint? in
                     metric.sensorValue(sample).map { HashratePoint(date: sample.date, value: $0) }
                 }
                 if let first = points.first, let last = points.last {
+                    #if HASHFLEET_DESKTOP_ADAPTER
+                    DesktopSensorHistoryMarks(points: points, span: result.span, axisFormat: axisFormat,
+                                              height: Double(height), textScale: textScale)
+                    #else
                     Chart(points) { point in
                         PointMark(x: .value("Time", point.date), y: .value(metric.title, point.value))
                             .foregroundStyle(FleetTheme.accent)
@@ -75,20 +92,33 @@ struct MinerSensorHistoryPlot: View {
                     .accessibilityLabel("Saved \(metric.title.lowercased()) history. \(rangeTitle).")
                     .accessibilityValue("First \(metric.label(first.value, spoken: true)). Latest \(metric.label(last.value, spoken: true)).")
                     .accessibilityIdentifier("detail.sensorHistoryChart")
+                    #endif
                     Text("Latest in this range: \(metric.label(last.value))")
-                        .fleetFont(.caption, weight: .semibold).foregroundStyle(FleetTheme.ink)
+                        #if HASHFLEET_DESKTOP_ADAPTER
+                        .desktopTextAccessibility(id: "detail.sensorHistoryChart", spokenText:
+                            "Saved \(metric.title.lowercased()) history. \(rangeTitle). First \(metric.label(first.value, spoken: true)). Latest \(metric.label(last.value, spoken: true)).")
+                        #endif
+                        .fleetFont(.caption, weight: .semibold).fleetOverviewInk(FleetTheme.ink)
                     Text("Points average saved readings. Times without readings are blank.")
-                        .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
+                        .fleetFont(.caption).fleetOverviewInk(FleetTheme.secondary)
                 } else {
                     emptyHistory
                 }
             } else {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Loading saved readings…").fleetFont(.caption)
+                }
+                .frame(maxWidth: .infinity, minHeight: Double(height))
+                #else
                 ProgressView("Loading saved readings…")
                     .frame(maxWidth: .infinity, minHeight: height)
+                #endif
             }
         }
         .task(id: query) {
-            guard !isDemo else { return }
+            guard !isDemo, let database else { return }
             let end = Date.now
             let start = end.addingTimeInterval(-interval)
             let samples = await database.getSensorHistory(minerId: deviceID.uuidString, since: start, until: end)
@@ -98,92 +128,120 @@ struct MinerSensorHistoryPlot: View {
     }
 
     private var emptyHistory: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let layout = DesktopOverviewAxis(stacked: textScale >= FleetTypography.expandedTextScale, rowSpacing: 14, stackSpacing: 10) {
+            emptyHistoryContent
+        }
+        return layout
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+            .foregroundColor(FleetTheme.ink)
+            .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.accent.opacity(0.18), cornerRadius: 12)
+            .fleetOverviewID("detail.sensorHistoryEmpty")
+        #else
         let layout = FleetLayout.isMac && !typeSize.isAccessibilitySize
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        return layout {
+        return layout { emptyHistoryContent }
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+            .foregroundStyle(FleetTheme.ink)
+            .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.accent.opacity(0.18), cornerRadius: 12)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("detail.sensorHistoryEmpty")
+        #endif
+    }
+
+    @ViewBuilder private var emptyHistoryContent: some View {
             HStack(alignment: .top, spacing: 10) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                DesktopFleetHistoryGlyph(kind: .trend, tint: FleetTheme.accent, size: 26)
+                #else
                 Image(systemName: metric == .temperature ? "thermometer.medium" : "bolt")
                     .fleetFont(.headline, weight: .semibold)
                     .foregroundStyle(FleetTheme.accent)
                     .frame(width: 38, height: 38)
                     .background(FleetTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
+                #endif
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("No saved \(metric.title.lowercased()) readings")
                         .fleetFont(.subheadline, weight: .semibold)
+                        #if HASHFLEET_DESKTOP_ADAPTER
+                        .desktopSidebarText(id: "detail.sensorHistoryEmpty.title", isHeading: true)
+                        #else
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("detail.sensorHistoryEmpty.title")
+                        #endif
                     Text(isDemo
                          ? "Sample miners don’t store temperature or power history."
-                         : "Hash Fleet builds this chart from readings saved on this device. Try another time range.")
+                         : database == nil
+                            ? "Saved readings are not available in this workspace."
+                            : "Hash Fleet builds this chart from readings saved on this device. Try another time range.")
                         .fleetFont(.caption)
-                        .foregroundStyle(FleetTheme.secondary)
-                        .accessibilityIdentifier("detail.sensorHistoryEmpty.guidance")
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("detail.sensorHistoryEmpty.guidance")
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let onViewHashrate {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Button("View hashrate trend", action: onViewHashrate)
+                    .desktopSidebarControl("View hashrate trend", id: "detail.sensorHistoryEmpty.hashrate")
+                    .frame(minHeight: 44)
+                #else
                 Button("View hashrate trend", systemImage: "chart.xyaxis.line", action: onViewHashrate)
                     .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact,
                                                         fullWidth: !FleetLayout.isMac || typeSize.isAccessibilitySize))
                     .accessibilityIdentifier("detail.sensorHistoryEmpty.hashrate")
+                #endif
             }
-        }
-        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-        .foregroundStyle(FleetTheme.ink)
-        .fleetCard(padding: 12, fill: FleetTheme.raised, border: FleetTheme.accent.opacity(0.18), cornerRadius: 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail.sensorHistoryEmpty")
     }
 }
 
-/// Chart construction and scrub interaction for FleetHistoryCard.
 extension FleetHistoryCard {
-    @ViewBuilder
     func historyChart(
         _ histories: [MinerHistorySeries],
         window: HistoryWindow,
         selection: FleetChartSelection?,
         segments: [FleetHistorySegment]? = nil
     ) -> some View {
-        let pointBudget = isMinerDetail
-            ? FleetHistoryPresentation.detailChartPointBudget
-            : FleetHistoryPresentation.dashboardChartPointBudget
-        let chartSeries = histories.map { history in
-            FleetHistoryChartSeries(
-                history: history, segments: segments, maximumCount: pointBudget
-            )
-        }
-        let chartHistories = chartSeries.map(\.history)
-        let maxGHs = histories.lazy.flatMap(\.points).map(\.value)
-            .filter { $0.isFinite && $0 >= 0 }
-            .max() ?? 0
-        let displayUnit = FleetFormat.hashrateDisplayUnit(forGHs: maxGHs)
-        let chartScale = ChartScaleIdentity(unit: displayUnit, segments: chartSeries.map { series in
-            series.segments.map { $0.points.count == 1 }
-        })
-        let plottedPoints = chartHistories.flatMap(\.points)
-        let yDomain = FleetHistoryPresentation.focusedYDomain(
-            for: plottedPoints.map { displayUnit.value(fromGHs: $0.value) }
-        ) ?? 0...1
-        let trend = chartAccessibilityValue(for: chartHistories, selection: nil)
-        let dates = plottedPoints.map(\.date)
-        let firstDate = dates.min()
-        let lastDate = dates.max()
-        let axisFormat = window.axisFormat(recentRange: recentRange)
-        let edgeDates: [Date] = if let firstDate, let lastDate, firstDate != lastDate,
-            firstDate.formatted(axisFormat) != lastDate.formatted(axisFormat), !numberFirstChartLabelSize.isAccessibilitySize {
-            [firstDate, lastDate]
-        } else {
-            lastDate.map { [$0] } ?? []
-        }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        FleetHistoryChart(
+            histories: histories, segments: segments, window: window, recentRange: recentRange,
+            isDemo: isDemo, isFleetView: isFleetView, isMinerDetail: isMinerDetail,
+            numberFirst: numberFirst, effectiveChartHeight: effectiveChartHeight, rangeTitle: rangeTitle,
+            selection: selection, rawSelectedDate: $rawSelectedDate, textScale: desktopTextScale
+        )
+        #else
+        FleetHistoryChart(
+            histories: histories, segments: segments, window: window, recentRange: recentRange,
+            isDemo: isDemo, isFleetView: isFleetView, isMinerDetail: isMinerDetail,
+            numberFirst: numberFirst, effectiveChartHeight: effectiveChartHeight, rangeTitle: rangeTitle,
+            selection: selection, rawSelectedDate: $rawSelectedDate,
+            numberFirstChartLabelSize: numberFirstChartLabelSize
+        )
+        #endif
+    }
+}
+
+#if !HASHFLEET_DESKTOP_ADAPTER
+/// Swift Charts and its Audio Graph on Apple. The card's selection and sampled data are shared.
+extension FleetHistoryChart {
+    private var chartInk: Color { FleetTheme.ink }
+    private var chartSecondary: Color { FleetTheme.secondary }
+    private var chartAccent: Color { FleetTheme.accent }
+
+    @ViewBuilder
+    func nativePlot(_ historyPlot: FleetHistoryPlot) -> some View {
+        let displayUnit = historyPlot.displayUnit
+        let lastDate = historyPlot.lastDate
+        let axisFormat = historyPlot.axisFormat
+        let edgeDates = historyPlot.edgeDates
 
         let nativePlot = Chart {
-            historyMarks(chartSeries, unit: displayUnit)
+            historyMarks(historyPlot.series, unit: displayUnit)
             if let selection {
                 selectionMarks(selection, unit: displayUnit)
             }
@@ -191,8 +249,9 @@ extension FleetHistoryCard {
         // Selection is owned by the overlay below. Keeping Swift Charts' built-in x-selection
         // recognizer active at the same time creates two competing state writers on iPad and can
         // trip an internal Charts dictionary assertion while the chart is redrawn.
-        .chartXScale(range: .plotDimension(startPadding: 16, endPadding: 24))
-        .chartYScale(domain: yDomain)
+        .chartXScale(range: .plotDimension(startPadding: FleetChartMarkStyle.xLeadingPadding,
+                                           endPadding: FleetChartMarkStyle.xTrailingPadding))
+        .chartYScale(domain: historyPlot.yDomain)
         // A focused domain can exclude zero, while AreaMark still draws toward its zero
         // baseline. Contain those marks in the shared plot instead of relying on an iOS
         // page container to clip them. The native Mac pager has no implicit UIKit mask.
@@ -218,7 +277,7 @@ extension FleetHistoryCard {
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: FleetChartMarkStyle.axisGridDash))
                     .foregroundStyle(FleetTheme.separator.opacity(isFleetView ? 0.45 : 0.7))
                 AxisValueLabel()
                     .foregroundStyle(chartSecondary)
@@ -238,8 +297,8 @@ extension FleetHistoryCard {
         // unit transition (for example the first dot becoming a GH/s-to-TH/s line).
         // Rebuild only the plot across those changes; ordinary point updates keep its identity.
         // Selection and page state live on the parent card, not inside the plot.
-        .id(chartScale)
-        let plot = accessibleChart(nativePlot, series: chartHistories, trend: trend, selection: selection)
+        .id(historyPlot.scaleIdentity)
+        let plot = accessibleChart(nativePlot, historyPlot: historyPlot)
 
         if numberFirst {
             VStack(spacing: 4) {
@@ -259,19 +318,18 @@ extension FleetHistoryCard {
     }
 
     private func accessibleChart<Plot: View>(
-        _ plot: Plot, series: [MinerHistorySeries], trend: String, selection: FleetChartSelection?
+        _ plot: Plot, historyPlot: FleetHistoryPlot
     ) -> some View {
         // A custom gesture overlay can suppress automatic Charts accessibility. Keep one
         // surface and attach the Audio Graph to that element, not to its ignored children.
-        let source = isDemo ? "Simulated" : "Recorded"
-        let label = isFleetView ? "\(source) fleet hashrate history" : "\(source) hashrate history by miner"
         return plot
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-            .accessibilityValue("\(rangeTitle). \(selection?.accessibleSummary ?? trend)")
+            .accessibilityLabel(spokenLabel)
+            .accessibilityValue(spokenValue(for: historyPlot))
             .accessibilityIdentifier("dashboard.historyChart")
             .accessibilityChartDescriptor(FleetAXChartDescriptorProvider(
-                series: series, windowHeading: rangeTitle, isDemo: isDemo, trendSummary: trend
+                series: historyPlot.plottedHistories, windowHeading: rangeTitle,
+                isDemo: isDemo, trendSummary: historyPlot.accessibilityTrend
             ))
     }
 
@@ -307,17 +365,12 @@ extension FleetHistoryCard {
                 if segment.points.count == 1, let point = segment.points.first {
                     PointMark(x: .value("Time", point.date), y: .value("Hashrate", unit.value(fromGHs: point.value)))
                         .foregroundStyle(FleetChartPalette.color(for: index))
-                        .symbolSize(30)
+                        .symbolSize(FleetChartMarkStyle.pointArea)
                 } else {
                     segmentMarks(item.history, segment: segment, unit: unit, showsArea: series.count == 1, index: index)
                 }
             }
         }
-    }
-
-    private struct ChartScaleIdentity: Hashable {
-        let unit: HashrateUnit
-        let segments: [[Bool]]
     }
 
     @ChartContentBuilder
@@ -338,7 +391,7 @@ extension FleetHistoryCard {
                     series: .value("Recorded interval", segmentID), stacking: .unstacked
                 )
                 .foregroundStyle(LinearGradient(
-                    colors: [chartInk.opacity(0.10), chartInk.opacity(0)],
+                    colors: [chartInk.opacity(FleetChartMarkStyle.areaTopOpacity), chartInk.opacity(0)],
                     startPoint: .top, endPoint: .bottom
                 ))
                 .accessibilityHidden(true)
@@ -349,7 +402,7 @@ extension FleetHistoryCard {
                 series: .value("Recorded interval", segmentID)
             )
             .foregroundStyle(FleetChartPalette.color(for: index))
-            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round,
+            .lineStyle(StrokeStyle(lineWidth: FleetChartMarkStyle.lineWidth, lineCap: .round, lineJoin: .round,
                                    dash: FleetChartPalette.comparisonDash(for: index)))
             .interpolationMethod(.linear)
         }
@@ -361,8 +414,8 @@ extension FleetHistoryCard {
         unit: HashrateUnit
     ) -> some ChartContent {
         RuleMark(x: .value("Selected Time", selection.selectedDate))
-            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            .foregroundStyle(chartAccent.opacity(0.65))
+            .lineStyle(StrokeStyle(lineWidth: FleetChartMarkStyle.selectionRuleWidth, dash: FleetChartMarkStyle.selectionDash))
+            .foregroundStyle(chartAccent.opacity(FleetChartMarkStyle.selectionRuleOpacity))
             .accessibilityHidden(true)
 
         ForEach(selection.seriesValues) { item in
@@ -373,7 +426,7 @@ extension FleetHistoryCard {
                     y: .value("Hashrate", plotValue)
                 )
                 .foregroundStyle(FleetChartPalette.color(for: item.colorIndex))
-                .symbolSize(45)
+                .symbolSize(FleetChartMarkStyle.selectionPointArea)
                 .accessibilityHidden(true)
             }
         }
@@ -436,61 +489,23 @@ extension FleetHistoryCard {
             CGRect(origin: .zero, size: geometry.size)
         let x = min(max(location.x - plot.minX, 0), plot.width)
         let proxyDate = proxy.value(atX: x, as: Date.self)
-        if let date = proxyDate,
-           FleetChartSelection.resolve(
-               at: date,
-               in: histories,
-               tolerance: window.selectionTolerance
-           ) != nil {
-            rawSelectedDate = date
-            return
-        }
-
         // ChartProxy can return no date, or a date outside the plotted samples, when the
         // chart is embedded in a wide paged layout. Use the actual data range as a bounded
         // fallback so a real tap still reaches the same discrete selection model.
-        let points = histories
-            .flatMap(\.points)
-            .filter { $0.value.isFinite && $0.value >= 0 }
-        guard let firstDate = points.map(\.date).min(),
-              let lastDate = points.map(\.date).max(),
-              plot.width > 0 else { return }
-        let fraction = min(max(x / plot.width, 0), 1)
-        let targetDate = firstDate.addingTimeInterval(
-            lastDate.timeIntervalSince(firstDate) * fraction
-        )
-        if let snappedDate = FleetChartSelection.nearestValidDate(
-            to: targetDate,
-            in: histories,
-            tolerance: window.selectionTolerance
-        ) {
-            rawSelectedDate = snappedDate
-        }
-    }
-
-    func chartAccessibilityValue(
-        for histories: [MinerHistorySeries],
-        selection: FleetChartSelection?
-    ) -> String {
-        if let selection {
-            return selection.accessibleSummary
-        }
-        guard histories.count == 1, let points = histories.first?.points, let first = points.first else {
-            return "Comparing \(histories.count) miners. Each series is identified in the legend."
-        }
-        let startValue = FleetFormat.hashrateWithUnit(first.value)
-        guard let last = points.last, points.count > 1 else {
-            return "One reading, \(startValue). More readings are needed for a trend."
-        }
-        let endValue = FleetFormat.hashrateWithUnit(last.value)
-        if startValue == endValue { return "First and latest readings: \(endValue)." }
-        return "First reading: \(startValue). Latest reading: \(endValue)."
+        select(date: proxyDate, fallback: {
+            let points = histories.lazy.flatMap(\.points).filter { $0.value.isFinite && $0.value >= 0 }
+            guard let first = points.map(\.date).min(), let last = points.map(\.date).max(), plot.width > 0 else { return nil }
+            return first.addingTimeInterval(last.timeIntervalSince(first) * Double(x / plot.width))
+        })
     }
 }
+#endif
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct HistoryPageHeightPreferenceKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
     }
 }
+#endif

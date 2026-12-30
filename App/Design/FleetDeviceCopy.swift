@@ -7,11 +7,16 @@ import UIKit
 /// Keep the copy policy pure so every supported device can be checked on any test host.
 enum FleetDeviceCopy: CaseIterable, Sendable {
     case mac, iPhone, iPad
+    #if os(Windows)
+    case windows
+    #endif
 
     @MainActor
     static var current: Self {
         #if os(macOS)
         .mac
+        #elseif os(Windows)
+        .windows
         #else
         UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone
         #endif
@@ -22,6 +27,9 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
         case .mac: "Mac"
         case .iPhone: "iPhone"
         case .iPad: "iPad"
+        #if os(Windows)
+        case .windows: "PC"
+        #endif
         }
     }
 
@@ -30,6 +38,9 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
         case .mac: "macOS"
         case .iPhone: "iOS"
         case .iPad: "iPadOS"
+        #if os(Windows)
+        case .windows: "Windows"
+        #endif
         }
     }
 
@@ -38,6 +49,9 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
         case .mac: "desktopcomputer"
         case .iPhone: "iphone"
         case .iPad: "ipad"
+        #if os(Windows)
+        case .windows: "desktopcomputer"
+        #endif
         }
     }
 
@@ -49,6 +63,8 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
     static var hostSettingsAppName: String {
         #if os(macOS)
         Self.mac.settingsAppName
+        #elseif os(Windows)
+        Self.windows.settingsAppName
         #else
         Self.iPhone.settingsAppName
         #endif
@@ -57,6 +73,8 @@ enum FleetDeviceCopy: CaseIterable, Sendable {
     static var hostNotificationSettingsButtonTitle: String {
         #if os(macOS)
         Self.mac.notificationSettingsButtonTitle
+        #elseif os(Windows)
+        Self.windows.notificationSettingsButtonTitle
         #else
         Self.iPhone.notificationSettingsButtonTitle
         #endif

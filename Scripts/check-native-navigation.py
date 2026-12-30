@@ -14,15 +14,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check_dashboard(root: Path) -> list[str]:
     errors: list[str] = []
-    wide = (root / "App/Features/Dashboard/DashboardView+WideLayout.swift").read_text()
-    sidebar = wide.split("struct FleetSidebarView: View {", 1)[1].split(
-        "private var minerSectionHeading:", 1
+    sidebar_source = (root / "App/DesktopShared/FleetSidebarView.swift").read_text()
+    sidebar = sidebar_source.split("struct FleetSidebarView: View {", 1)[1].split(
+        "private func minerSectionHeading(", 1
     )[0]
     if ".fleetMacSidebarSurface(fill: FleetTheme.sidebarSurface)" not in sidebar:
         errors.append("The actual Fleet sidebar must clip its whole list/footer with the rounded native surface")
+    if "FleetSidebarSections(" not in sidebar:
+        errors.append("The actual Fleet sidebar must mount the same section tree as the compatibility target")
+    if "FleetSidebarShell {" not in sidebar or "FleetSidebarList(" not in sidebar:
+        errors.append("The actual Fleet sidebar must use the shared scroll and footer shell")
 
     dashboard = (root / "App/Features/Dashboard/DashboardView.swift").read_text()
-    toolbar = dashboard.split("private var dashboardToolbar:", 1)[1].split(
+    if not re.search(r"\.toolbar\s*\{[^}]*\bdashboardToolbar\b", dashboard):
+        errors.append("The actual dashboard must mount its native toolbar")
+    toolbar_source = (root / "App/Features/Dashboard/DashboardView+Toolbar.swift").read_text()
+    toolbar = toolbar_source.split("var dashboardToolbar:", 1)[1].split(
         "private var settingsToolbarIcon:", 1
     )[0]
     if re.search(r"\.fleetDesignedMenu\(\)\s*\.fleetToolbarMenu\(\)", toolbar):
@@ -62,7 +69,7 @@ def check_branding(root: Path) -> list[str]:
 
 def check_miner_detail(root: Path) -> list[str]:
     errors: list[str] = []
-    detail = (root / "App/Features/Miner/MinerDetailView.swift").read_text()
+    detail = (root / "App/Features/Miner/MinerDetailView+Mobile.swift").read_text()
     actions = (root / "App/Features/Miner/MinerDetailView+QuickActions.swift").read_text()
     if "NavigationLink(value: endpoint)" not in actions:
         errors.append("Measured miner action cards must navigate by value, not build review destinations inside their labels")

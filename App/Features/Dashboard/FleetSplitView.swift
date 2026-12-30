@@ -1,19 +1,58 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 #if os(macOS)
 /// The workspace owns this route, not a Settings view also rendered in the tour sandbox.
 struct FleetTourRoute: Hashable {}
+#endif
 #endif
 
 struct MinerDetailDestinationView: View {
     let deviceID: UUID
     @Bindable var store: FleetStore
     let insights: MiningInsightsStore
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let allowsSavedHistory: Bool
+    let allowsExternalData: Bool
+    let onOpenFirmwareTelemetry: @MainActor @Sendable () -> Void
+    let onOpenDiagnostics: @MainActor @Sendable (MinerDevice, Bool, UUID) -> Void
+    let onOpenCompatibility: @MainActor @Sendable (MinerDevice, UUID) -> Void
+    let onOpenGeneralSettings: @MainActor @Sendable (MinerDevice, UUID) -> Void
+    let onOpenMinerSettings: @MainActor @Sendable (MinerDevice, UUID) -> Void
+    let onOpenEndpointExplorer: @MainActor @Sendable (MinerDevice, UUID) -> Void
+    let onOpenLocalManagement: (@MainActor @Sendable (MinerLocalManagementAction, MinerDevice, UUID) -> Void)?
+    let onReturnToFleet: @MainActor @Sendable () -> Void
+    #else
     let onReturnToFleet: () -> Void
+    #endif
 
     var body: some View {
         if let device = store.visibleDevices.first(where: { $0.id == deviceID }) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            // Recreate per-miner state on selection, including the history and address disclosure.
+            ForEach([device], id: \.id) { item in
+                MinerDetailView(
+                    device: item, store: store, insights: insights,
+                    liveConnectionError: store.liveConnectionErrors[item.id],
+                    isLive: store.liveConnectedDeviceIDs.contains(item.id),
+                    allowsSavedHistory: allowsSavedHistory,
+                    allowsExternalData: allowsExternalData,
+                    onOpenFirmwareTelemetry: onOpenFirmwareTelemetry,
+                    onOpenDiagnostics: openDiagnostics(for: item, isDemo: store.isDemo),
+                    onOpenCompatibility: compatibilityAction(for: item),
+                    onOpenGeneralSettings: generalSettingsAction(for: item),
+                    onOpenMinerSettings: minerSettingsAction(for: item),
+                    onOpenEndpointExplorer: endpointExplorerAction(for: item),
+                    onOpenLocalManagement: localManagementAction(for: item)
+                )
+            }
+            #else
             MinerDetailView(
                 device: device,
                 store: store,
@@ -21,12 +60,53 @@ struct MinerDetailDestinationView: View {
                 liveConnectionError: store.liveConnectionErrors[device.id],
                 isLive: store.liveConnectedDeviceIDs.contains(device.id)
             )
+            #endif
         } else {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopWorkspaceUnavailable(title: "Miner unavailable",
+                explanation: "This miner was removed from your fleet or is unavailable in this version.",
+                actionTitle: "Return to fleet", action: onReturnToFleet)
+            #else
             FleetMissingMinerView(onReturnToFleet: onReturnToFleet)
+            #endif
         }
     }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private func openDiagnostics(for device: MinerDevice, isDemo: Bool) -> @MainActor @Sendable () -> Void {
+        let session = store.inventorySessionID
+        return { onOpenDiagnostics(device, isDemo, session) }
+    }
+
+    private func compatibilityAction(for device: MinerDevice) -> @MainActor @Sendable () -> Void {
+        let session = store.inventorySessionID
+        return { onOpenCompatibility(device, session) }
+    }
+
+    private func generalSettingsAction(for device: MinerDevice) -> @MainActor @Sendable () -> Void {
+        let session = store.inventorySessionID
+        return { onOpenGeneralSettings(device, session) }
+    }
+
+    private func minerSettingsAction(for device: MinerDevice) -> @MainActor @Sendable () -> Void {
+        let session = store.inventorySessionID
+        return { onOpenMinerSettings(device, session) }
+    }
+
+    private func endpointExplorerAction(for device: MinerDevice) -> @MainActor @Sendable () -> Void {
+        let session = store.inventorySessionID
+        return { onOpenEndpointExplorer(device, session) }
+    }
+
+    private func localManagementAction(for device: MinerDevice) -> (@MainActor @Sendable (MinerLocalManagementAction) -> Void)? {
+        guard let onOpenLocalManagement, !store.isDemo else { return nil }
+        let session = store.inventorySessionID
+        return { action in onOpenLocalManagement(action, device, session) }
+    }
+    #endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 private struct FleetMissingMinerView: View {
     let onReturnToFleet: () -> Void
 
@@ -79,9 +159,87 @@ private struct FleetMissingMinerView: View {
         .frame(maxWidth: .infinity)
     }
 }
+#endif
 
 /// A desktop-first split navigation container for macOS and wide iPad displays.
 struct FleetSplitView: View {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    enum DesktopDetailRoute: Equatable {
+        case sidebar(FleetSidebarDestination)
+        case connectedPools
+        case ckPoolLookup
+        case firmwareTelemetry(UUID)
+        case minerDiagnostics(MinerDevice, isDemo: Bool, session: UUID, presentation: UUID)
+        case minerCompatibility(MinerDevice, session: UUID, presentation: UUID)
+        case minerSettingsHub(MinerDevice, session: UUID, presentation: UUID)
+        case minerGeneralSettings(MinerDevice, session: UUID, presentation: UUID)
+        case minerPools(MinerDevice, session: UUID, presentation: UUID)
+        case minerDisplaySettings(MinerDevice, session: UUID, presentation: UUID)
+        case minerSettingsReading(DesktopMinerSettingsReading, MinerDevice, session: UUID, presentation: UUID)
+        case minerEndpointCatalog(MinerDevice, session: UUID, presentation: UUID)
+        case minerEndpointRead(MinerDevice, operation: DesktopMinerEndpointRead, session: UUID, presentation: UUID)
+        case minerLocalManagement(MinerLocalManagementAction, MinerDevice, session: UUID, presentation: UUID)
+        case framePacing
+        case fleetActivity
+        case alerts(DesktopAlertKind)
+        case minerAlert(DesktopAlertKind, MinerDevice, isDemo: Bool, presentation: UUID)
+    }
+
+    enum DesktopAlertKind: Equatable {
+        case temperature, power
+
+        var title: String { self == .temperature ? "Temperature alerts" : "Power alerts" }
+        var editorTitle: String { self == .temperature ? "Temperature alert" : "Power alert" }
+    }
+
+    struct DesktopBulkRemovalReview {
+        let id = UUID()
+        let session: UUID
+        let revision: UUID
+        let destination: DesktopDetailRoute
+        let count: Int
+    }
+
+    enum DesktopModal {
+        case addMiner(UUID)
+        case dashboardWelcome(UUID)
+        case minerActions(UUID, setExpanded: @MainActor @Sendable (Bool) -> Void)
+        case deleteAll(DesktopBulkRemovalReview)
+
+        var id: UUID {
+            switch self {
+            case .addMiner(let id), .dashboardWelcome(let id), .minerActions(let id, _): id
+            case .deleteAll(let review): review.id
+            }
+        }
+    }
+
+    let store: FleetStore
+    let insights: MiningInsightsStore
+    let allowsDeviceConnections: Bool
+    let allowsLocalChanges: Bool
+    let allowsCompatibilityChecks: Bool
+    let copyDiagnosticValue: DesktopSensitiveValueWriter?
+    let addMinerFixture: DesktopAddMinerFixture?
+    let fixtureReadClient: (@Sendable (MinerDevice) -> MinerAPIClient?)?
+    let remainingScreenReadings: DesktopRemainingScreenReadings
+    let labStatisticsRead: DesktopDashboardStatisticsRead?
+    private let allowsLabRefresh: Bool
+    let fileAcceptanceScope: DesktopFileAcceptanceScope?
+    let performance: DesktopPerformanceSession
+    #if os(Windows)
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
+    @State var focusState = DesktopSidebarFocus.StateValue()
+    @State var searchRequest: UUID?
+    @State var overviewSearch = ""
+    @State var sidebarWidth = Double(FleetSidebarWidth.ideal)
+    @State var desktopDetailPath: [DesktopDetailRoute] = []
+    @State var desktopModal: DesktopModal?
+    @State var desktopTour: FleetTourLessonSession?
+    @State var endpointFilters = MinerEndpointCatalogFilters()
+    @Binding var sidebarSelection: FleetSidebarDestination?
+    #else
     @Environment(\.fleetPresentationResetID) private var externalPresentationResetID
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore
@@ -90,14 +248,95 @@ struct FleetSplitView: View {
     @Binding var fleetPath: NavigationPath
     @Binding var sidebarSelection: FleetSidebarDestination?
     var onPreviewCelebration: ((FleetCelebration.Kind) -> Void)?
-
-    @State private var showingAddMiner = false
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @SceneStorage("foldMenuVisible") private var foldMenuVisible = true
     @State private var detailPresentationResetID = UUID()
+    @State var showingAddMiner = false
+    #endif
+
+    @State var columnVisibility: FleetWorkspaceVisibility = .all
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    init(store: FleetStore, insights: MiningInsightsStore, sidebarSelection: Binding<FleetSidebarDestination?>,
+         allowsDeviceConnections: Bool = false, allowsLocalChanges: Bool? = nil,
+         allowsCompatibilityChecks: Bool? = nil, performance: DesktopPerformanceSession,
+         copyDiagnosticValue: DesktopSensitiveValueWriter? = nil, addMinerFixture: DesktopAddMinerFixture? = nil,
+         fixtureReadClient: (@Sendable (MinerDevice) -> MinerAPIClient?)? = nil,
+         remainingScreenReadings: DesktopRemainingScreenReadings = .init(),
+         labStatisticsRead: DesktopDashboardStatisticsRead? = nil,
+         allowsLabRefresh: Bool = false,
+         fileAcceptanceScope: DesktopFileAcceptanceScope? = nil) {
+        self.store = store
+        self.insights = insights
+        self.allowsDeviceConnections = allowsDeviceConnections
+        // Test hosts may use isolated app-local persistence without enabling live data or files.
+        self.allowsLocalChanges = allowsLocalChanges ?? allowsDeviceConnections
+        // An injected read client overrides this setting without enabling monitoring or discovery.
+        self.allowsCompatibilityChecks = allowsCompatibilityChecks ?? allowsDeviceConnections
+        self.performance = performance
+        self.copyDiagnosticValue = copyDiagnosticValue
+        self.addMinerFixture = addMinerFixture
+        self.fixtureReadClient = fixtureReadClient
+        self.remainingScreenReadings = remainingScreenReadings
+        self.labStatisticsRead = labStatisticsRead
+        self.allowsLabRefresh = allowsLabRefresh
+        self.fileAcceptanceScope = fileAcceptanceScope
+        self._sidebarSelection = sidebarSelection
+    }
+    #endif
 
     var body: some View {
-        #if os(iOS)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Group {
+            if let session = desktopTour {
+                FleetTourView(session: session, dontShowAgain: tourSuppression(for: session),
+                              onClose: { closeDesktopTour(session) })
+            } else {
+                desktopWorkspace
+            }
+        }
+        .background(FleetTheme.canvas)
+        .sheet(isPresented: desktopModalBinding) { desktopModalContent }
+        .onChange(of: performanceScreenName, initial: true) { performance.show(performanceScreenName) }
+        .onChange(of: sidebarSelection) {
+            desktopModal = nil
+            discardDesktopTour()
+        }
+        .onChange(of: canOfferDesktopDashboardChoice, initial: true) {
+            guard canOfferDesktopDashboardChoice else {
+                if case .dashboardWelcome = desktopModal { desktopModal = nil }
+                return
+            }
+            // Do not open the native dialog synchronously while WinUI is mounting the workspace.
+            Task { @MainActor in
+                await Task.yield()
+                guard canOfferDesktopDashboardChoice, desktopModal == nil else { return }
+                desktopModal = .dashboardWelcome(UUID())
+            }
+        }
+        #if os(Windows)
+        .onChange(of: scenePhase, initial: true) { performance.monitor.setActive(scenePhase == .active) }
+        #else
+        .onAppear { performance.monitor.setActive(true) }
+        #endif
+        .onDisappear {
+            desktopModal = nil
+            discardDesktopTour()
+            switch desktopDetailDestination {
+            case .minerLocalManagement, .minerCompatibility, .minerGeneralSettings, .minerDisplaySettings,
+                 .minerSettingsReading, .minerDiagnostics:
+                popDesktopDetail()
+            case .minerEndpointCatalog, .minerEndpointRead:
+                desktopDetailPath.removeAll {
+                    switch $0 {
+                    case .minerEndpointCatalog, .minerEndpointRead: true
+                    default: false
+                    }
+                }
+            default: break
+            }
+            performance.stop()
+        }
+        #elseif os(iOS)
         GeometryReader { proxy in
             if let foldWidth = FleetLayout.foldSidebarWidth(forWindowWidth: proxy.size.width) {
                 foldedOpenLayout(sidebarWidth: foldWidth)
@@ -164,6 +403,15 @@ struct FleetSplitView: View {
     #endif
 
     private var sidebarColumn: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        FleetSidebarView(selection: $sidebarSelection, store: store,
+                         showingAddMiner: Binding(get: { showingAddMiner }, set: { showingAddMiner = $0 }),
+                         onRefresh: { Task { await refreshFleet() } }, onSelect: activateSidebarDestination,
+                         workspaceFocus: focusState.focus, searchRequest: searchRequest,
+                         onReviewDeleteAll: allowsLocalChanges ? { @MainActor @Sendable in
+                             if desktopModal == nil { presentBulkRemoval() }
+                         } : nil)
+        #else
         FleetSidebarView(
             selection: $sidebarSelection,
             store: store,
@@ -174,18 +422,19 @@ struct FleetSplitView: View {
         )
         .navigationTitle("Hash Fleet")
         .fleetWindowToolbarChrome()
+        #endif
     }
 
-    private var standardSplitView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+    var standardSplitView: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        FleetWorkspaceSplit(columnVisibility: $columnVisibility, measuredWidth: $sidebarWidth) {
             sidebarColumn
-            // Both platforms: without a width the Mac restores a collapsed column that truncates
-            // every sidebar label ("Mine…", "Network in…").
-            .navigationSplitViewColumnWidth(
-                min: FleetLayout.sidebarMinimumWidth,
-                ideal: FleetLayout.sidebarIdealWidth,
-                max: FleetLayout.sidebarMaximumWidth
-            )
+        } detail: {
+            detailContent
+        }
+        #else
+        FleetWorkspaceSplit(columnVisibility: $columnVisibility) {
+            sidebarColumn
         } detail: {
             detailColumn
         }
@@ -212,8 +461,10 @@ struct FleetSplitView: View {
             #endif
             detailPresentationResetID = requestID
         }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var detailColumn: some View {
             NavigationStack(path: $fleetPath) {
                 detailContent
@@ -267,114 +518,59 @@ struct FleetSplitView: View {
                 fleetPath = NavigationPath()
             }
     }
+    #endif
 
     /// Selecting a destination also returns to its root, including reselecting
     /// Overview after opening a miner card in the detail NavigationStack.
-    private func activateSidebarDestination(_ destination: FleetSidebarDestination) {
-        #if os(macOS)
+    func activateSidebarDestination(_ destination: FleetSidebarDestination) {
+        #if !HASHFLEET_DESKTOP_ADAPTER && os(macOS)
         FleetMacNavigationTrace.record("owner.sidebarActivation", "destination=\(destination)")
         #endif
         // Activation is an event, not a selection-value change. Binding propagation
         // may coalesce a repeated value before a custom setter observes it.
+        #if !HASHFLEET_DESKTOP_ADAPTER
         detailPresentationResetID = UUID()
+        #endif
+        #if HASHFLEET_DESKTOP_ADAPTER
+        desktopModal = nil
+        desktopDetailPath.removeAll()
+        #else
         showingAddMiner = false
         fleetPath = NavigationPath()
+        #endif
         sidebarSelection = destination
     }
 
     /// The existing workspace owns all three bindings. Do not also dismiss from the
     /// child or broadcast an external Open Fleet intent, which reopens this window.
-    private func completeBulkAdd() {
+    func completeBulkAdd() {
         showingAddMiner = false
+        #if HASHFLEET_DESKTOP_ADAPTER
+        desktopDetailPath.removeAll()
+        #else
         if !fleetPath.isEmpty { fleetPath = NavigationPath() }
+        #endif
         if sidebarSelection != .overview { sidebarSelection = .overview }
     }
 
     private func refreshFleet() async {
         insights.setDemo(store.isDemo)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        if !allowsDeviceConnections {
+            if allowsLabRefresh && !store.isDemo {
+                await store.refresh()
+            } else if store.isDemo && !allowsLabRefresh {
+                await insights.refresh(force: true)
+            }
+            return
+        }
+        #endif
         if store.preferences.externalDataEnabled {
             async let minerRefresh: Void = store.refresh()
             async let insightsRefresh: Void = insights.refresh(force: true)
             _ = await (minerRefresh, insightsRefresh)
         } else {
             await store.refresh()
-        }
-    }
-
-    private func minerDestination(_ deviceID: UUID) -> some View {
-        MinerDetailDestinationView(deviceID: deviceID, store: store, insights: insights) {
-            activateSidebarDestination(.overview)
-        }
-        .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-    }
-
-    @ViewBuilder
-    private var detailContent: some View {
-        switch sidebarSelection ?? .overview {
-        case .overview:
-            DashboardView(
-                store: store,
-                insights: insights,
-                coordinator: coordinator,
-                startupReady: startupReady,
-                onToggleSidebar: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        columnVisibility = columnVisibility == .all ? .detailOnly : .all
-                    }
-                },
-                onSelectSidebarDestination: activateSidebarDestination
-            )
-            .fleetDesktopBranding(
-                sidebarVisible: columnVisibility != .detailOnly,
-                includesPrincipalBrand: false
-            )
-        case .miner(let deviceID):
-            minerDestination(deviceID)
-        case .network:
-            NetworkInsightsView(fleet: store, insights: insights)
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .energy:
-            FleetEnergyView(store: store)
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .achievements:
-            MiningAchievementsView(devices: FleetReleaseFeatures.visibleDevices(store.isDemo ? store.savedDevices : store.devices))
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .reports:
-            FleetReportView(store: store)
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .backup:
-            FleetBackupView(store: store)
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .monitoring:
-            if let coordinator {
-                MonitoringSettingsView(
-                    store: store,
-                    coordinator: coordinator,
-                    usesWorkspacePath: true,
-                    onPreviewCelebration: onPreviewCelebration,
-                    showPoolIconDemo: { activateSidebarDestination(.overview) }
-                )
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-            } else {
-                ContentUnavailableView(
-                    "Monitoring Unavailable",
-                    systemImage: "bell.slash",
-                    description: Text("Glance coordinator is not configured.")
-                )
-            }
-        case .preferences:
-            FleetPreferencesView(
-                preferences: store.preferences,
-                store: store,
-                onPreviewCelebration: onPreviewCelebration
-            )
-            .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .about:
-            AboutView(store: store)
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
-        case .support:
-            DeveloperSupportView()
-                .fleetDesktopBranding(sidebarVisible: columnVisibility != .detailOnly)
         }
     }
 }

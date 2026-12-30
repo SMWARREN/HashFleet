@@ -139,6 +139,7 @@ fi
 echo "Publishing analysis and waiting for its quality gate..."
 # Bash 3.2 treats an empty array as unset under nounset. Preserve each argument
 # without expanding the array when no arguments or result bundle were provided.
+bash Android/compile-java.sh --sonar
 SONAR_HOST_URL="$SONAR_URL" SONAR_TOKEN="$SONAR_TOKEN" sonar-scanner ${SCANNER_ARGS[@]+"${SCANNER_ARGS[@]}"}
 
 echo "Done. Open $SONAR_URL/dashboard?id=hashfleet"

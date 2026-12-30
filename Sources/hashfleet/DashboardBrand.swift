@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 /// Render the original logo as colored cells, using two image pixels per ▀ glyph.
 /// Monochrome terminals receive an ASCII conversion of the same image.
@@ -108,18 +107,18 @@ enum DashboardBrand {
 
     /// Normal scrollback output lets the full artwork be seen even in a shallow split pane.
     static func printLogo() {
-        setlocale(LC_CTYPE, "")
-        let terminal = TerminalSession.hasTerminalOutput
-        let width = terminal ? max(1, TerminalSession.outputSize.columns - 1) : 100
-        let palette = DashboardPalette(environment: terminal ? ProcessInfo.processInfo.environment : ["NO_COLOR": "1"])
-        print(DashboardLine("HASH FLEET", style: palette.title).render(width: width, fillRow: false))
-        guard width >= 21 else {
-            print(DashboardLine("Enlarge the terminal.", style: palette.secondary).render(width: width, fillRow: false))
-            return
+        PlatformTerminal.withStyledOutput { styled in
+            let width = styled ? max(1, PlatformTerminal.outputSize.columns - 1) : 100
+            let palette = DashboardPalette(environment: styled ? ProcessInfo.processInfo.environment : ["NO_COLOR": "1"])
+            func write(_ line: DashboardLine) { PlatformTerminal.writeLine(line.render(width: width, fillRow: false)) }
+            write(DashboardLine("HASH FLEET", style: palette.title))
+            guard width >= 21 else {
+                write(DashboardLine("Enlarge the terminal.", style: palette.secondary))
+                return
+            }
+            let pixels = width >= 33 ? DashboardLogo.large : width >= 25 ? DashboardLogo.medium : DashboardLogo.small
+            artwork(pixels, palette: palette).forEach(write)
         }
-        let pixels = width >= 33 ? DashboardLogo.large : width >= 25 ? DashboardLogo.medium : DashboardLogo.small
-        let rows = artwork(pixels, palette: palette)
-        for row in rows { print(row.render(width: width, fillRow: false)) }
     }
 }
 
@@ -146,8 +145,7 @@ struct DashboardPalette {
             return
         }
         let term = environment["TERM", default: ""]
-        let trueColor = ["truecolor", "24bit"].contains(environment["COLORTERM", default: ""].lowercased())
-            || term.contains("direct")
+        let trueColor = PlatformTerminal.advertisesTrueColor(in: environment)
         let extended = term.contains("256color")
         depth = trueColor ? .rgb : extended ? .indexed : .basic
         func foreground(_ rgb: String, _ indexed: Int, _ basic: Int) -> String {

@@ -1,12 +1,74 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
+import Foundation
 import HashFleetCore
 
 /// The compact Essentials route lets people choose a connection by purpose, not by firmware ID.
 struct MinerEssentialsPoolsView: View {
     let device: MinerDevice
     let store: FleetStore
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+
+    var body: some View {
+        // Unlike the cached telemetry keyed only by UUID, this report verifies the exact endpoint.
+        let report = store.isDemo ? nil : store.capabilities.report(for: device)
+        let checked = report.flatMap { $0.infoStatus == .supported && $0.info != nil ? $0 : nil }
+        let info = store.isDemo ? store.snapshot(for: device.id)?.info : checked?.info
+        let resolved = info.map { ConfiguredMiningPool.resolve(info: $0) } ?? []
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                MinerPoolsMasthead(minerName: device.name, isDemo: store.isDemo, showsReviewNote: false)
+                MinerPoolsFallbackNotice(info: info)
+                if !store.isDemo {
+                    Text(checked.map { "Last checked: \($0.checkedAt.formatted(date: .abbreviated, time: .standard))" }
+                         ?? "No reading from this endpoint. Use Check compatibility from the miner page when available.")
+                        .fleetFont(.subheadline)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("settings.pools.source")
+                    Text("Pool editing is not available on Windows yet.")
+                        .fleetFont(.caption)
+                        .fleetOverviewInk(FleetTheme.secondary)
+                        .fleetOverviewID("settings.pools.readOnly")
+                }
+                Text("Connections")
+                    .fleetFont(.headline)
+                    .fleetOverviewInk(FleetTheme.ink)
+                    .fleetOverviewID("settings.pools.essentials", heading: true)
+                DesktopAdaptiveGrid(MinerPoolRole.allCases, minimumWidth: 300, columnSpacing: 12, rowSpacing: 12,
+                                    maximumColumns: 2) { role in
+                    poolRow(role, info: info, resolved: resolved)
+                }
+                .fleetTourTarget("guide.ordinaryPools")
+            }
+            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
+        }
+        .background(FleetTheme.canvas)
+        .fleetOverviewInk(FleetTheme.ink)
+    }
+
+    private func poolRow(_ role: MinerPoolRole, info: MinerInfo?,
+                         resolved: [ConfiguredMiningPool]) -> some View {
+        let reading = MinerPoolRoleReading(role: role, info: info, resolved: resolved)
+        let card = MinerPoolRoleCard(
+            reading: reading,
+            showsChevron: false,
+            showsActivity: store.isDemo
+        )
+        return DesktopMinerCardAccessibility(content: card, hint: "")
+            .desktopMinerCardIdentifier("settings.pools.\(role.rawValue)")
+    }
+
+    #else
     @State private var editorRoute: EditorRoute?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    private var snapshot: MinerSnapshot? { store.snapshot(for: device.id) }
+    private var canWrite: Bool {
+        MinerWriteAvailability.allows(snapshot, device: device, currentDevices: store.visibleDevices, isDemo: store.isDemo)
+    }
 
     private struct EditorRoute: Hashable {
         let id = UUID()
@@ -15,11 +77,6 @@ struct MinerEssentialsPoolsView: View {
 
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
-    }
-
-    private var snapshot: MinerSnapshot? { store.snapshot(for: device.id) }
-    private var canWrite: Bool {
-        MinerWriteAvailability.allows(snapshot, device: device, currentDevices: store.visibleDevices, isDemo: store.isDemo)
     }
 
     var body: some View {
@@ -88,22 +145,24 @@ struct MinerEssentialsPoolsView: View {
             .accessibilityIdentifier(id)
         }
     }
+    #endif
 }
 
+#if !HASHFLEET_DESKTOP_ADAPTER
 struct MinerEssentialsPoolEditor: View {
     private enum Field: String, Hashable { case server, port, worker, password }
 
     let device: MinerDevice
     let store: FleetStore
     let identity: MinerInlineActionState.Identity
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var baseline: MinerEssentialsPoolBaseline
+    @Environment(\.dynamicTypeSize) var textSize
+    @State var baseline: MinerEssentialsPoolBaseline
     @State private var draft: MinerPoolConnection
-    @State private var password = ""
+    @State var password = ""
     @State private var review: MinerEssentialsPoolChange?
-    @State private var failure: String?
+    @State var failure: String?
     @State private var receipt: String?
-    @State private var isSaving = false
+    @State var isSaving = false
     @State private var requiresReopen = false
     @FocusState private var focused: Field?
 
@@ -123,7 +182,7 @@ struct MinerEssentialsPoolEditor: View {
         return info
     }
 
-    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
+    var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
     private var needsPassword: Bool { baseline.needsPassword(for: draft.server) }
 
     var body: some View {
@@ -284,7 +343,7 @@ struct MinerEssentialsPoolEditor: View {
         .id(field)
     }
 
-    private var actions: some View {
+    var actions: some View {
         let layout = usesColumns
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 16))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -391,160 +450,4 @@ struct MinerEssentialsPoolEditor: View {
         }
     }
 }
-
-struct MinerPoolChangeReview: View {
-    let device: MinerDevice
-    let change: MinerEssentialsPoolChange
-    let canSave: Bool
-    let isSaving: Bool
-    let failure: String?
-    let onCancel: () -> Void
-    let onSave: () -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    private var usesColumns: Bool { FleetLayout.isMac && !textSize.isAccessibilitySize }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    targetCard
-                    FleetMinerDetailGrid(maximumColumns: usesColumns ? 2 : 1, minimumColumnWidth: 250, spacing: 12) {
-                        connectionCard(change.baseline.connection, requested: false)
-                        connectionCard(change.requested, requested: true)
-                    }
-                    consequences
-                }
-                .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) { actions }
-            .background(FleetTheme.canvas)
-            .foregroundStyle(FleetTheme.ink)
-            .tint(FleetTheme.accent)
-            .navigationTitle("Review pool changes")
-            .navigationBarTitleDisplayMode(.inline)
-            #if os(iOS)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { cancelButton }
-            }
-            #endif
-            .fleetPerformanceScreen("Review pool changes")
-        }
-        .fleetMinerDialog(width: 700, height: 610)
-        .interactiveDismissDisabled(isSaving)
-    }
-
-    private var targetCard: some View {
-        let role = change.baseline.role
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        let tint = role == .primary ? FleetTheme.accent : FleetTheme.chartThird
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(role.title)
-                    .fleetFont(.title2, weight: .bold)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("settings.pool.reviewRole")
-                Text(device.name)
-                    .fleetFont(.subheadline, weight: .semibold)
-                    .accessibilityIdentifier("settings.pool.reviewTarget")
-                Text(device.address)
-                    .fleetFont(.caption, design: .monospaced)
-                    .foregroundStyle(FleetTheme.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if !textSize.isAccessibilitySize {
-                Image(systemName: role == .primary ? "network" : "arrow.triangle.branch")
-                    .fleetFont(.title2, weight: .semibold)
-                    .foregroundStyle(tint)
-                    .frame(width: 48, height: 48)
-                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(15)
-        .background { FleetWelcomeLighting(placement: .wideHero).clipShape(shape) }
-        .overlay { shape.strokeBorder(FleetWelcomeLighting.amber.opacity(0.30)).allowsHitTesting(false) }
-    }
-
-    private func connectionCard(_ connection: MinerPoolConnection, requested: Bool) -> some View {
-        MinerControlsCard(fillsHeight: usesColumns) {
-            Label(requested ? "Requested connection" : "Current connection",
-                  systemImage: requested ? "arrow.right.circle" : "link")
-                .fleetFont(.headline)
-                .accessibilityAddTraits(.isHeader)
-            connectionValue("Server and port", value: connection.address,
-                            highlighted: requested && connection.address != change.baseline.connection.address)
-                .accessibilityIdentifier(requested ? "settings.pool.requestedAddress" : "settings.pool.currentAddress")
-            connectionValue("Worker or wallet", value: connection.worker.isEmpty ? "Not configured" : connection.worker,
-                            highlighted: requested && connection.worker != change.baseline.connection.worker)
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func connectionValue(_ title: String, value: String, highlighted: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .fleetFont(.footnote, weight: .medium)
-                .foregroundStyle(FleetTheme.secondary)
-            Text(verbatim: value)
-                .fleetFont(.subheadline, weight: .semibold, design: .monospaced)
-                .foregroundStyle(highlighted ? FleetTheme.accent : FleetTheme.ink)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var consequences: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(change.changesPassword ? "Replace saved password" : "Keep saved password", systemImage: "lock")
-                .fleetFont(.footnote, weight: .semibold)
-                .foregroundStyle(change.changesPassword ? FleetTheme.accent : FleetTheme.secondary)
-                .accessibilityIdentifier("settings.pool.passwordChange")
-            Label("The miner may reconnect after saving.", systemImage: "arrow.clockwise")
-                .fleetFont(.footnote)
-                .foregroundStyle(FleetTheme.secondary)
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.warning)
-                    .accessibilityIdentifier("settings.pool.reviewError")
-            } else if !canSave && !isSaving {
-                Label("Reconnect and refresh the miner before saving.", systemImage: "wifi.slash")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.warning)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var actions: some View {
-        HStack {
-            #if os(macOS)
-            cancelButton
-                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact))
-                .keyboardShortcut(.cancelAction)
-            Spacer(minLength: 12)
-            #endif
-            Button(action: onSave) {
-                FleetPendingButtonLabel(title: "Save pool", pendingTitle: "Saving…", isPending: isSaving)
-            }
-            .buttonStyle(FleetPrimaryButtonStyle(size: FleetLayout.isMac ? .compact : .comfortable))
-            .disabled(!canSave || isSaving)
-            .accessibilityIdentifier("settings.pool.confirm")
-        }
-        .fleetReadableWidth()
-        .padding(.horizontal, FleetLayout.pagePadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(FleetTheme.canvas)
-        .overlay(alignment: .top) { Divider() }
-    }
-
-    private var cancelButton: some View {
-        Button("Cancel", role: .cancel, action: onCancel)
-            .disabled(isSaving)
-            .accessibilityIdentifier("settings.pool.cancelReview")
-    }
-}
+#endif

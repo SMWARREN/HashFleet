@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The audited firmware operations, not an arbitrary URL/path escape hatch.
 public enum MinerEndpoint: Hashable, Sendable, Identifiable, CaseIterable {

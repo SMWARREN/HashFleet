@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 /// Per-miner card assembly on the dashboard: card shell, control cluster, and settings routing.
@@ -12,10 +17,17 @@ extension DashboardView {
     /// cards and their identity remain unchanged.
     internal func minerCardsContainer(
         columns: Int,
-        gridItems: [GridItem],
         devices: [MinerDevice]
     ) -> AnyView {
         if usesNumberFirstOverview {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            let groups = (0..<min(columns, devices.count)).map { index in
+                MinerColumn(id: index, devices: stride(from: index, to: devices.count, by: columns).map { devices[$0] })
+            }
+            return AnyView(DesktopAdaptiveGrid(groups, minimumWidth: nil, columnSpacing: 15, rowSpacing: 0) { group in
+                numberFirstMinerList(devices: group.devices, columnID: group.id)
+            })
+            #else
             #if os(macOS)
             if columns > 1 && devices.count > 1 {
                 return AnyView(
@@ -33,9 +45,14 @@ extension DashboardView {
             }
             #endif
             return AnyView(numberFirstMinerList(devices: devices))
+            #endif
         }
 
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return AnyView(DesktopAdaptiveGrid(devices, minimumWidth: 320, columnSpacing: 12, rowSpacing: 12) { device in
+            minerCard(device)
+        })
+        #elseif os(macOS)
         return AnyView(
             FleetMinerDetailGrid(
                 maximumColumns: columns,
@@ -47,6 +64,7 @@ extension DashboardView {
             }
         )
         #else
+        let gridItems = Array(repeating: GridItem(.flexible(), spacing: FleetLayout.cardGridSpacing), count: columns)
         return AnyView(
             LazyVGrid(columns: gridItems, spacing: FleetLayout.cardGridSpacing) {
                 dashboardMinerCards(devices: devices)
@@ -55,34 +73,59 @@ extension DashboardView {
         #endif
     }
 
-    @ViewBuilder private func numberFirstMinerList(devices: [MinerDevice]) -> some View {
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private struct MinerColumn: Identifiable {
+        let id: Int
+        let devices: [MinerDevice]
+    }
+    #endif
+
+    @ViewBuilder private func numberFirstMinerList(devices: [MinerDevice], columnID: Int = 0) -> some View {
         if !devices.isEmpty {
-            LazyVStack(spacing: 0) {
-                ForEach(devices) { device in
-                    let expanded = minerExpansion[device.id] ?? !numberFirstCompactCards
-                    if device.id != devices.first?.id {
-                        Rectangle().fill(FleetTheme.separator)
-                            .frame(height: 1)
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        minerCardLink(device, expanded: expanded)
-                        minerCardControls(device, expanded: expanded)
-                    }
-                    .padding(.top, 8)
-                }
-            }
-            .padding(.horizontal, 12)
-            .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+            #if HASHFLEET_DESKTOP_ADAPTER
+            VStack(spacing: 0) { numberFirstMinerRows(devices: devices) }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .fleetCard(padding: 0, fill: FleetTheme.surface, border: .clear, cornerRadius: 16)
+                .fleetOverviewID("dashboard.minerColumn.\(columnID)")
+            #else
+            LazyVStack(spacing: 0) { numberFirstMinerRows(devices: devices) }
+                .padding(.horizontal, 12)
+                .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+            #endif
         }
     }
 
+    private func numberFirstMinerRows(devices: [MinerDevice]) -> some View {
+        ForEach(devices) { device in
+            let expanded = minerExpansion[device.id] ?? !numberFirstCompactCards
+            if device.id != devices.first?.id { minerCardSeparator }
+            VStack(alignment: .leading, spacing: 0) {
+                minerCardLink(device, expanded: expanded)
+                minerCardControls(device, expanded: expanded)
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private var minerCardSeparator: some View {
+        Rectangle().fill(FleetTheme.separator)
+            .frame(height: 1)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .desktopDecorativeArtwork()
+            #else
+            .accessibilityHidden(true)
+            #endif
+    }
+
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private func dashboardMinerCards(devices: [MinerDevice]) -> some View {
         ForEach(devices) { device in
             minerCard(device)
                 .fleetMinerCardScrollTransition(reduceMotion: reduceMotion)
         }
     }
+    #endif
 
     @ViewBuilder
     private func minerCard(_ device: MinerDevice) -> some View {
@@ -96,36 +139,55 @@ extension DashboardView {
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 2)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .fleetCard(padding: 0, fill: FleetTheme.surface, border: .clear, cornerRadius: 16)
+            #else
             .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 16))
             .transition(
                 reduceMotion
                     ? .identity
                     : .opacity.combined(with: .move(edge: .bottom))
             )
+            #endif
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 minerCardLink(device, expanded: expanded)
-                Rectangle()
-                    .fill(FleetTheme.separator)
-                    .frame(height: 1)
-                    .accessibilityHidden(true)
+                minerCardSeparator
                 minerCardControls(device, expanded: expanded)
             }
             .frame(maxWidth: .infinity, maxHeight: FleetLayout.isMac ? .infinity : nil, alignment: .topLeading)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            .padding(.horizontal, Int(FleetLayout.cardPadding))
+            .padding(.top, Int(FleetLayout.cardPadding))
+            #else
             .padding(.horizontal, FleetLayout.cardPadding)
             .padding(.top, FleetLayout.cardPadding)
+            #endif
             .padding(.bottom, 4)
             .fleetCard(padding: 0, fill: usesDemoDashboardPresentation ? FleetTheme.surface : FleetTheme.raised,
                        border: FleetTheme.separator, cornerRadius: usesDemoDashboardPresentation ? 20 : 24)
+            #if !HASHFLEET_DESKTOP_ADAPTER
             .transition(
                 reduceMotion
                     ? .identity
                     : .opacity.combined(with: .move(edge: .bottom))
             )
+            #endif
         }
     }
 
     private func minerCardLink(_ device: MinerDevice, expanded: Bool) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Button { onSelectSidebarDestination?(.miner(device.id)) } label: {
+            DesktopMeasuredControlLabel {
+                minerCardNavigationLabel(device, expanded: expanded)
+            }
+        }
+        .desktopSidebarControl(device.name, id: "dashboard.miner.\(device.id.uuidString)",
+                               help: "Open miner details")
+        .buttonStyle(.plain)
+        .fleetTourTarget("guide.miner.\(device.id.uuidString)")
+        #else
         minerCardNavigation(device, expanded: expanded)
         .buttonStyle(.plain)
         .fleetPointerHover()
@@ -136,8 +198,10 @@ extension DashboardView {
                 .accessibilityIdentifier("dashboard.removeMiner.menu")
         }
         .accessibilityAction(named: "Remove miner") { minerToRemove = device }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @ViewBuilder
     private func minerCardNavigation(_ device: MinerDevice, expanded: Bool) -> some View {
         #if os(macOS)
@@ -188,6 +252,7 @@ extension DashboardView {
         }
         #endif
     }
+    #endif
 
     private func minerCardNavigationLabel(_ device: MinerDevice, expanded: Bool) -> some View {
         FleetObservedMinerOverviewCard(
@@ -198,11 +263,29 @@ extension DashboardView {
             numberFirst: usesNumberFirstOverview || store.preferences.dashboardMode == .essentials
         )
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .contentShape(Rectangle())
+        #endif
     }
 
     private func minerCardControls(_ device: MinerDevice, expanded: Bool) -> some View {
-        let stacksActions = overviewTypeSize >= .xxxLarge
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let session = store.inventorySessionID
+        return DesktopOverviewAxis(stacked: overviewUsesLargeText, rowSpacing: 10) {
+            minerCardExpandButton(device, expanded: expanded)
+            if !overviewUsesLargeText { Spacer(minLength: 4) }
+            if device.kind == .espMiner, let requestMinerSettings {
+                Button { requestMinerSettings(device, session) } label: {
+                    minerCardActionLabel("Controls", kind: .controls)
+                }
+                .desktopSidebarControl("Controls for \(device.name)",
+                                       id: "dashboard.card.settings.\(device.id.uuidString)",
+                                       help: "View reported miner settings. No changes are sent.")
+                .buttonStyle(.plain)
+            }
+        }
+        #else
+        let stacksActions = prefersStackedMinerActions
         let layout = stacksActions
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
@@ -212,8 +295,10 @@ extension DashboardView {
             if !stacksActions { Spacer(minLength: 4) }
             minerCardSettingsButton(device)
         }
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private func minerCardSettingsButton(_ device: MinerDevice) -> some View {
         Menu {
             if device.kind == .xmrig {
@@ -242,8 +327,18 @@ extension DashboardView {
         .accessibilityHint("Open miner controls. Nothing is sent without review and confirmation.")
         .accessibilityIdentifier("dashboard.card.settings.\(device.id.uuidString)")
     }
+    #endif
 
     private func minerCardExpandButton(_ device: MinerDevice, expanded: Bool) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Button { minerExpansion[device.id] = !expanded } label: {
+            minerCardActionLabel(expanded ? "Fewer readings" : "More readings", kind: expanded ? .up : .down)
+        }
+        .desktopSidebarControl("\(expanded ? "Collapse" : "Expand") \(device.name) card",
+                               id: "dashboard.card.expand.\(device.id.uuidString)",
+                               help: "The main readings stay visible.", status: expanded ? "Expanded" : "Collapsed")
+        .buttonStyle(.plain)
+        #else
         Button {
             FleetHaptics.light()
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
@@ -259,8 +354,24 @@ extension DashboardView {
         .accessibilityHint(usesNumberFirstOverview ? "Hashrate, status, temperature and power stay visible."
                                                    : "Hashrate, status and power stay visible.")
         .accessibilityIdentifier("dashboard.card.expand.\(device.id.uuidString)")
+        #endif
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    private func minerCardActionLabel(_ title: String, kind: FleetOverviewGlyph.Kind) -> some View {
+        HStack(spacing: 7) {
+            FleetOverviewGlyph(kind: kind, size: 12)
+            Text(title)
+        }
+        .fleetFont(usesNumberFirstOverview ? .caption : .footnote, weight: .semibold)
+        .foregroundColor(FleetTheme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4)
+        .padding(.vertical, usesNumberFirstOverview ? 2 : 8)
+        .frame(minWidth: usesNumberFirstOverview ? 36 : 48, minHeight: usesNumberFirstOverview ? 28 : 48,
+               alignment: .leading)
+    }
+    #else
     private func minerCardActionLabel(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
             .fleetFont(usesNumberFirstOverview ? .caption : .footnote, weight: .semibold)
@@ -287,6 +398,7 @@ extension DashboardView {
         }
         .accessibilityIdentifier("dashboard.card.settingsRoute.\(category.rawValue)")
     }
+    #endif
 }
 
 /// Keep the shared store as the authority, but read a miner's observation cell inside a

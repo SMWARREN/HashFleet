@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import HashFleetCore
 
 /// Each fixture has its own reserved .invalid hostname. The lock protects the

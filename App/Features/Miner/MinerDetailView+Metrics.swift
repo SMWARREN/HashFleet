@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 struct MinerReportedTemperature: Identifiable, Equatable {
@@ -7,16 +12,135 @@ struct MinerReportedTemperature: Identifiable, Equatable {
     var id: String { key }
 }
 
+struct MinerCoolingMetric: Identifiable, Equatable {
+    let title: String
+    let value: Double?
+    let unit: String
+    let symbol: String
+    var id: String { title }
+}
+
 enum MinerThermalPresentation {
+    static let title = "Cooling"
+    static let subtitle = "Temperatures & fan readings"
+    static let disclosureID = "detail.coolingDisclosure"
+    static let sensorNote = "Temperature labels follow the reported sensors, not ASIC count."
+    static let comparisonNote = "Temperature color shows direction only. It is not a firmware health verdict."
+
     static func reportedTemperatures(_ info: MinerInfo) -> [MinerReportedTemperature] {
         var readings = [MinerReportedTemperature(title: "Temperature", key: "temp")]
         if FleetFormat.sensor(info, keys: "temp2") != nil {
-            readings.append(MinerReportedTemperature(title: "Temperature 2", key: "temp2"))
+            readings.append(.init(title: "Temperature 2", key: "temp2"))
         }
         return readings
     }
+
+    static func metrics(_ info: MinerInfo) -> [MinerCoolingMetric] {
+        reportedTemperatures(info).map { reading in
+            MinerCoolingMetric(title: reading.title, value: FleetFormat.sensor(info, keys: reading.key),
+                               unit: "°C", symbol: "thermometer.medium")
+        } + [
+            .init(title: "VR temp", value: FleetFormat.sensor(info, keys: "vrTemp"), unit: "°C", symbol: "cpu"),
+            .init(title: "Fan speed", value: FleetFormat.sensor(info, keys: "fanspeed", "fanSpeed"), unit: "%", symbol: "fan"),
+            .init(title: "Fan rotation", value: FleetFormat.sensor(info, keys: "fanrpm", "fanRpm"),
+                  unit: "RPM", symbol: "arrow.triangle.2.circlepath")
+        ]
+    }
 }
 
+extension MinerDetailView {
+    func coolingCard(_ info: MinerInfo) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        VStack(alignment: .leading, spacing: 12) {
+            DesktopMinerLink(title: MinerThermalPresentation.title, subtitle: MinerThermalPresentation.subtitle,
+                             id: MinerThermalPresentation.disclosureID, icon: .refreshing, expanded: showsCooling) {
+                showsCooling.toggle()
+            }
+            if showsCooling { coolingReadings(info).fleetCard(padding: 16) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        collapsibleCard(
+            spec: MinerDetailCardSpec(
+                title: MinerThermalPresentation.title,
+                subtitle: MinerThermalPresentation.subtitle,
+                symbol: "fan",
+                id: MinerThermalPresentation.disclosureID,
+                settings: .cooling,
+                settingsID: "detail.cooling.settings"
+            ),
+            expanded: $showsCooling
+        ) { coolingReadings(info) }
+        #endif
+    }
+
+    private func coolingReadings(_ info: MinerInfo) -> some View {
+        let readings = MinerThermalPresentation.metrics(info)
+        return VStack(alignment: .leading, spacing: 12) {
+            coolingComparison(info)
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopAdaptiveGrid(readings, minimumWidth: 140, columnSpacing: 10, rowSpacing: 10, maximumColumns: 2) { reading in
+                MinerDetailMetric(title: reading.title, value: reading.value, unit: reading.unit, symbol: reading.symbol)
+            }
+            #else
+            metricGrid {
+                ForEach(readings) { reading in
+                    MinerDetailMetric(title: reading.title, value: reading.value, unit: reading.unit, symbol: reading.symbol)
+                }
+            }
+            #endif
+            Text(MinerThermalPresentation.sensorNote)
+                .fleetFont(.caption2)
+                .fleetOverviewInk(FleetTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    func comparisonLabel(_ comparison: MinerCoolingComparison) -> String {
+        let current = coolingValue(comparison.current, unit: comparison.unit)
+        let delta = coolingValue(abs(comparison.delta), unit: comparison.unit)
+        let previous = coolingValue(comparison.previous, unit: comparison.unit)
+        return "Now \(current), \(comparison.direction.voiceLabel) \(delta), was \(previous)"
+    }
+
+    func comparisonColor(_ comparison: MinerCoolingComparison) -> Color {
+        guard comparison.title.localizedCaseInsensitiveContains("temp") else { return FleetTheme.secondary }
+        switch comparison.direction {
+        case .decreased: return FleetTheme.positive
+        case .unchanged: return FleetTheme.secondary
+        case .increased: return FleetTheme.warning
+        }
+    }
+
+    func coolingValue(_ value: Double, unit: String) -> String {
+        "\(value.formatted(.number.precision(.fractionLength(0...1))))\(unit)"
+    }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @ViewBuilder private func coolingComparison(_ info: MinerInfo) -> some View {
+        let comparisons = MinerCoolingComparison.readings(current: info, previous: store.snapshot(for: device.id)?.previousInfo)
+        if !comparisons.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Since previous sample").fleetFont(.caption, weight: .semibold)
+                    .fleetOverviewInk(FleetTheme.secondary)
+                    .fleetOverviewID("detail.coolingComparison", heading: true)
+                ForEach(comparisons) { comparison in
+                    Text("\(comparison.title): \(comparisonLabel(comparison))")
+                        .fleetFont(.caption, design: .monospaced)
+                        .fleetOverviewInk(comparisonColor(comparison))
+                        .fleetOverviewID("detail.coolingComparison.\(comparison.id)")
+                }
+                Text(MinerThermalPresentation.comparisonNote).fleetFont(.caption2)
+                    .fleetOverviewInk(FleetTheme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fleetCard(padding: FleetSurfaceSpacing.cardInset, fill: FleetTheme.canvas.opacity(0.7), cornerRadius: 12)
+        }
+    }
+    #endif
+}
+
+#if !HASHFLEET_DESKTOP_ADAPTER
 /// Metric grid, cooling comparison and hero cards for MinerDetailView. Moved out of
 /// MinerDetailView.swift for file/type length; identifiers and behavior are unchanged.
 extension MinerDetailView {
@@ -44,51 +168,6 @@ extension MinerDetailView {
                 unit: "V",
                 symbol: "powerplug"
             )
-        }
-    }
-
-    func coolingCard(_ info: MinerInfo) -> some View {
-        collapsibleCard(
-            spec: MinerDetailCardSpec(
-                title: "Cooling",
-                subtitle: "Temperatures & fan readings",
-                symbol: "fan",
-                id: "detail.coolingDisclosure",
-                settings: .cooling,
-                settingsID: "detail.cooling.settings"
-            ),
-            expanded: $showsCooling
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                coolingComparison(info)
-                metricGrid {
-                    ForEach(MinerThermalPresentation.reportedTemperatures(info)) { reading in
-                        metric(
-                            reading.title,
-                            value: FleetFormat.sensor(info, keys: reading.key),
-                            unit: "°C",
-                            symbol: "thermometer.medium"
-                        )
-                    }
-                    metric("VR temp", value: FleetFormat.sensor(info, keys: "vrTemp"), unit: "°C", symbol: "cpu")
-                    metric(
-                        "Fan speed",
-                        value: FleetFormat.sensor(info, keys: "fanspeed", "fanSpeed"),
-                        unit: "%",
-                        symbol: "fan"
-                    )
-                    metric(
-                        "Fan rotation",
-                        value: FleetFormat.sensor(info, keys: "fanrpm", "fanRpm"),
-                        unit: "RPM",
-                        symbol: "arrow.triangle.2.circlepath"
-                    )
-                }
-                Text("Temperature labels follow the reported sensors, not ASIC count.")
-                    .fleetFont(.caption2)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
@@ -163,7 +242,7 @@ extension MinerDetailView {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text("Temperature color shows direction only. It is not a firmware health verdict.")
+                Text(MinerThermalPresentation.comparisonNote)
                     .fleetFont(.caption2)
                     .foregroundStyle(FleetTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -208,26 +287,6 @@ extension MinerDetailView {
         .lineLimit(1)
         .minimumScaleFactor(0.72)
         .accessibilityLabel(comparisonLabel(comparison))
-    }
-
-    func comparisonLabel(_ comparison: MinerCoolingComparison) -> String {
-        let current = coolingValue(comparison.current, unit: comparison.unit)
-        let delta = coolingValue(abs(comparison.delta), unit: comparison.unit)
-        let previous = coolingValue(comparison.previous, unit: comparison.unit)
-        return "Now \(current), \(comparison.direction.voiceLabel) \(delta), was \(previous)"
-    }
-
-    func comparisonColor(_ comparison: MinerCoolingComparison) -> Color {
-        guard comparison.title.localizedCaseInsensitiveContains("temp") else { return FleetTheme.secondary }
-        switch comparison.direction {
-        case .decreased: return FleetTheme.positive
-        case .unchanged: return FleetTheme.secondary
-        case .increased: return FleetTheme.warning
-        }
-    }
-
-    func coolingValue(_ value: Double, unit: String) -> String {
-        "\(value.formatted(.number.precision(.fractionLength(0...1))))\(unit)"
     }
 
     @ViewBuilder
@@ -313,3 +372,4 @@ extension MinerDetailView {
         .accessibilityIdentifier(reading.id)
     }
 }
+#endif

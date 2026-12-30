@@ -4,6 +4,7 @@
 # imports SwiftLint plus Xcode coverage, but is not equivalent semantic/security analysis.
 # Generated and vendored trees are excluded because they are not ours to fix.
 included:
+  - Android
   - App
   - Shared
   - Sources
@@ -19,6 +20,7 @@ included:
   - UITests
 
 excluded:
+  - Android/.build
   - .build
   - build
   - docs

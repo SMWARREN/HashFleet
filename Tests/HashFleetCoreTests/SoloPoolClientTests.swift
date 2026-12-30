@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import HashFleetCore
 
@@ -70,7 +73,11 @@ private final class SoloPoolFixture {
         config.httpAdditionalHeaders = ["Authorization": "Bearer private-token", "Cookie": "private-cookie=secret"]
         config.httpShouldSetCookies = true
         config.httpCookieAcceptPolicy = .always
+        #if canImport(FoundationNetworking)
+        config.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)
+        #else
         config.urlCache = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0)
+        #endif
         if let cookie = HTTPCookie(properties: [
             .domain: "dgb-sha.solopool.org", .path: "/", .name: "stored-secret", .value: "private-value"
         ]) {
@@ -168,7 +175,11 @@ struct SoloPoolClientTransportTests {
         #expect(fixture.session.configuration.urlCache != nil)
     }
 
+    #if os(Windows)
+    @Test(.disabled("FoundationNetworking traps in custom URLProtocol redirect callbacks"), arguments: [301, 302, 307, 308])
+    #else
     @Test(arguments: [301, 302, 307, 308])
+    #endif
     func actualRedirectCallbackNeverForwardsToSecondHost(status: Int) async throws {
         let fixture = SoloPoolFixture { request in
             guard request.url?.host == "dgb-sha.solopool.org" else {

@@ -11,6 +11,7 @@ extension FleetStore {
         firmwareFamily: MinerFirmwareFamily? = nil,
         detectedFamily: String? = nil
     ) throws {
+        guard !isGuidedDemo else { throw FleetError.demoReadOnly }
         let trimmedName = try validatedLocalName(name)
         let candidate = MinerDevice(
             name: trimmedName,
@@ -38,10 +39,11 @@ extension FleetStore {
         persist()
     }
 
-    /// Adds an XMRig HTTP API endpoint. The bearer token is stored in Keychain and only its opaque
-    /// reference is persisted with the device. Validation is performed by the Add Miner flow before
-    /// this local save so this method never contacts or changes the miner.
+    /// Adds an XMRig HTTP API endpoint. The platform credential store holds the bearer token and
+    /// only its opaque reference is persisted with the device. Validation is performed by the Add
+    /// Miner flow before this local save so this method never contacts or changes the miner.
     func addXMRig(name: String, address: String, bearerToken: String) throws {
+        guard !isGuidedDemo else { throw FleetError.demoReadOnly }
         let trimmedName = try validatedLocalName(name)
         let candidate = MinerDevice(
             name: trimmedName,

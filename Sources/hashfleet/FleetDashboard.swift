@@ -1,12 +1,11 @@
 import HashFleetCore
-import Darwin
 import Foundation
 
 @MainActor
 final class FleetDashboard {
     private let options: HashFleetCLI.CLIOptions
     private var devices: [MinerDevice] = []
-    private var needsDiscovery = false
+    private var discoveryPlan: FleetDiscoveryScanPlan?
     private var fleet: FleetStatusSnapshot?
     private var pollTask: Task<Void, Never>?
     private var nextPoll = Date.distantPast
@@ -43,9 +42,9 @@ final class FleetDashboard {
             if !options.addresses.isEmpty {
                 devices = options.addresses.map { MinerDevice(name: $0, address: $0) }
             } else {
-                switch FleetSharedStore.readDevicesState() {
+                switch CLIFleetConfiguration.readDevicesState() {
                 case .configured(let configured): devices = configured
-                case .unconfigured: needsDiscovery = true
+                case .unconfigured: discoveryPlan = try HashFleetCLI.automaticDiscoveryPlan()
                 case .unavailable:
                     throw DashboardError.unavailableStore
                 }
@@ -53,25 +52,14 @@ final class FleetDashboard {
         }
 
         let terminal = try TerminalSession()
-        // Dispatch handles signals outside the signal handler so terminal restoration is safe.
-        let signals = [SIGINT, SIGTERM, SIGHUP]
-        let previous = signals.map { signal($0, SIG_IGN) }
-        let sources = signals.map { number in
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { [weak self] in
-                Task { @MainActor in self?.quit = true }
-            }
-            source.resume()
-            return source
+        let restoreTermination = PlatformTerminal.onTermination { [weak self] in
+            Task { @MainActor in self?.quit = true }
         }
         defer {
             pollTask?.cancel()
             settingsEditor?.cancel()
             terminal.restore()
-            for (index, source) in sources.enumerated() {
-                source.cancel()
-                signal(signals[index], previous[index])
-            }
+            restoreTermination()
         }
 
         while !quit && !Task.isCancelled {
@@ -91,13 +79,12 @@ final class FleetDashboard {
 
     private func refresh() {
         guard pollTask == nil else { return }
-        let discovery = needsDiscovery
-        pollTask = Task { [devices, options] in
+        pollTask = Task { [devices, options, discoveryPlan] in
             let snapshot: FleetStatusSnapshot
             if options.demo {
                 snapshot = demoSnapshot()
-            } else if discovery {
-                snapshot = await HashFleetCLI.discoverFleet()
+            } else if let discoveryPlan {
+                snapshot = await HashFleetCLI.discoverFleet(plan: discoveryPlan)
             } else {
                 snapshot = await FleetStatusService.read(
                     devices: devices,
@@ -111,10 +98,10 @@ final class FleetDashboard {
                 samples.append(MinerTrendPoint(date: snapshot.observedAt, rate: miner.hashrate))
                 history[miner.deviceID] = Array(samples.suffix(60))
             }
-            if discovery {
+            if discoveryPlan != nil {
                 self.devices = snapshot.miners.map(\.device)
                 // Discovery runs once per session. Refreshes only read the discovered hosts.
-                needsDiscovery = false
+                self.discoveryPlan = nil
             }
             if selectedID == nil { selectedID = orderedMiners.first?.deviceID }
             if opensSettings, let miner = orderedMiners.first(where: { $0.deviceID == selectedID }) {
@@ -276,7 +263,7 @@ final class FleetDashboard {
 
     private func statusText() -> String {
         if pollTask != nil {
-            return needsDiscovery ? "Finding miners on the local network…" : "Refreshing miner readings…"
+            return discoveryPlan != nil ? "Finding miners on the local network…" : "Refreshing miner readings…"
         } else if paused {
             return "PAUSED · readings are frozen"
         } else if let fleet {
@@ -306,10 +293,10 @@ final class FleetDashboard {
         if lines.count > height - 2 { lines = Array(lines.prefix(height - 2)) }
         while lines.count < height - 2 { lines.append(DashboardLine()) }
         lines.append(DashboardLine(String(repeating: "─", count: width), style: dim))
-        lines.append(DashboardLine(width >= 110 ? " ↑↓/jk select · d details · e settings · r refresh · space pause · s sort · S support · l logo · q quit"
-            : width >= 70 ? " j/k select · d details · e settings · S support · q quit"
-            : width >= 60 ? " j/k select · d details · e edit · S support · q quit"
-            : " j/k · d info · e edit · S support · q quit", style: dim))
+        let settingsHint = width >= 70 ? " · e settings" : " · e edit"
+        lines.append(DashboardLine(width >= 110 ? " ↑↓/jk select · d details\(settingsHint) · r refresh · space pause · s sort · S support · l logo · q quit"
+            : width >= 60 ? " j/k select · d details\(settingsHint) · S support · q quit"
+            : " j/k · d info\(settingsHint) · S support · q quit", style: dim))
         return lines
     }
 
@@ -434,10 +421,11 @@ final class FleetDashboard {
         let page = detailMaximumOffset > 0 ? " · lines \(detailOffset + 1)–\(min(body.count, detailOffset + available))/\(body.count)" : ""
         lines.append(DashboardLine(" \(detailSection.rawValue)\(page) · ←/→ change miner", style: palette.secondary))
         lines.append(DashboardLine(String(repeating: "─", count: width), style: palette.secondary))
+        let settingsHint = width >= 110 ? " · e settings" : width >= 70 ? " · e edit" : " · e"
         lines.append(DashboardLine(width >= 110
-            ? " 1–4/Tab section · ↑↓/jk scroll · e settings · S support · d/Esc fleet · r refresh · q quit"
-            : width >= 70 ? " 1–4/Tab · jk scroll · e edit · S support · d/Esc back · q quit"
-            : " 1–4 jk · e · S support · d back · q quit", style: palette.secondary))
+            ? " 1–4/Tab section · ↑↓/jk scroll\(settingsHint) · S support · d/Esc fleet · r refresh · q quit"
+            : width >= 70 ? " 1–4/Tab · jk scroll\(settingsHint) · S support · d/Esc back · q quit"
+            : " 1–4 jk\(settingsHint) · S support · d back · q quit", style: palette.secondary))
         return "\u{1B}[H" + lines.map { $0.render(width: width) }.joined(separator: "\r\n") + "\u{1B}[J"
     }
 
@@ -476,7 +464,10 @@ final class FleetDashboard {
     private enum DashboardError: LocalizedError {
         case unavailableStore
         var errorDescription: String? {
-            "The configured fleet store is unavailable or corrupt; refusing local discovery. Pass explicit miner hosts to continue."
+            switch self {
+            case .unavailableStore:
+                CLIFleetConfiguration.unavailableMessage
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import HashFleetCore
 
 /// An immutable, privacy-minimized capture. No device identifiers, names, addresses, raw payloads,
 /// pool details, wallets, errors or credentials can enter either export through this DTO.

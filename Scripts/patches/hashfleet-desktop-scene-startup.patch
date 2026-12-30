@@ -1,0 +1,35 @@
+diff --git a/Sources/SwiftCrossUI/_App.swift b/Sources/SwiftCrossUI/_App.swift
+--- a/Sources/SwiftCrossUI/_App.swift
++++ b/Sources/SwiftCrossUI/_App.swift
+@@ -13,6 +13,8 @@ class _App<AppRoot: App>: ModelObserver {
+     let backend: AppRoot.Backend
+     /// The root of the app's scene graph.
+     var sceneGraphRoot: AppRoot.Body.Node?
++    /// A native window can change the root environment during its initial show.
++    private var needsInitialEnvironmentRefresh = false
+     /// Cancellables for observations of the app's state properties.
+     var cancellables: [Cancellable]
+     /// The root level environment.
+@@ -104,5 +106,9 @@ class _App<AppRoot: App>: ModelObserver {
+                 self.environment = self.backend.computeRootEnvironment(
+                     defaultEnvironment: baseEnvironment
+                 )
+-                self.refreshSceneGraph()
++                if self.sceneGraphRoot == nil {
++                    self.needsInitialEnvironmentRefresh = true
++                } else {
++                    self.refreshSceneGraph()
++                }
+             }
+@@ -120,5 +126,11 @@ class _App<AppRoot: App>: ModelObserver {
+             rootNode.update(backend: backend, environment: environment)
+             self.sceneGraphRoot = rootNode
++            if self.needsInitialEnvironmentRefresh {
++                // Replay any synchronous activation after the first update has finished.
++                // Re-entering the graph while it is still being installed is unsafe.
++                self.needsInitialEnvironmentRefresh = false
++                self.refreshSceneGraph()
++            }
+         }
+     }
+ }

@@ -1,8 +1,14 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 /// Discoverable native controls next to the miner list, using the existing saved preferences.
 extension DashboardView {
+    #if !HASHFLEET_DESKTOP_ADAPTER
     var dashboardViewModeMenu: some View {
         Menu {
             ForEach(FleetPreferences.DashboardMode.allCases) { mode in
@@ -21,6 +27,7 @@ extension DashboardView {
         .accessibilityValue(store.preferences.dashboardMode.title)
         .accessibilityIdentifier("dashboard.viewMode")
     }
+    #endif
 
     var minerDisplayButton: some View {
         @Bindable var preferences = store.preferences
@@ -36,6 +43,19 @@ private struct DashboardMinerDisplayControl: View {
     @State private var showingOptions = false
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        Button { showingOptions = true } label: {
+            HStack(spacing: 8) {
+                FleetOverviewGlyph(kind: .sort)
+                Text("Sort").fleetFont(.footnote, weight: .semibold)
+            }.frame(minWidth: 48, minHeight: 44)
+        }
+        .desktopSidebarControl("Sort and display miners", id: "dashboard.minerDisplay")
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showingOptions) {
+            DashboardMinerDisplaySheet(preferences: preferences, compactCards: $compactCards)
+        }
+        #else
         Button {
             showingOptions = true
         } label: {
@@ -51,6 +71,7 @@ private struct DashboardMinerDisplayControl: View {
         }
         .accessibilityLabel("Sort and display miners")
         .accessibilityIdentifier("dashboard.minerDisplay")
+        #endif
     }
 }
 
@@ -58,9 +79,33 @@ private struct DashboardMinerDisplaySheet: View {
     @Bindable var preferences: FleetPreferences
     @Binding var compactCards: Bool
     @Environment(\.dismiss) private var dismiss
+    #if !HASHFLEET_DESKTOP_ADAPTER
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Sort and display miners").fleetOverviewID("minerDisplay.title", heading: true)
+                    .fleetFont(.title2, weight: .bold)
+                Menu("Sort by: \(preferences.sort.title)") {
+                    ForEach(FleetPreferences.SortOption.allCases) { option in
+                        Button(option.title + (preferences.sort == option ? " (selected)" : "")) {
+                            preferences.sort = option
+                        }
+                    }
+                }
+                Menu(preferences.ascending ? "Order: Ascending" : "Order: Descending") {
+                    Button("Ascending") { preferences.ascending = true }
+                    Button("Descending") { preferences.ascending = false }
+                }
+                Toggle("Compact cards", isOn: $compactCards)
+                Text("Start miner cards collapsed.").fleetFont(.caption).foregroundColor(FleetTheme.secondary)
+                Button("Done") { dismiss() }.desktopSidebarControl("Done", id: "minerDisplay.done")
+            }.fleetPageContainer()
+        }.frame(idealWidth: 460, idealHeight: 320).presentationBackground(FleetTheme.canvas)
+        #else
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header
@@ -86,8 +131,10 @@ private struct DashboardMinerDisplaySheet: View {
         .presentationDragIndicator(.visible)
         #endif
         .accessibilityIdentifier("minerDisplay.sheet")
+        #endif
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private var header: some View {
         let shape = RoundedRectangle(cornerRadius: 20)
         return HStack(spacing: 12) {
@@ -191,12 +238,18 @@ private struct DashboardMinerDisplaySheet: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
+    #endif
 }
 
 extension DashboardView {
     // Dashboard footer and list summaries.
     var footer: some View {
         HStack(alignment: .top, spacing: 8) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            FleetOverviewGlyph(kind: .network, tint: FleetTheme.secondary)
+            Text(store.isDemo ? "Demo data stays separate from your real fleet."
+                 : "Direct to your miners. Private by design. Use Refresh fleet to update your readings.")
+            #else
             Image(systemName: "network")
             Text(
                 store.isDemo
@@ -205,9 +258,10 @@ extension DashboardView {
                         ? "Direct to your miners. Private by design.\nPress ⌘R to refresh your fleet."
                         : "Direct to your miners. Private by design.\nPull down to refresh your fleet.")
             )
+            #endif
         }
         .fleetFont(.footnote)
-        .foregroundStyle(FleetTheme.secondary)
+        .fleetOverviewInk(FleetTheme.secondary)
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
         .padding(.top, 2)

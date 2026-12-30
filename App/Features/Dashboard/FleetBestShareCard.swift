@@ -1,5 +1,20 @@
+import Foundation
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
+
+extension View {
+    func fleetOverviewSecondaryForeground(_ color: Color) -> some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        foregroundColor(color)
+        #else
+        foregroundStyle(color)
+        #endif
+    }
+}
 
 /// A parsed difficulty candidate with its comparable Decimal value, original raw string, and source miner label.
 struct FleetDifficultyCandidate: Equatable, Sendable {
@@ -140,24 +155,38 @@ struct FleetBestShareCard: View {
         let sum = summary
         VStack(alignment: .leading, spacing: isCompact ? 8 : 12) {
             HStack(alignment: .center) {
+                #if HASHFLEET_DESKTOP_ADAPTER
+                Text("BEST SHARE")
+                    .desktopTextAccessibility(id: "bestShare.heading")
+                    .font(FleetTheme.mono())
+                    .foregroundColor(FleetTheme.accent)
+                #else
                 Label("BEST SHARE", systemImage: "trophy.fill")
                     .font(FleetTheme.mono())
                     .foregroundStyle(FleetTheme.accent)
+                #endif
                 Spacer()
                 coverageBadge(sum)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            let metricAlignment: VerticalAlignment = .center
+            #else
+            let metricAlignment: VerticalAlignment = .firstTextBaseline
+            #endif
+            HStack(alignment: metricAlignment, spacing: 16) {
                 shareMetric(
                     title: "Best all-time",
                     candidate: sum.bestEver,
                     identifier: "bestShare.ever"
                 )
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 .fleetRecordShine(sum.bestEver?.decimalValue)
+                #endif
 
                 Divider()
                     .frame(height: 32)
-                    .overlay(FleetTheme.separator)
+                    .overlay { Rectangle().fill(FleetTheme.separator) }
 
                 shareMetric(
                     title: "Best this session",
@@ -167,18 +196,49 @@ struct FleetBestShareCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxHeight: FleetLayout.isMac ? .infinity : nil, alignment: .topLeading)
+        .frame(maxHeight: fillsAvailableHeight ? .infinity : nil, alignment: .topLeading)
         .fleetCard(
             padding: isCompact ? 12 : 16,
             border: FleetTheme.comparisonBorder.opacity(0.25),
             borderWidth: 0.5
         )
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bestShare.card")
+        #endif
+    }
+
+    private var fillsAvailableHeight: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        true
+        #else
+        FleetLayout.isMac
+        #endif
     }
 
     private func shareMetric(title: String, candidate: FleetDifficultyCandidate?, identifier: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            #if HASHFLEET_DESKTOP_ADAPTER
+            Text(title)
+                .desktopTextAccessibility(id: identifier + ".title")
+                .font(.caption2)
+                .foregroundColor(FleetTheme.secondary)
+            Text(candidate?.displayString ?? "—")
+                .desktopTextAccessibility(
+                    id: identifier,
+                    spokenText: "\(title): \(candidate?.displayString ?? "Not reported")\(candidate.map { ", from " + $0.minerName } ?? "")"
+                )
+                .font(.system(size: FleetTypography.baselineSize(for: .title3), weight: .bold))
+                .foregroundColor(FleetTheme.ink)
+                .lineLimit(1)
+            if let miner = candidate?.minerName {
+                Text(miner)
+                    .desktopTextAccessibility(id: identifier + ".miner")
+                    .font(.caption2)
+                    .foregroundColor(FleetTheme.secondary)
+                    .lineLimit(1)
+            }
+            #else
             Text(title)
                 .fleetFont(.caption2)
                 .foregroundStyle(FleetTheme.secondary)
@@ -193,23 +253,35 @@ struct FleetBestShareCard: View {
                     .foregroundStyle(FleetTheme.secondary)
                     .lineLimit(1)
             }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(
             "\(title): \(candidate?.displayString ?? "Not reported")\(candidate.map { ", from " + $0.minerName } ?? "")"
         )
         .accessibilityHint(candidate.map { "Raw reading: " + $0.rawString } ?? "No share recorded")
+        #endif
     }
 
     private func coverageBadge(_ sum: FleetBestShareSummary) -> some View {
         let text = isDemo ? "DEMO" : "\(sum.reportingMinerCount)/\(sum.totalMinerCount) reporting"
+        #if HASHFLEET_DESKTOP_ADAPTER
+        return Text(text)
+            .desktopTextAccessibility(id: "bestShare.coverage")
+            .font(FleetTheme.mono(10))
+            .fleetOverviewSecondaryForeground(FleetTheme.secondary)
+            .fleetPillPadding()
+            .background { Capsule().fill(FleetTheme.separator.opacity(0.4)) }
+        #else
         return Text(text)
             .font(FleetTheme.mono(10))
             .foregroundStyle(FleetTheme.secondary)
             .fleetPillPadding()
             .background(FleetTheme.separator.opacity(0.4), in: Capsule())
             .accessibilityIdentifier("bestShare.coverage")
+        #endif
     }
 }

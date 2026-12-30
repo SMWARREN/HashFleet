@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 extension MinerCgminerDrivers {
     /// Checks whether an Avalon `ascset` response succeeded (`STATUS[0].STATUS` is `"S"` or `"I"`).
@@ -567,7 +570,7 @@ extension MinerFirmwareAdapter {
         for (headerKey, headerVal) in headers {
             request.setValue(headerVal, forHTTPHeaderField: headerKey)
         }
-        let (data, response) = try await session.data(for: request, delegate: AdapterRedirectBlocker())
+        let (data, response) = try await PlatformHTTP.data(using: session, for: request, delegate: AdapterRedirectBlocker())
         guard let http = response as? HTTPURLResponse else {
             throw MinerAPIError.invalidResponse
         }

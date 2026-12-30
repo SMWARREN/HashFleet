@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 import HashFleetCore
 
 /// Freshness is source-specific. A successful fetch of an old provider cache is still old data.
@@ -185,4 +185,22 @@ enum FleetChainDataPolicy {
     static func canDisplay(isDemo: Bool, externalDataEnabled: Bool) -> Bool {
         isDemo || externalDataEnabled
     }
+}
+
+enum InsightsFormat {
+    static func compact(_ value: Double) -> String {
+        MiningDifficultyFormat.short(value) ?? "Not reported"
+    }
+    static func hashrate(_ value: Double?) -> String {
+        guard let value, value.isFinite, value >= 0 else { return "Not reported" }
+        return FleetFormat.hashrateWithUnit(hashesPerSecond: value)
+    }
+    static func fee(_ value: Double?) -> String {
+        value.map { FleetFormat.number($0, decimals: 2) + " sat/vB" } ?? "Not reported"
+    }
+    /// The same audited number as `fee`, split so the unit can be styled separately.
+    static func feeRate(_ value: Double?) -> String {
+        value.map { FleetFormat.number($0, decimals: 2) } ?? "Not reported"
+    }
+    static func feeUnit(_ value: Double?) -> String? { value == nil ? nil : "sat/vB" }
 }

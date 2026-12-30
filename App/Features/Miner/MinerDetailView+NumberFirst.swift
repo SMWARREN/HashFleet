@@ -72,8 +72,7 @@ struct MinerNumberFirstAvailability {
         if driverCapabilities.canSetPool, reportsPool {
             categories.append(.pools)
         }
-        if let rotation = raw["rotation"]?.doubleValue, [0, 90, 180, 270].contains(rotation),
-           raw["invertscreen"]?.boolValue != nil, Self.integer(raw["displayTimeout"], in: -1...65_535) {
+        if MinerDisplayReadings(raw: raw).isComplete {
             categories.append(.display)
         }
         if cooling { categories.append(.cooling) }
@@ -106,8 +105,6 @@ struct MinerNumberFirstAvailability {
 }
 
 extension NumberFirstPreview {
-    static let sampleFirmwareVersion = "v0.0.1"
-
     static var minerFirmwareNotice: FirmwareUpdateNotice {
         FirmwareUpdateNotice(
             currentVersion: sampleFirmwareVersion,

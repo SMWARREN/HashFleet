@@ -95,6 +95,24 @@ enum FleetNotificationEvent: Codable, Equatable, Sendable {
         }
     }
 
+    /// The original preference policy used by both the in-app history and notification delivery.
+    @MainActor
+    func isEnabled(in store: FleetStore) -> Bool {
+        let preferences = store.preferences
+        switch self {
+        case .blockFound: return preferences.blockNotificationsEnabled
+        case .bestShare(let event):
+            return event.kind == .session
+                ? preferences.bestShareNotificationsEnabled && preferences.sessionBestNotificationsEnabled
+                : preferences.bestShareNotificationsEnabled
+        case .stateChange: return preferences.stateChangeNotificationsEnabled
+        case .metricAlert: return preferences.metricAlertNotificationsEnabled
+        case .power(let event):
+            return preferences.powerAlertNotificationsEnabled && store.powerAlerts.policy(for: event.deviceID).isEnabled
+        case .temperature(let event): return store.temperatureAlerts.policy(for: event.deviceID).isEnabled
+        }
+    }
+
     /// Stable enough to collapse the same observation when a foreground and background store
     /// happen to poll at the same time, while still allowing a later transition to alert again.
     var dedupeKey: String {

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Observation
 import HashFleetCore
 
@@ -11,10 +14,9 @@ import HashFleetCore
 /// 2. An ephemeral `URLSession` whose protocol list contains only a deny-all `URLProtocol`.
 ///    Miner polls, capability probes, firmware checks, and public insight fetches all fail
 ///    instantly instead of hitting a physical miner or the public network.
-/// Fallback safety comes from: `FleetStore.loadDemo()` latching `isDemo` (blocking persistence
-/// paths and guardable refresh), `hardwareControlGate` being nil on this store instance (nil is
-/// not itself a hardware gate), the deny-all session intercepting any stray request, and scoped
-/// per-suite defaults containing all writes.
+/// The guided fleet cannot exit demo or accept inventory additions/restores. It does not own
+/// the process hardware gate or host alerts. Demo guards, denied transport and private defaults
+/// keep sample preferences and readings separate from the real workspace.
 ///
 /// The sandbox deliberately creates no app group suites, widgets, notification settings, or
 /// permission requests.
@@ -40,6 +42,13 @@ final class FleetGuidedDemoSandbox {
     @ObservationIgnored let session: URLSession
     @ObservationIgnored private var cleanedUp = false
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    convenience init(showsEssentialsWalkthrough: Bool) {
+        self.init()
+        if showsEssentialsWalkthrough { store.preferences.dashboardMode = .essentials }
+    }
+    #endif
+
     init() {
         let suiteName = "app.hashfleet.tour-sandbox.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -59,8 +68,12 @@ final class FleetGuidedDemoSandbox {
         let session = URLSession(configuration: configuration)
         self.session = session
 
+        #if HASHFLEET_DESKTOP_ADAPTER
+        let store = FleetStore(defaults: defaults, session: session, isGuidedDemo: true)
+        #else
         let store = FleetStore(defaults: defaults, session: session, hardwareControlGate: nil)
         store.loadDemo()
+        #endif
         store.preferences.hasSeenFeatureTour = true
         store.preferences.suppressFeatureTour = true
         self.store = store
@@ -68,6 +81,11 @@ final class FleetGuidedDemoSandbox {
         let insights = MiningInsightsStore(session: session)
         insights.setDemo(true)
         self.insights = insights
+
+        #if HASHFLEET_DESKTOP_ADAPTER
+        try? FleetEnergySettings(defaults: defaults)
+            .save(rateText: "0.15", currency: "USD", locale: Locale(identifier: "en_US_POSIX"))
+        #endif
     }
 
     /// Warm the insights store with demo fixtures. Demo refreshes apply local fixture data and
@@ -76,6 +94,20 @@ final class FleetGuidedDemoSandbox {
         guard !cleanedUp else { return }
         await insights.refresh()
     }
+
+    #if HASHFLEET_DESKTOP_ADAPTER
+    /// Entering a lesson can script a sample-only display change or capture an anonymous report.
+    /// Use the same transition for Next, Back and jumping directly to a lesson.
+    func enter(_ step: FleetGuidedDemoStep) -> FleetReportSnapshot? {
+        guard !cleanedUp else { return nil }
+        switch step.id {
+        case "chooseDGB": store.preferences.dashboardCoins = [.btc, .bch]
+        case "coinResult": store.preferences.dashboardCoins = [.btc, .bch, .dgb]
+        default: break
+        }
+        return step.screen == .pdf ? FleetReportSnapshot.capture(store: store) : nil
+    }
+    #endif
 
     /// Tears down the sandbox. Safe to call more than once; later calls do nothing.
     /// Cancels fleet refresh/live work and insight tasks, invalidates the deny-all session, and
@@ -90,10 +122,14 @@ final class FleetGuidedDemoSandbox {
         SandboxDenyAllURLProtocol.unregister(sandboxID)
     }
 
+    #if HASHFLEET_DESKTOP_ADAPTER
+    isolated deinit { cleanup() }
+    #else
     deinit {
         // A missing cleanup must not leak the ephemeral session.
         session.invalidateAndCancel()
     }
+    #endif
 }
 
 /// Error intentionally reported for every request attempted inside a tour sandbox.

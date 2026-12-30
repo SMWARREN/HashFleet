@@ -1,3 +1,97 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+import Foundation
+
+/// Preserve the original label/value row using the backend's actual native picker.
+struct FleetSettingsPicker<Value: Hashable>: View {
+    let title: String
+    let valueTitle: String
+    @Binding var selection: Value
+    let choices: [(value: Value, label: String)]
+
+    init(_ title: String, valueTitle: String, selection: Binding<Value>, choices: [(Value, String)]) {
+        self.title = title
+        self.valueTitle = valueTitle
+        _selection = selection
+        self.choices = choices
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).fleetFont(.body)
+            Spacer(minLength: 8)
+            Picker(of: choices.map(\.label), selection: Binding(
+                get: { choices.first(where: { $0.value == selection })?.label },
+                set: { label in
+                    if let choice = choices.first(where: { $0.label == label }) { selection = choice.value }
+                }
+            ))
+            .pickerStyle(.menu)
+        }
+    }
+}
+
+struct DesktopSettingsValue: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title)
+            Spacer(minLength: 8)
+            Text(value).foregroundColor(FleetTheme.secondary).multilineTextAlignment(.trailing)
+        }
+        .fleetFont(.body)
+    }
+}
+
+/// Match the original collapsed-by-default panels with separate, named native buttons.
+/// The child view is not mounted while collapsed, including any refresh task.
+struct DesktopDisclosure<Content: View>: View {
+    let title: String
+    let identifier: String
+    var help: String?
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 8) {
+                    Text(title).fleetFont(.subheadline, weight: .semibold)
+                    Spacer(minLength: 8)
+                    FleetOverviewGlyph(kind: expanded ? .up : .down, tint: FleetTheme.accent, size: 12)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .fleetCard(padding: 10, fill: expanded ? FleetTheme.raised : FleetTheme.surface, cornerRadius: 18)
+            }
+            .desktopSidebarControl(title, id: identifier, help: help, status: expanded ? "Expanded" : "Collapsed")
+            .buttonStyle(.plain)
+            if expanded { content() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// SwiftCrossUI 0.11 has no SwiftUI Link. Keep external actions in the source that owns them.
+struct DesktopSettingsLink<Label: View>: View {
+    let destination: URL
+    let title: String
+    let identifier: String
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openURL) private var openURL
+    @Environment(\.desktopExternalActionsEnabled) private var externalActionsEnabled
+
+    var body: some View {
+        Button {
+            if externalActionsEnabled { openURL(destination) }
+        } label: { label() }
+            .desktopSidebarControl(title, id: identifier)
+            .disabled(!externalActionsEnabled)
+            .frame(minHeight: 44)
+    }
+}
+#else
 import SwiftUI
 
 /// Keeps a settings value picker in the same label/value row on both platforms.
@@ -128,11 +222,12 @@ struct FleetSettingsSwitchStyle: ToggleStyle {
     }
 }
 #endif
+#endif
 
 extension View {
     @ViewBuilder
     func fleetSettingsNavigationRow() -> some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         VStack(alignment: .leading, spacing: FleetSettingsSeparator.clearance) {
             self
                 .buttonStyle(.plain)
@@ -147,7 +242,7 @@ extension View {
 
     @ViewBuilder
     func fleetSettingsRowSeparator() -> some View {
-        #if os(macOS)
+        #if HASHFLEET_DESKTOP_ADAPTER || os(macOS)
         VStack(alignment: .leading, spacing: FleetSettingsSeparator.clearance) {
             self
             FleetSettingsSeparator()

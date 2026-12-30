@@ -8,7 +8,7 @@ struct MinerSnapshotCacheEntry: Codable {
     let fields: [String: JSONValue]
 
     static let scalarKeys: Set<String> = [
-        "hostname", "ASICModel", "asicModel", "boardVersion", "version", "axeOSVersion",
+        "hostname", "deviceModel", "ASICModel", "asicModel", "boardVersion", "version", "axeOSVersion",
         "hashRate", "hashrate", "power", "temp", "vrTemp", "fanspeed", "fanSpeed",
         "frequency", "coreVoltage", "coreVoltageActual", "autofanspeed", "manualFanSpeed",
         "minFanSpeed", "temptarget", "statsFrequency", "rotation", "invertscreen", "displayTimeout",

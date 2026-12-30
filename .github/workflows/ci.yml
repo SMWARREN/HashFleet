@@ -278,6 +278,10 @@ jobs:
             chown "$HOST_UID:$HOST_GID" build/coverage/php-coverage.xml
           '
           test -s build/coverage/php-coverage.xml
+      - name: Compile Android Java for SonarQube (no signing)
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          bash Android/compile-java.sh --sonar
       - name: Run SonarQube analysis in Docker with coverage
         run: |
           python3 Scripts/ci/sonar-scan-ci.py

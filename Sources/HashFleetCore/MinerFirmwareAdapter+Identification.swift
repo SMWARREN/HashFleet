@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // MARK: - Discovery & Host Identification (MinerWatch detection order)
 
@@ -144,7 +147,9 @@ extension MinerFirmwareAdapter {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
+        #if canImport(Darwin)
         config.waitsForConnectivity = false
+        #endif
         let session = URLSession(configuration: config)
         return { req in try await session.data(for: req) }
     }

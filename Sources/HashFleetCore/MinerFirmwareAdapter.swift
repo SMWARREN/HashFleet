@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Detected miner identity returned by `MinerFirmwareAdapter.identifyHost`.
 public struct MinerDetectedIdentity: Equatable, Hashable, Sendable {
@@ -291,7 +294,11 @@ public struct MinerFirmwareAdapter: Sendable {
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        #if os(Windows)
+        let (data, response) = try await PlatformHTTP.data(using: session, for: request, delegate: MinerRedirectBlocker())
+        #else
         let (data, response) = try await session.data(for: request)
+        #endif
         guard let http = response as? HTTPURLResponse else {
             throw MinerAPIError.invalidResponse
         }

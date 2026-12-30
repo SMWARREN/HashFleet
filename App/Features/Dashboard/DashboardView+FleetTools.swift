@@ -1,4 +1,9 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import Foundation
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 
 enum DashboardPageDestination: Equatable {
     case overview
@@ -17,14 +22,36 @@ enum DashboardPageDestination: Equatable {
 
 struct DashboardMinerActionsSheet: View {
     let store: FleetStore
+    #if HASHFLEET_DESKTOP_ADAPTER
+    let onSetExpanded: @MainActor @Sendable (Bool) -> Void
+    let onReviewDeleteAll: (@MainActor @Sendable () -> Void)?
+    #else
     let onSetExpanded: (Bool) -> Void
     let onReviewDeleteAll: () -> Void
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    #endif
+    @Environment(\.dismiss) private var dismiss
 
     private var canReviewDeletion: Bool { !store.isDemo && !store.devices.isEmpty }
 
     var body: some View {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Miner actions").fleetOverviewID("minerActions.title", heading: true).fleetFont(.title2, weight: .bold)
+                Text(cardCount).fleetFont(.footnote).foregroundColor(FleetTheme.secondary)
+                Button("Expand all") { onSetExpanded(true); dismiss() }
+                    .desktopSidebarControl("Expand all", id: "minerActions.expand", help: "Show more readings on every card.")
+                Button("Collapse all") { onSetExpanded(false); dismiss() }
+                    .desktopSidebarControl("Collapse all", id: "minerActions.collapse", help: "Keep the main readings visible.")
+                if canReviewDeletion, let onReviewDeleteAll {
+                    Button("Delete all miners…", action: onReviewDeleteAll)
+                        .desktopSidebarControl("Delete all miners…", id: "dashboard.minersDeleteAll", help: "Review removal of all saved miners.")
+                }
+                Button("Close") { dismiss() }.desktopSidebarControl("Close", id: "minerActions.close")
+            }.fleetPageContainer()
+        }.frame(idealWidth: 440, idealHeight: 300).presentationBackground(FleetTheme.canvas)
+        #else
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 MinerToolMasthead(title: "Miner actions", deviceName: cardCount, symbol: "square.stack",
@@ -68,6 +95,7 @@ struct DashboardMinerActionsSheet: View {
         .presentationDragIndicator(.visible)
         #endif
         .accessibilityIdentifier("minerActions.sheet")
+        #endif
     }
 
     private var cardCount: String {
@@ -76,6 +104,7 @@ struct DashboardMinerActionsSheet: View {
         return count == 1 ? "1 miner card" : "\(count) miner cards"
     }
 
+    #if !HASHFLEET_DESKTOP_ADAPTER
     private func actionCard(
         _ title: String, detail: String, symbol: String, identifier: String, role: ButtonRole? = nil,
         action: @escaping () -> Void
@@ -118,79 +147,10 @@ struct DashboardMinerActionsSheet: View {
         .accessibilityHint(detail)
         .accessibilityIdentifier(identifier)
     }
+    #endif
 }
 
-struct FleetDeleteAllConfirmation: View {
-    let store: FleetStore
-    var onConfirm: () -> Void = {}
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    private var canDelete: Bool { !store.isDemo && !store.devices.isEmpty }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                MinerToolMasthead(title: "Delete all miners?", deviceName: "From Hash Fleet",
-                                  symbol: "trash", identifier: "fleetDeleteAll.title")
-                impact
-                actions
-            }
-            .fleetPageContainer(compactMaxWidth: FleetLayout.readableWidth)
-        }
-        .background(FleetTheme.canvas)
-        .presentationBackground(FleetTheme.canvas)
-        .fleetMinerDialog(width: 520, height: 350, startsCompactOnPhone: true)
-        #if os(iOS)
-        .presentationDragIndicator(.visible)
-        #endif
-        .accessibilityIdentifier("fleetDeleteAll.sheet")
-    }
-
-    private var impact: some View {
-        let count = store.devices.count
-        return VStack(alignment: .leading, spacing: 8) {
-            Label(count == 1 ? "1 saved miner" : "\(count) saved miners", systemImage: "square.stack.3d.up")
-                .fleetFont(.headline)
-                .foregroundStyle(FleetTheme.ink)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("fleetDeleteAll.count")
-            Text("Hash Fleet removes the saved miner list along with its credentials, alerts, cached readings, and achievement records.")
-                .accessibilityIdentifier("fleetDeleteAll.impact")
-            Divider().accessibilityHidden(true)
-            Text("Each miner keeps its firmware settings and operates independently.")
-                .accessibilityIdentifier("fleetDeleteAll.hardware")
-        }
-        .fleetFont(.subheadline)
-        .foregroundStyle(FleetTheme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fleetCard(padding: 14, border: FleetTheme.separator, cornerRadius: 14)
-    }
-
-    private var actions: some View {
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Button("Keep miners", role: .cancel) { dismiss() }
-                .buttonStyle(FleetPrimaryButtonStyle(size: .compact, fullWidth: true))
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("fleetDeleteAll.keep")
-            Button(role: .destructive) {
-                guard canDelete else { return }
-                onConfirm()
-                store.removeAllMiners()
-                dismiss()
-            } label: {
-                Text("Delete all miners").foregroundStyle(FleetTheme.destructive)
-            }
-            .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
-            .disabled(!canDelete)
-            .accessibilityIdentifier("fleetDeleteAll.confirm")
-        }
-    }
-}
-
+#if !HASHFLEET_DESKTOP_ADAPTER
 extension DashboardView {
     /// iPhone and iPad shortcut grid. Built as its own `View` type: when it was an inline
     /// `some View` property, the nested generic type of five modified buttons was resolved from
@@ -271,7 +231,6 @@ struct FleetToolsSection: View {
             : [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 220 : 145), spacing: 10)]
     }
 }
-
 private struct FleetToolButton: View {
     let tool: FleetToolsSection.Tool
     let action: () -> Void
@@ -310,3 +269,4 @@ private struct FleetToolButton: View {
         .accessibilityHint(tool.subtitle)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if !HASHFLEET_DESKTOP_ADAPTER
 import SwiftUI
 import HashFleetCore
 
@@ -93,6 +94,7 @@ struct FleetMinerAlertRoster<Destination: View>: View {
     let emptyMessage: String
     let identifierPrefix: String
     let policy: (UUID) -> (isEnabled: Bool, threshold: Double)
+    var onOpenMiner: ((MinerDevice) -> Void)?
     @ViewBuilder var destination: (MinerDevice) -> Destination
 
     var body: some View {
@@ -288,3 +290,5 @@ struct FleetMinerAlertThresholdField: View {
         }
     }
 }
+
+#endif

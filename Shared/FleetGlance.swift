@@ -36,6 +36,15 @@ struct FleetGlance: Codable, Hashable, Sendable {
     }
 }
 
+/// Only bounded presentation text, never a raw firmware payload or transport data.
+struct FleetMenuBarNotificationSummary: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let minerName: String
+    let title: String
+    let occurredAt: Date
+}
+
+#if canImport(Darwin)
 /// UserDefaults is thread-safe. The payload is stored atomically as one encoded value.
 struct FleetGlanceStorage: @unchecked Sendable {
     static let appGroup = "group.app.hashfleet.shared"
@@ -114,14 +123,6 @@ struct FleetMenuBarMinerSummary: Codable, Equatable, Identifiable, Sendable {
     var sessionBest: String?
 }
 
-/// Only bounded presentation text crosses into the companion, never a raw firmware payload.
-struct FleetMenuBarNotificationSummary: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    let minerName: String
-    let title: String
-    let occurredAt: Date
-}
-
 struct FleetMenuBarSnapshot: Codable, Equatable, Sendable {
     let glance: FleetGlance
     let miners: [FleetMenuBarMinerSummary]
@@ -134,26 +135,6 @@ struct FleetMenuBarSnapshot: Codable, Equatable, Sendable {
 
     var reportedHashrate: Double? { hashrateIsComplete == false ? nil : glance.hashrateGHs }
     var reportedPower: Double? { powerIsComplete == false ? nil : glance.powerWatts }
-}
-
-/// Legacy persisted presentation choice, retained for compatibility with older app versions.
-/// Current dropdowns always show miners and recent activity, and never consult this filter.
-/// This value has never granted permission to post notifications or alter a miner.
-enum FleetActivityContentMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    case notifications
-    case sessionBest
-    case both
-
-    var id: String { rawValue }
-    var showsNotifications: Bool { self != .sessionBest }
-    var showsSessionBest: Bool { self != .notifications }
-    var title: String {
-        switch self {
-        case .notifications: "Notifications"
-        case .sessionBest: "Session best"
-        case .both: "Both"
-        }
-    }
 }
 
 /// Shared by the actual native menu bar and host-side regressions. Freshness and demo provenance
@@ -301,3 +282,4 @@ struct FleetMenuBarPreferenceStorage: @unchecked Sendable {
         return true
     }
 }
+#endif

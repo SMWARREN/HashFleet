@@ -17,7 +17,25 @@ final class MinerTemperatureAlertSettingsModel {
     private(set) var savedMessage: String?
     @ObservationIgnored private let preferences: FleetTemperatureAlertPreferences
     @ObservationIgnored private let requestAuthorization: @MainActor () async -> Bool
+    #if HASHFLEET_DESKTOP_ADAPTER
+    @ObservationIgnored private let canSave: @MainActor @Sendable () -> Bool
 
+    init(
+        deviceID: UUID, preferences: FleetTemperatureAlertPreferences,
+        allowsPreferenceChanges: Bool = true,
+        loadsSavedPolicy: Bool = true,
+        canSave: (@MainActor @Sendable () -> Bool)? = nil,
+        requestAuthorization: @escaping @MainActor () async -> Bool = { true }
+    ) {
+        self.deviceID = deviceID
+        self.preferences = preferences
+        self.canSave = { loadsSavedPolicy && allowsPreferenceChanges && (canSave?() ?? true) }
+        self.requestAuthorization = requestAuthorization
+        let policy = loadsSavedPolicy ? preferences.policy(for: deviceID) : MinerTemperatureAlertPolicy()
+        isEnabled = policy.isEnabled
+        thresholdText = String(policy.thresholdCelsius)
+    }
+    #else
     init(
         deviceID: UUID, preferences: FleetTemperatureAlertPreferences,
         requestAuthorization: @escaping @MainActor () async -> Bool = {
@@ -31,6 +49,7 @@ final class MinerTemperatureAlertSettingsModel {
         isEnabled = policy.isEnabled
         thresholdText = String(policy.thresholdCelsius)
     }
+    #endif
 
     var proposedPolicy: MinerTemperatureAlertPolicy? {
         let text = thresholdText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,6 +61,9 @@ final class MinerTemperatureAlertSettingsModel {
     var hasChanges: Bool { proposedPolicy != preferences.policy(for: deviceID) }
 
     func save() async {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard canSave() else { return }
+        #endif
         guard !isSaving else { return }
         saveIssue = nil
         savedMessage = nil
@@ -56,6 +78,9 @@ final class MinerTemperatureAlertSettingsModel {
             saveIssue = .permissionDenied
             return
         }
+        #if HASHFLEET_DESKTOP_ADAPTER
+        guard canSave() else { return }
+        #endif
         guard !Task.isCancelled else { return }
         do {
             try preferences.setPolicy(policy, for: deviceID)

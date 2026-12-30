@@ -1,10 +1,15 @@
+#if HASHFLEET_DESKTOP_ADAPTER
+import SwiftCrossUI
+#else
 import SwiftUI
+#endif
 import HashFleetCore
 
 struct FleetTemperatureAlertsView: View {
     let devices: [MinerDevice]
     let preferences: FleetTemperatureAlertPreferences
     var isDemo = false
+    var onOpenMiner: ((MinerDevice) -> Void)?
 
     var body: some View {
         FleetSettingsForm(minimumRows: 1) {
@@ -17,36 +22,67 @@ struct FleetTemperatureAlertsView: View {
             if isDemo {
                 FleetSettingsSection {
                     MonitoringNoteRow(symbol: "flask", title: "Demo fleet",
-                        message: "Temperature alerts apply to saved miners. Demo telemetry never triggers them.",
+                        message: demoNote,
                         tint: FleetTheme.accent)
                 }
+                #if !HASHFLEET_DESKTOP_ADAPTER
                 .fleetSectionFullWidth()
+                #endif
             }
-            if let error = preferences.persistenceError {
+            if showsSavedPolicies, let error = preferences.persistenceError {
                 FleetMinerAlertStorageNotice(message: error, identifierPrefix: "temperatureAlerts")
             }
-            FleetMinerAlertRoster(
-                devices: devices,
-                symbol: "thermometer.medium",
-                unit: "°C",
-                emptyMessage: "Add a miner to configure its temperature alert.",
-                identifierPrefix: "temperatureAlerts",
-                policy: { deviceID in
-                    let policy = preferences.policy(for: deviceID)
-                    return (policy.isEnabled, policy.thresholdCelsius)
-                },
-                destination: { device in
-                    MinerTemperatureAlertSettingsView(device: device, preferences: preferences)
-                }
-            )
+            #if HASHFLEET_DESKTOP_ADAPTER
+            DesktopSettingsPair { roster } second: { guidanceSection }
+            #else
+            roster
             guidanceSection
+            #endif
         }
+        #if !HASHFLEET_DESKTOP_ADAPTER
         .scrollContentBackground(.hidden)
         .background(FleetTheme.canvas)
         .tint(FleetTheme.accent)
         .navigationTitle("Temperature alerts")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("temperatureAlerts.fleetPage")
+        #else
+        .background(FleetTheme.canvas)
+        #endif
+    }
+
+    private var roster: some View {
+        FleetMinerAlertRoster(
+            devices: devices,
+            symbol: "thermometer.medium",
+            unit: "°C",
+            emptyMessage: "Add a miner to configure its temperature alert.",
+            identifierPrefix: "temperatureAlerts",
+            policy: { deviceID in
+                let policy = showsSavedPolicies ? preferences.policy(for: deviceID) : MinerTemperatureAlertPolicy()
+                return (policy.isEnabled, policy.thresholdCelsius)
+            },
+            onOpenMiner: onOpenMiner,
+            destination: { device in
+                MinerTemperatureAlertSettingsView(device: device, preferences: preferences)
+            }
+        )
+    }
+
+    private var showsSavedPolicies: Bool {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        !isDemo
+        #else
+        true
+        #endif
+    }
+
+    private var demoNote: String {
+        #if HASHFLEET_DESKTOP_ADAPTER
+        "Demo alert preferences are read-only and do not modify saved miners."
+        #else
+        "Temperature alerts apply to saved miners. Demo telemetry never triggers them."
+        #endif
     }
 
     private var guidanceSection: some View {
@@ -58,11 +94,19 @@ struct FleetTemperatureAlertsView: View {
                     tint: FleetTheme.accent
                 )
                 Divider().accessibilityHidden(true)
+                #if HASHFLEET_DESKTOP_ADAPTER
+                MonitoringNoteRow(
+                    symbol: "bell.badge", title: "Notification delivery",
+                    message: "Windows notification delivery is unavailable. Saved thresholds remain app-local preferences only.",
+                    tint: FleetTheme.warning
+                )
+                #else
                 MonitoringNoteRow(
                     symbol: "shield.lefthalf.filled", title: "Best-effort warnings",
                     message: "Checks depend on fresh readings and notification delivery. Keep your miner’s own thermal protections enabled.",
                     tint: FleetTheme.warning
                 )
+                #endif
             }
         }
     }
