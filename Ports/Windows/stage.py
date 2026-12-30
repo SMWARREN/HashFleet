@@ -8,12 +8,37 @@ import sys
 port = Path(__file__).resolve().parent
 root = port.parents[1]
 output = Path(sys.argv[1]).resolve()
+# Only complete model declarations are needed from files containing Apple UI,
+# transport or storage. Hash the whole source first, then retain original bytes.
+models = {
+    'MinerAPIClient.swift': (b'public enum MinerAPIError:',),
+    'MinerSnapshot.swift': (b'struct HashratePoint:', b'struct MinerSnapshot:'),
+    'SoloPoolPreset.swift': (b'enum SoloPoolPreset:', b'struct SoloPoolPresetFields:'),
+    'MinerUptimeHeatmap.swift': (b'enum MinerUptimeHeatmapModel {',),
+    'FleetChartSelection.swift': (b'struct MinerHistorySeries:',),
+    'FleetHistorySource.swift': (b'enum FleetRecentRange:',),
+    'FleetStore+Totals.swift': (b'struct FleetMetricTotal:', b'struct FleetEfficiencyTotal:', b'struct FleetTotals:'),
+}
+
+
+def declarations(data, markers, shared):
+    result = b'import Foundation\n' if shared else b'import Foundation\nimport HashFleetCore\n'
+    for marker in markers:
+        if data.count(b'\n' + marker) != 1:
+            raise SystemExit('Unexpected declaration: ' + marker.decode())
+        start = data.index(b'\n' + marker)
+        end = data.index(b'\n}\n', start) + 3
+        result += data[start:end]
+    return result
+
+
 inputs = {}
 for row in (port / 'inputs.sha256').read_text().splitlines():
     expected, path = row.split('  ')
     source = (root / path).resolve()
     if source != root / 'App/Design/MiningDifficultyFormat.swift' and source.parent not in (
-            root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner'):
+            root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner',
+            root / 'App/Store', root / 'App/Features/Dashboard'):
         raise SystemExit('Not a portable source: ' + path)
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
@@ -36,9 +61,12 @@ extension MinerDiagnosticsView {
 '''
         inputs[Path('Sources/ReportDesktop/PinnedSections.swift')] = wrapper + members + b'}\n'
         continue
+    if source.name in models:
+        data = declarations(data, models[source.name], source.parent.name == 'HashFleetCore')
     if source.parent.name == 'HashFleetCore':
         target = 'HashFleetCore'
-    elif source.name.startswith('MinerDiagnosticsModel'):
+    elif (source.name.startswith('MinerDiagnosticsModel') or source.name in models or
+          source.parent.name in ('Dashboard', 'Store') or source.name == 'MinerShareSummary.swift'):
         target = 'ReportCore'
     else:
         target = 'ReportDesktop'
