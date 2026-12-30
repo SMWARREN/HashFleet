@@ -53,3 +53,63 @@ jobs:
           fi
           bash Android/compile-java.sh --sonar
           python3 -B Android/virtual_settings_test.py
+  windows-report:
+    name: Windows ARM64 report build and Swift tests
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - name: Preserve pinned LF source bytes
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Stage the unchanged report inputs
+        shell: pwsh
+        env:
+          TESTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -ne $env:TESTED) { throw 'Checkout is not the PR head' }
+          $stage = Join-Path $env:RUNNER_TEMP "report-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          python -B Ports/Windows/stage.py $stage
+          "REPORT_STAGE=$stage" >> $env:GITHUB_ENV
+      - name: Install Swift 6.4.4 for Windows ARM64
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+          build_arch: arm64
+      - name: Build native WinUI report and run offline Swift fixtures
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          if (-not $vs) { throw 'No Visual Studio installation with ARM64 C++ tools' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=arm64 -host_arch=arm64'
+          $version = swift --version | Out-String
+          Write-Host $version
+          Write-Host "Windows SDK: $env:WindowsSDKVersion"
+          if ($version -notmatch 'Swift version 6\.4\.4\b' -or $version -notmatch 'Target:\s+(aarch64|arm64)-[^\s]*windows') {
+            throw 'Expected the native Windows ARM64 Swift 6.4.4 toolchain'
+          }
+          Set-Location -LiteralPath $env:REPORT_STAGE
+          swift build --product hashfleet-windows --jobs 2
+          swift test --jobs 2
+          swift build --product hashfleet-report --jobs 2
+          $bin = (swift build --show-bin-path).Trim()
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'hashfleet-windows.exe') -PathType Leaf)) {
+            throw 'Native WinUI executable was not produced'
+          }
+          $report = Join-Path $bin 'hashfleet-report.exe'
+          $demo = & $report --demo
+          $missing = '{}' | & $report --stdin
+          Write-Host $demo
+          Write-Host $missing
+          if ($demo -notcontains 'Hashrate: 1.22 TH/s | Power: 19.2 W') { throw 'Unexpected demo report' }
+          if ($missing -notcontains 'Hashrate: Not reported | Power: Not reported') { throw 'Unexpected missing-data report' }
