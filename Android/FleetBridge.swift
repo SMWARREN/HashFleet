@@ -86,7 +86,9 @@ enum AndroidDiagnostics {
         return [
             electrical(model.electrical),
             thermal(model.thermal),
-            performance(model)
+            performance(model),
+            pool(model.pool),
+            system(model.system)
         ]
     }
 
@@ -170,6 +172,100 @@ enum AndroidDiagnostics {
             row("Shares pending (SV2)", hashrate.sharesPending.map { "\($0.formatted())" } ?? "0 (SV1 or synced)")
         ]
         return DiagnosticSection(title: "Hashrate & performance", rows: rows, notes: model.attentionNotes)
+    }
+
+    /// Timing, difficulty and fallback status only. URLs, hosts, users and passwords stay out.
+    private static func pool(_ connection: MinerDiagnosticsModel.PoolAndConnection) -> DiagnosticSection {
+        var rows = [
+            row(
+                "Using fallback",
+                connection.isUsingFallback.map { $0 ? "Yes" : "No" } ?? "Not reported"
+            ),
+            row(
+                "Pool response time",
+                connection.responseTimeMs.map {
+                    "\($0.formatted(.number.precision(.fractionLength(0...1)))) ms"
+                } ?? "Not reported"
+            ),
+            row("Pool difficulty", MiningDifficultyFormat.short(connection.poolDifficulty) ?? "Not reported")
+        ]
+        if let batch = connection.responseShareBatch {
+            rows.append(row("Response share batch", "\(batch)"))
+        }
+        if let primaryPort = connection.primaryPort {
+            rows.append(row("Primary port", "\(primaryPort)"))
+        }
+        if let fallbackPort = connection.fallbackPort {
+            rows.append(row("Fallback port", "\(fallbackPort)"))
+        }
+        if let primaryProtocol = protocolLabel(connection.primaryProtocol) {
+            rows.append(row("Primary protocol", primaryProtocol))
+        }
+        if let fallbackProtocol = protocolLabel(connection.fallbackProtocol) {
+            rows.append(row("Fallback protocol", fallbackProtocol))
+        }
+        if let primaryTLS = connection.primaryTLS {
+            rows.append(row("Primary TLS", primaryTLS ? "Enabled" : "Disabled"))
+        }
+        if let fallbackTLS = connection.fallbackTLS {
+            rows.append(row("Fallback TLS", fallbackTLS ? "Enabled" : "Disabled"))
+        }
+        if let family = connection.poolConnectionInfo {
+            rows.append(row("Address family", family))
+        }
+        return DiagnosticSection(title: "Pool & connection", rows: rows, notes: [])
+    }
+
+    /// Firmware facts that are not a network name or hardware address. SSID and MAC stay out.
+    private static func system(_ firmware: MinerDiagnosticsModel.SystemAndFirmware) -> DiagnosticSection {
+        var rows = [
+            row("Session uptime", MinerDiagnosticsModel.formatDuration(firmware.sessionUptimeSeconds)),
+            row("Total uptime", MinerDiagnosticsModel.formatDuration(firmware.totalUptimeSeconds)),
+            row("Free heap", MinerDiagnosticsModel.formatHeapBytes(firmware.freeHeapBytes))
+        ]
+        if let cpu = firmware.cpuUsagePercent {
+            rows.append(row("CPU usage", MinerDiagnosticsModel.formatPercentage(cpu, decimals: 1)))
+        }
+        if let reset = boundedLabel(firmware.resetReason) {
+            rows.append(row("Last reset reason", reset))
+        }
+        if let partition = boundedLabel(firmware.runningPartition) {
+            rows.append(row("Running partition", partition))
+        }
+        if let version = boundedLabel(firmware.firmwareVersion) ?? (firmware.firmwareVersion == "Demo fixture" ? "Demo fixture" : nil) {
+            rows.append(row("Firmware version", version))
+        }
+        if let axeOS = boundedLabel(firmware.axeOSVersion) {
+            rows.append(row("AxeOS version", axeOS))
+        }
+        if let board = boundedLabel(firmware.boardVersion) {
+            rows.append(row("Board version", board))
+        }
+        if let rssi = firmware.wifiRSSI, rssi.isFinite, rssi >= -120, rssi <= 0 {
+            rows.append(row("Wi-Fi signal", "\(rssi.formatted(.number.precision(.fractionLength(0)))) dBm"))
+        }
+        return DiagnosticSection(title: "System & firmware", rows: rows, notes: [])
+    }
+
+    private static func protocolLabel(_ value: String?) -> String? {
+        guard let label = value?.uppercased(), ["SV1", "SV2"].contains(label) else { return nil }
+        return label
+    }
+
+    /// Limit firmware labels and omit network addresses.
+    private static func boundedLabel(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 32, trimmed.unicodeScalars.allSatisfy({ scalar in
+            CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "." || scalar == "_"
+        }) else { return nil }
+        let lower = trimmed.lowercased()
+        if lower.contains("password") || lower.contains("secret") { return nil }
+        if trimmed.contains(".") && !trimmed.hasPrefix("v") && trimmed.first?.isNumber != true { return nil }
+        if trimmed.split(separator: ".").count == 4 && trimmed.split(separator: ".").allSatisfy({ UInt8($0) != nil }) {
+            return nil
+        }
+        return trimmed
     }
 
     private static func row(_ label: String, _ value: String) -> DiagnosticRow {

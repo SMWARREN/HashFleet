@@ -51,8 +51,34 @@ public final class OfflineProbe {
             throw new AssertionError("missing versus zero");
         }
         if (honest.toString().contains("private-test-marker") || honest.toString().contains("password")
-                || honest.toString().contains("stratumUser")) {
+                || honest.toString().contains("stratumUser") || honest.toString().contains("02:00:00:00:00:11")) {
             throw new AssertionError("secret leaked");
+        }
+        JSONObject pool = reading(1, "{\"hashRate\":500,\"power\":12,\"temp\":40,\"version\":\"fixture\","
+                + "\"macAddr\":\"02:00:00:00:00:11\",\"boardVersion\":\"test01\","
+                + "\"isUsingFallbackStratum\":1,\"responseTime\":42.5,\"poolDifficulty\":16384,"
+                + "\"responseShareBatch\":4,\"stratumPort\":3333,\"fallbackStratumPort\":3334,"
+                + "\"stratumProtocol\":\"SV1\",\"stratumTLS\":true,\"poolConnectionInfo\":\"IPv4\","
+                + "\"stratumURL\":\"stratum+tcp://user:private-test-marker@pool.example:3333\","
+                + "\"fallbackStratumURL\":\"backup.example\",\"ssid\":\"private-test-marker\","
+                + "\"wifiRSSI\":-61,\"uptimeSeconds\":3661,\"freeHeap\":204800,\"resetReason\":\"power_on\"}");
+        if (!value(pool, "Pool & connection", "Using fallback").equals("Yes")
+                || !value(pool, "Pool & connection", "Pool response time").equals("42.5 ms")
+                || !value(pool, "Pool & connection", "Pool difficulty").equals("16.38K")
+                || !value(pool, "Pool & connection", "Primary port").equals("3333")
+                || !value(pool, "Pool & connection", "Fallback port").equals("3334")
+                || !value(pool, "Pool & connection", "Primary protocol").equals("SV1")
+                || !value(pool, "Pool & connection", "Primary TLS").equals("Enabled")
+                || !value(pool, "Pool & connection", "Address family").equals("IPv4")
+                || !value(pool, "System & firmware", "Wi-Fi signal").equals("-61 dBm")
+                || !value(pool, "System & firmware", "Last reset reason").equals("power_on")
+                || !value(pool, "System & firmware", "Board version").equals("test01")) {
+            throw new AssertionError("pool or system row");
+        }
+        String encoded = pool.toString();
+        for (String secret : new String[]{"private-test-marker", "pool.example", "backup.example", "ssid",
+                "stratumURL", "02:00:00:00:00:11", "://"}) {
+            if (encoded.contains(secret)) throw new AssertionError("identifier leaked: " + secret);
         }
         JSONObject cpu = reading(12, "{\"hashrate\":{\"total\":[1250000000]}}");
         if (cpu.getDouble("rate") != 1.25) throw new AssertionError("CPU units");
@@ -69,8 +95,9 @@ public final class OfflineProbe {
 
     private static void expectSections(JSONObject reading, boolean zeroIsReported) throws Exception {
         JSONArray sections = reading.getJSONArray("sections");
-        if (sections.length() != 3) throw new AssertionError("section count");
-        String[] titles = {"Electrical & clocks", "Thermal & cooling", "Hashrate & performance"};
+        if (sections.length() != 5) throw new AssertionError("section count");
+        String[] titles = {"Electrical & clocks", "Thermal & cooling", "Hashrate & performance",
+                "Pool & connection", "System & firmware"};
         for (int i = 0; i < titles.length; i++) {
             if (!sections.getJSONObject(i).getString("title").equals(titles[i])) {
                 throw new AssertionError("section order");
