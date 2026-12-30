@@ -20,7 +20,7 @@ struct MinerDetailView: View {
     let onOpenMinerSettings: (@MainActor @Sendable () -> Void)?
     let onOpenEndpointExplorer: (@MainActor @Sendable () -> Void)?
     let onOpenLocalManagement: (@MainActor @Sendable (MinerLocalManagementAction) -> Void)?
-    @State var showsCooling = false
+    @State var showsCooling = true
     @State private var singleColumn = false
     @Environment(\.desktopTextScale) private var textScale
 
