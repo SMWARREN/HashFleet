@@ -1,4 +1,5 @@
 import Foundation
+@_exported import HashFleetCore
 
 /// Offline Workshop Gamma values from App/Store/DemoFleet.swift. Never opens a device.
 public enum ReportFixture {

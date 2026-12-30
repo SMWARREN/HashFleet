@@ -42,7 +42,7 @@ public struct EnvironmentValues {
 public enum Alignment { case leading, topLeading }
 public enum Heading { case isHeader }
 public enum Grouping { case contain, combine }
-public enum FontSize: Double { case headline = 20, subheadline = 15, caption = 13 }
+public enum FontSize: Double { case headline = 20, subheadline = 15, caption = 13, caption2 = 12 }
 public enum Weight: UInt16 { case regular = 400, semibold = 600 }
 public struct RoundedRectangle {
     let radius: Double
@@ -86,7 +86,7 @@ public func Divider() -> Element {
     return Element(line)
 }
 
-public func VStack(alignment: Alignment, spacing: Double, @Children content: () -> [FrameworkElement]) -> Element {
+public func VStack(alignment: Alignment = .leading, spacing: Double, @Children content: () -> [FrameworkElement]) -> Element {
     let stack = StackPanel()
     stack.spacing = spacing
     for view in content() {
@@ -153,6 +153,13 @@ public extension Element {
         native.horizontalAlignment = .stretch
         if let maxHeight { native.maxHeight = maxHeight }
         if alignment == .topLeading { native.verticalAlignment = .top }
+        return self
+    }
+
+    enum Edge { case top }
+
+    func padding(_ edge: Edge, _ amount: Double) -> Element {
+        native.margin.top = amount
         return self
     }
 

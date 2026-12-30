@@ -8,7 +8,8 @@ var package = Package(
     targets: [
         .target(name: "WindowsDiscovery", linkerSettings: [.linkedLibrary("Iphlpapi", .when(platforms: [.windows]))]),
         .testTarget(name: "WindowsDiscoveryTests", dependencies: ["WindowsDiscovery"]),
-        .target(name: "ReportCore"),
+        .target(name: "HashFleetCore"),
+        .target(name: "ReportCore", dependencies: ["HashFleetCore"]),
         .testTarget(name: "ReportTests", dependencies: ["ReportCore"]),
         .executableTarget(name: "ReportCLI", dependencies: ["ReportCore"])
     ],
@@ -22,6 +23,6 @@ let native: [Target.Dependency] = ["WinUI", "UWP", "WindowsFoundation", "WinAppS
     .product(name: $0, package: "swift-winui")
 }
 package.targets.append(.target(name: "SwiftUI", dependencies: native))
-package.targets.append(.executableTarget(name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore"]))
+package.targets.append(.executableTarget(name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore", "HashFleetCore"]))
 package.products.append(.executable(name: "hashfleet-windows", targets: ["ReportDesktop"]))
 #endif

@@ -1,35 +1,27 @@
 import Foundation
 import ReportCore
+import HashFleetCore
 import SwiftUI
 import WinAppSDK
 import WinUI
 
 // Both unchanged report sources use FleetFormat from the app module.
-typealias FleetFormat = ReportCore.FleetFormat
+typealias FleetFormat = HashFleetCore.FleetFormat
+typealias MinerDiagnosticsModel = ReportCore.MinerDiagnosticsModel
 
 final class ReportWindow: SwiftApplication {
     private var window: Window?
 
     override func onLaunched(_ args: LaunchActivatedEventArgs) {
-        let sample = ReportFixture.sample
-        let missing = CommandLine.arguments.contains("--missing")
-        let miner = FleetReportSnapshot.Miner(
-            id: 1, connection: missing ? .unknown : .online, freshness: missing ? .unknown : .fresh,
-            observedAt: missing ? nil : Date(), hashrateGHs: missing ? nil : sample["hashRate"]?.doubleValue,
-            powerWatts: missing ? nil : sample["power"]?.doubleValue,
-            temperatureCelsius: missing ? nil : sample["temp"]?.doubleValue,
-            fanRPM: missing ? nil : sample["fanrpm"]?.doubleValue,
-            uptimeSeconds: missing ? nil : sample["uptimeSeconds"]?.doubleValue
-        )
-        let scroll = ScrollViewer()
-        scroll.content = FleetReportMinerPreview(miner: miner).native
-        scroll.horizontalContentAlignment = .stretch
         let host = Window()
-        host.title = "Hash Fleet | Offline report preview"
-        host.content = scroll
+        host.title = "Hash Fleet | Miner dashboard"
         window = host
+        dashboard = MinerDashboard(window: host)
+        dashboard?.overview()
         do { try host.activate() } catch { fatalError("Could not activate report window: \(error)") }
     }
+
+    private var dashboard: MinerDashboard?
 }
 
 @main enum ReportApp {
