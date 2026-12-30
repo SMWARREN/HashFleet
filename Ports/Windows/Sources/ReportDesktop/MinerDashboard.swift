@@ -43,7 +43,7 @@ final class MinerDashboard {
         add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning))
     }
 
-    func add(_ element: Element) { page.children.append(element.native) }
+    func add<V: View>(_ element: V) { page.children.append(element.native) }
 
     func action(_ title: String, _ id: String, primary: Bool = false,
                 _ work: @escaping (MinerDashboard) -> Void) {

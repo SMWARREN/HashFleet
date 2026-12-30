@@ -35,10 +35,14 @@ public func readingLayout(_ first: FrameworkElement, _ second: FrameworkElement,
     return grid
 }
 
-public func FleetReadingRow(_ label: String, value: String) -> Element {
-    let title = Text(label).fleetFont(.subheadline).foregroundStyle(.secondary)
-    let detail = Text(value).fleetFont(.subheadline)
-    let row = readingLayout(title.native, detail.native)
-    AutomationProperties.setName(row, "\(label): \(value)")
-    return Element(row)
+public struct FleetReadingRow: View {
+    public let body: Element
+
+    public init(_ label: String, value: String) {
+        let title = Text(label).fleetFont(.subheadline).foregroundStyle(.secondary)
+        let detail = Text(value).fleetFont(.subheadline)
+        let row = readingLayout(title.native, detail.native)
+        AutomationProperties.setName(row, "\(label): \(value)")
+        body = Element(row)
+    }
 }
