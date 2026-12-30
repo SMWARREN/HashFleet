@@ -13,6 +13,6 @@ struct MinerDiagnosticsView {
     }
 
     func diagRow(_ label: String, value: String, id: String) -> Element {
-        Text("\(label):   \(value)").fleetFont(.subheadline).accessibilityIdentifier(id)
+        FleetReadingRow(label, value: value).accessibilityIdentifier(id)
     }
 }

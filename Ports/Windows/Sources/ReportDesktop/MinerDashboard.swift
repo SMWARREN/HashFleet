@@ -91,15 +91,7 @@ final class MinerDashboard {
         start("Miner diagnostics", name)
         action("Back to dashboard", "back") { $0.overview() }
         let sections = MinerDiagnosticsView(model: MinerDiagnosticsModel(info: reading))
-        for section in [sections.thermalAndCoolingSection.native, sections.hashrateAndPerformanceSection.native,
-                        sections.clocksAndElectricalSection.native] {
-            let card = Border()
-            card.padding = .init(left: 15, top: 14, right: 15, bottom: 14)
-            card.background = SolidColorBrush(UWP.Color(a: 255, r: 246, g: 246, b: 248))
-            card.cornerRadius = .init(topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 15)
-            card.child = section
-            page.children.append(card)
-        }
+        page.children.append(sections.readings())
         if let snapshot {
             add(Text("Firmware: settings-lab-1   ·   Pool 0: \(snapshot.pool.rawValue)"))
         }
