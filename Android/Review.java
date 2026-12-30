@@ -15,7 +15,7 @@ final class Review {
     private final int index, lifecycle;
     private final boolean pool;
     private final long opened = SystemClock.elapsedRealtime();
-    private String identity;
+    private Settings before;
     private boolean used;
 
     private Review(MainActivity a, boolean pool) {
@@ -32,24 +32,67 @@ final class Review {
         a.checking=true;
         a.workers.submit(()->{
             try {
-                r.identity=r.verify();
+                r.before=Settings.read(r.host, pool);
                 String warning=pool?Fleet.swift(10,new byte[0]):"Enables automatic fan control and sets the target temperature. Check cooling and hardware limits first.";
                 a.runOnUiThread(()->{a.checking=false; if(r.current()) r.editor(warning);});
             } catch(Exception e) { a.runOnUiThread(()->{a.checking=false; if(r.current()) a.toast("No verified device identity or supported settings. Nothing sent.");}); }
         });
     }
-    private String verify() throws Exception {
-        byte[] info=Fleet.get(Fleet.endpoint(host));
-        Fleet.swift(1,info);
-        JSONObject data=new JSONObject(new String(info,StandardCharsets.UTF_8));
-        String mac=data.getString("macAddr").replace(":","").replace("-","");
-        String board=data.getString("boardVersion"), version=data.getString("version");
-        if(!mac.matches("[a-fA-F0-9]{12}") || mac.matches("0+|[fF]+") || !board.matches("[A-Za-z0-9._-]{1,32}")
-            || version.isEmpty()) throw new IOException();
-        if(pool && data.optJSONArray("pools")==null) throw new IOException();
-        if(!pool && (!data.has("autofanspeed") || !data.has("temptarget"))) throw new IOException();
-        return mac+"/"+board+"/"+version+"/"+(pool?data.optJSONArray("pools").toString():data.optString("autofanspeed")+":"+data.optString("temptarget"));
+    static final class Settings {
+        private final String identity;
+        private final JSONObject data;
+        private final String state;
+
+        private Settings(JSONObject data, String identity, String state) {
+            this.identity = identity;
+            this.data = data;
+            this.state = state;
+        }
+
+        static Settings read(String host, boolean pool) throws Exception {
+            byte[] info = Fleet.get(Fleet.endpoint(host));
+            Fleet.swift(1, info);
+            JSONObject data = new JSONObject(new String(info, StandardCharsets.UTF_8));
+            String mac = data.getString("macAddr").replace(":", "").replace("-", "");
+            String board = data.getString("boardVersion"), version = data.getString("version");
+            if (!mac.matches("[a-fA-F0-9]{12}") || mac.matches("0+|[fF]+")
+                    || !board.matches("[A-Za-z0-9._-]{1,32}") || version.isEmpty()) throw new IOException();
+            String state = pool ? data.getJSONArray("pools").toString()
+                    : data.getString("autofanspeed") + ":" + data.getString("temptarget");
+            return new Settings(data, mac + "/" + board + "/" + version, state);
+        }
+
+        boolean unchanged(Settings other) {
+            return identity.equals(other.identity) && state.equals(other.state);
+        }
+
+        boolean matches(Settings after, int slot, JSONObject sent) throws JSONException {
+            if (!identity.equals(after.identity)) return false;
+            if (slot < 0) {
+                return sent.get("autofanspeed").equals(after.data.opt("autofanspeed"))
+                        && sent.get("temptarget").equals(after.data.opt("temptarget"));
+            }
+            JSONArray pools = after.data.getJSONArray("pools");
+            JSONObject selected = null;
+            boolean indexed = false;
+            for (int i = 0; i < pools.length(); i++) {
+                JSONObject item = pools.getJSONObject(i);
+                if (!item.has("id")) continue;
+                indexed = true;
+                if (item.getInt("id") == slot) {
+                    if (selected != null) return false;
+                    selected = item;
+                }
+            }
+            if (!indexed) selected = pools.optJSONObject(slot);
+            if (selected == null) return false;
+            for (String key : new String[]{"stratumURL", "stratumPort", "stratumUser", "stratumProtocol"}) {
+                if (!sent.get(key).equals(selected.opt(key))) return false;
+            }
+            return true;
+        }
     }
+
     private void editor(String warning) {
         LinearLayout box=owner.column(); box.setPadding(owner.dp(20),0,owner.dp(20),0);
         owner.text(box,warning,14,owner.ink,false);
@@ -72,12 +115,13 @@ final class Review {
                 JSONObject choices=new JSONObject().put("kind",pool?"pool":"cooling").put("acknowledged","yes");
                 for(int i=0;i<keys.length;i++) choices.put(keys[i],inputs[i].getText().toString().trim());
                 String payload=Fleet.swift(9,choices.toString().getBytes(StandardCharsets.UTF_8));
-                String path=pool?"/api/system/pools/"+choices.getInt("slot"):"/api/system";
+                int slot = pool ? choices.getInt("slot") : -1;
+                String path=pool?"/api/system/pools/"+slot:"/api/system";
                 String verb=pool?"PUT":"PATCH";
                 sheet.dismiss();
                 new AlertDialog.Builder(owner).setTitle("Review changes to "+host)
                     .setMessage(verb+" "+path+"\n"+new JSONObject(payload).toString(2)+"\n\n"+warning+"\nThis sends unencrypted HTTP on your local network.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Apply to miner",(d,w)->apply(verb,path,payload)).show();
+                    .setNegativeButton("Cancel",null).setPositiveButton("Apply to miner",(d,w)->apply(slot,payload)).show();
             } catch(Exception e) { owner.toast("Check all fields. No changes sent."); }
         });
     }
@@ -90,26 +134,37 @@ final class Review {
         }
     }
 
-    private void apply(String verb,String path,String payload) {
+    // Called once, only after revalidating the active review. A 2xx alone is not proof of a change.
+    private static boolean sendAndVerify(String host, Settings before, int slot, String payload) throws Exception {
+        if (slot < -1 || slot > 7) throw new IOException();
+        URL url = new URL(Fleet.endpoint(host), slot < 0 ? "/api/system" : "/api/system/pools/" + slot);
+        HttpURLConnection c = Fleet.open(url);
+        try {
+            byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+            c.setReadTimeout(5000);
+            c.setRequestMethod(slot < 0 ? "PATCH" : "PUT");
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
+            int status = c.getResponseCode();
+            if (status < 200 || status >= 300) return false;
+        } finally { c.disconnect(); }
+        return before.matches(Settings.read(host, slot >= 0), slot, new JSONObject(payload));
+    }
+
+    private void apply(int slot, String payload) {
         if(!current()||used||owner.checking) {owner.toast("Review expired. Nothing sent.");return;}
         used=true; owner.checking=true;
         owner.workers.submit(()->{
             String message="Could not reverify the same device and settings. No change sent.";
             try {
-                if(!identity.equals(verify())) throw new IOException();
+                if (!before.unchanged(Settings.read(host, pool))) throw new IOException();
                 confirmCurrentReview();
-                URL url=new URL(Fleet.endpoint(host),path);
-                HttpURLConnection c = Fleet.open(url);
-                try {
-                    byte[] bytes=payload.getBytes(StandardCharsets.UTF_8);
-                    c.setReadTimeout(5000);
-                    c.setRequestMethod(verb);c.setRequestProperty("Content-Type","application/json");
-                    c.setDoOutput(true);c.setFixedLengthStreamingMode(bytes.length);
-                    message="Outcome unknown. Check the miner before doing anything else.";
-                    try(OutputStream out=c.getOutputStream()) {out.write(bytes);}
-                    int status=c.getResponseCode();
-                    message=status>=200 && status<300 ? "Request accepted. Verify settings on the device." : "Device returned HTTP "+status+". Check settings before retrying.";
-                } finally {c.disconnect();}
+                message = "Outcome unknown. Check the miner before doing anything else.";
+                boolean verified = sendAndVerify(host, before, slot, payload);
+                message = verified ? "Settings verified on the miner."
+                        : "Change not confirmed. Refresh the miner before retrying.";
             } catch (InterruptedException cancelled) {
                 Thread.currentThread().interrupt();
             } catch (Exception ignored) { /* Do not expose sensitive device details or retry. */ }
