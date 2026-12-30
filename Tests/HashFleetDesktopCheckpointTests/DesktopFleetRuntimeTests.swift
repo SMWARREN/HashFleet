@@ -19,7 +19,7 @@ struct DesktopFleetRuntimeTests {
         try store.add(name: "Bench fixture", address: "http://workspace-read.invalid", detectedFamily: "bitaxe")
         try await expectEventually(details: {
             "Bootstrap: \(store.snapshots.values.map { $0.error ?? String(describing: $0.info?.raw) })"
-        }) { store.totalHashrate == 1_250 && !store.isRefreshing }
+        }, { store.totalHashrate == 1_250 && !store.isRefreshing })
         let saved = try #require(store.devices.first)
         let bootstrap = store.lastRefresh
         try store.rename(saved, name: "Renamed bench fixture")

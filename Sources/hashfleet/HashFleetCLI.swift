@@ -50,6 +50,10 @@ struct HashFleetCLI {
             return
         }
 
+        await printStatus(options)
+    }
+
+    private static func printStatus(_ options: CLIOptions) async {
         let json = options.json
         let explicitAddresses = options.addresses
         let devices = explicitAddresses.map { MinerDevice(name: $0, address: $0) }

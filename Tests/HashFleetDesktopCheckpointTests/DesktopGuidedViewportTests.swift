@@ -22,7 +22,7 @@ struct DesktopGuidedViewportTests {
             .init(x: 15, y: 20, width: -10, height: 20),
             .init(x: 10, y: 30, width: 20, height: -10),
             .init(x: 100, y: 0, width: 10, height: 10),
-            .init(x: 0, y: 80, width: 10, height: 10),
+            .init(x: 0, y: 80, width: 10, height: 10)
         ]
         for rect in invalid {
             #expect(!FleetTourGeometry.isValid(rect, in: bounds))
@@ -38,10 +38,11 @@ struct DesktopGuidedViewportTests {
         var guideActivations = 0
         let source = SampleButtons(duplicate: false, rawAction: { rawActivations += 1 })
         func lesson(_ anchor: String = "guide.sample", interactive: Bool = true, duplicate: Bool = false) -> some View {
-            DesktopGuidedViewport(targetID: anchor, actionTitle: "Use the highlighted action", isInteractive: interactive,
-                                  action: { guideActivations += 1 }) {
-                SampleButtons(duplicate: duplicate, rawAction: { rawActivations += 1 })
-            }
+            DesktopGuidedViewport(
+                targetID: anchor, actionTitle: "Use the highlighted action", isInteractive: interactive,
+                action: { guideActivations += 1 },
+                content: { SampleButtons(duplicate: duplicate, rawAction: { rawActivations += 1 }) }
+            )
         }
         let ordinary = DesktopCompatibilityHarness(view: source)
         ordinary.layout(width: 480, height: 260)
@@ -106,10 +107,11 @@ struct DesktopGuidedViewportTests {
         var activations = 0
         let mounted = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
             targetID: "guide.coin.DGB", actionTitle: "Select DigiByte", isInteractive: true,
-            action: { activations += 1 }
-        ) {
-            FleetCoinSelectionView(preferences: preferences, automaticCoins: [.btc, .bch])
-        })
+            action: { activations += 1 },
+            content: {
+                FleetCoinSelectionView(preferences: preferences, automaticCoins: [.btc, .bch])
+            }
+        ))
         mounted.layout(width: 360, height: 430, textScale: 1.75)
         let dgb = try #require(find("coinSelection.DGB", in: mounted.root) as? NSSwitch)
         let btc = try #require(find("coinSelection.BTC", in: mounted.root) as? NSSwitch)
@@ -149,13 +151,14 @@ struct DesktopGuidedViewportTests {
             _ = sandbox.enter(step)
             let mount = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
                 targetID: target, actionTitle: step.tapTitle ?? step.title, isInteractive: step.tapTitle != nil,
-                action: { activations.append(step.id) }
-            ) {
-                DashboardView(store: sandbox.store, insights: sandbox.insights, searchText: Binding(get: { "" }, set: { _ in }),
-                              onSelectSidebarDestination: { _ in raw.count += 1 },
-                              requestAddMiner: { raw.count += 1 }, requestMinerActions: { _ in raw.count += 1 })
-                    .environment(\.fleetGuidedEssentials, essentials)
-            })
+                action: { activations.append(step.id) },
+                content: {
+                    DashboardView(store: sandbox.store, insights: sandbox.insights, searchText: Binding(get: { "" }, set: { _ in }),
+                                  onSelectSidebarDestination: { _ in raw.count += 1 },
+                                  requestAddMiner: { raw.count += 1 }, requestMinerActions: { _ in raw.count += 1 })
+                        .environment(\.fleetGuidedEssentials, essentials)
+                }
+            ))
             mount.layout(width: 430, height: 475, textScale: 1.75)
             let id = step.tapTitle == nil ? "tour.highlight" : "tour.tapTarget"
             let overlay = try await requireVisible(id, in: mount.root)
@@ -185,26 +188,27 @@ struct DesktopGuidedViewportTests {
             let preview = sandbox.enter(step).map { FleetReportPortablePDF(report: $0) }
             let mount = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
                 targetID: step.target, actionTitle: step.tapTitle ?? step.title, isInteractive: step.tapTitle != nil,
-                action: { activations.append(step.id) }
-            ) {
-                switch step.screen {
-                case .settings:
-                    MonitoringSettingsView(store: sandbox.store, onOpenDestination: { _ in raw.count += 1 },
-                                           onOpenFramePacing: { raw.count += 1 }, onOpenFleetActivity: { raw.count += 1 },
-                                           onOpenTemperatureAlerts: { raw.count += 1 }, onOpenPowerAlerts: { raw.count += 1 },
-                                           showPoolIconDemo: { raw.count += 1 })
-                case .preferences:
-                    FleetPreferencesView(preferences: sandbox.store.preferences, store: sandbox.store)
-                case .energy:
-                    FleetEnergyView(store: sandbox.store)
-                case .report:
-                    FleetReportView(store: sandbox.store, onAddMiner: { raw.count += 1 })
-                case .pdf:
-                    if let preview { FleetReportDesktopPDFPreview(document: preview) }
-                default:
-                    EmptyView()
+                action: { activations.append(step.id) },
+                content: {
+                    switch step.screen {
+                    case .settings:
+                        MonitoringSettingsView(store: sandbox.store, onOpenDestination: { _ in raw.count += 1 },
+                                               onOpenFramePacing: { raw.count += 1 }, onOpenFleetActivity: { raw.count += 1 },
+                                               onOpenTemperatureAlerts: { raw.count += 1 }, onOpenPowerAlerts: { raw.count += 1 },
+                                               showPoolIconDemo: { raw.count += 1 })
+                    case .preferences:
+                        FleetPreferencesView(preferences: sandbox.store.preferences, store: sandbox.store)
+                    case .energy:
+                        FleetEnergyView(store: sandbox.store)
+                    case .report:
+                        FleetReportView(store: sandbox.store, onAddMiner: { raw.count += 1 })
+                    case .pdf:
+                        if let preview { FleetReportDesktopPDFPreview(document: preview) }
+                    default:
+                        EmptyView()
+                    }
                 }
-            })
+            ))
             mount.layout(width: 410, height: 440, textScale: 1.75)
             let id = step.tapTitle == nil ? "tour.highlight" : "tour.tapTarget"
             let overlay = try await requireVisible(id, in: mount.root)
@@ -252,8 +256,9 @@ struct DesktopGuidedViewportTests {
 
         let guided = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
             targetID: "guide.cooling", actionTitle: "Check temperature and cooling", isInteractive: false,
-            action: { Issue.record("A read-only cooling lesson must not activate") }
-        ) { MinerDetailView(device: miner, store: store) })
+            action: { Issue.record("A read-only cooling lesson must not activate") },
+            content: { MinerDetailView(device: miner, store: store) }
+        ))
         guided.layout(width: 420, height: 440, textScale: 1.75)
         _ = try await requireVisible("tour.highlight", in: guided.root)
         let restricted = try #require(find("detail.coolingDisclosure", in: guided.root) as? NSCustomButton)
@@ -275,8 +280,9 @@ struct DesktopGuidedViewportTests {
         var next = 0
         let minerPage = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
             targetID: settings.target, actionTitle: try #require(settings.tapTitle), isInteractive: true,
-            action: { next += 1 }
-        ) { MinerDetailView(device: miner, store: sandbox.store, onOpenMinerSettings: { raw.count += 1 }) })
+            action: { next += 1 },
+            content: { MinerDetailView(device: miner, store: sandbox.store, onOpenMinerSettings: { raw.count += 1 }) }
+        ))
         minerPage.layout(width: 420, height: 440, textScale: 1.75)
         let link = try #require(find("detail.previewControls.settings", in: minerPage.root) as? NSCustomButton)
         let overlay = try await requireVisible("tour.tapTarget", in: minerPage.root)
@@ -286,8 +292,9 @@ struct DesktopGuidedViewportTests {
 
         let poolsPage = DesktopCompatibilityHarness(view: DesktopGuidedViewport(
             targetID: pools.target, actionTitle: pools.title, isInteractive: false,
-            action: { Issue.record("The guide must not activate a pool connection") }
-        ) { MinerEssentialsPoolsView(device: miner, store: sandbox.store) })
+            action: { Issue.record("The guide must not activate a pool connection") },
+            content: { MinerEssentialsPoolsView(device: miner, store: sandbox.store) }
+        ))
         poolsPage.layout(width: 420, height: 440, textScale: 1.75)
         _ = try await requireVisible("tour.highlight", in: poolsPage.root)
         let first = try #require(find("settings.pools.primary", in: poolsPage.root))

@@ -50,22 +50,7 @@ struct DesktopMinerDiscoveryTests {
 
         layout()
         #expect(starts == 0)
-        #expect(find("addMiner.address", in: harness.root) != nil)
-        let intro = try #require(find("addMiner.intro", in: harness.root))
-        let heading = try #require(find("addMiner.introHeading", in: intro) as? NSTextField)
-        let greeting = try #require(find("addMiner.bitsy", in: intro) as? NSTextField)
-        #expect(heading.stringValue == "Connect a miner")
-        #expect(greeting.stringValue == "I can find miners nearby, or you can enter an address.")
-        #expect(descendants(of: intro).compactMap { $0 as? NSImageView }.contains {
-            $0.image != nil && $0.bounds.size == NSSize(width: 68, height: 68)
-        })
-        #expect(find("addMiner.minerCluster", in: intro)?.bounds.width == 264)
-        let scanTitle = try #require(find("addMiner.discoveryHeading", in: harness.root))
-        let manualTitle = try #require(find("addMiner.manualDisclosure", in: harness.root))
-        let scanFrame = scanTitle.convert(scanTitle.bounds, to: harness.root)
-        let manualFrame = manualTitle.convert(manualTitle.bounds, to: harness.root)
-        #expect(scanFrame.maxX < manualFrame.minX)
-        #expect(abs(scanFrame.midY - manualFrame.midY) <= 1)
+        try verifyDiscoveryIntroduction(in: harness)
 
         try press("addMiner.discoveryStart")
         let progressID = "addMiner.discoveryProgress"
@@ -124,6 +109,25 @@ struct DesktopMinerDiscoveryTests {
         #expect(store.devices.filter { $0.id == existing.id } == [existing])
         #expect(store.defaults.data(forKey: FleetStore.storageKey) != nil)
         #expect(!harness.window.isVisible)
+    }
+
+    private func verifyDiscoveryIntroduction(in harness: DesktopCompatibilityHarness<AddMinerView>) throws {
+        #expect(find("addMiner.address", in: harness.root) != nil)
+        let intro = try #require(find("addMiner.intro", in: harness.root))
+        let heading = try #require(find("addMiner.introHeading", in: intro) as? NSTextField)
+        let greeting = try #require(find("addMiner.bitsy", in: intro) as? NSTextField)
+        #expect(heading.stringValue == "Connect a miner")
+        #expect(greeting.stringValue == "I can find miners nearby, or you can enter an address.")
+        #expect(descendants(of: intro).compactMap { $0 as? NSImageView }.contains {
+            $0.image != nil && $0.bounds.size == NSSize(width: 68, height: 68)
+        })
+        #expect(find("addMiner.minerCluster", in: intro)?.bounds.width == 264)
+        let scanTitle = try #require(find("addMiner.discoveryHeading", in: harness.root))
+        let manualTitle = try #require(find("addMiner.manualDisclosure", in: harness.root))
+        let scanFrame = scanTitle.convert(scanTitle.bounds, to: harness.root)
+        let manualFrame = manualTitle.convert(manualTitle.bounds, to: harness.root)
+        #expect(scanFrame.maxX < manualFrame.minX)
+        #expect(abs(scanFrame.midY - manualFrame.midY) <= 1)
     }
 
     @Test func offlineAndUnavailableHostsKeepManualEntryWithoutRunningDiscovery() throws {

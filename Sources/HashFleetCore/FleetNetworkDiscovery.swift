@@ -332,7 +332,7 @@ public enum FleetNetworkDiscovery {
             let (body, http) = try await get(host: host, path: "/api/system/info", session: session)
             let marked = isLabResponse(http)
             if requireLabMarker && (300..<400).contains(http.statusCode) { return nil }
-            if (!requireLabMarker || marked), let matched = candidate(
+            if !requireLabMarker || marked, let matched = candidate(
                 host: host,
                 statusCode: http.statusCode,
                 contentType: http.value(forHTTPHeaderField: "Content-Type"),

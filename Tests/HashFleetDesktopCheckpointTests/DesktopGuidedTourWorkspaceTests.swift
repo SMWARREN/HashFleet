@@ -74,33 +74,7 @@ struct DesktopGuidedTourWorkspaceTests {
             let target = try await requireOverlay(identifier, in: host, lesson: step.id)
             #expect(host.bounds.contains(target.frame), "Visible spotlight for \(step.id)")
 
-            switch step.id {
-            case "chooseDGB":
-                let dgb = try #require(find("coinSelection.DGB", in: host) as? NSSwitch)
-                #expect(!dgb.isEnabled && !dgb.isAccessibilityElement())
-                #expect(find("tour.sampleBanner", in: mount.root)?.accessibilityLabel()?.hasSuffix("Display coins: BCH, BTC.") == true)
-            case "coinResult":
-                #expect(views(in: host).filter { $0.accessibilityIdentifier() == "dashboard.chain.DGB" }.count == 1)
-                #expect(find("tour.sampleBanner", in: mount.root)?.accessibilityLabel()?.hasSuffix("Display coins: BCH, BTC, DGB.") == true)
-            case "pools":
-                #expect(find("settings.pools.primary", in: host) != nil)
-                #expect(find("settings.pools.fallback", in: host) != nil)
-            case "previewReport":
-                #expect(find("fleetReport.savePDF", in: host) == nil)
-                #expect(mount.sheetContent(containing: "fleetReport.pdf.sheet") == nil)
-            case "pdf":
-                #expect(views(in: host).contains { ($0 as? NSTextField)?.stringValue == "DEMO / SIMULATED READINGS" })
-                #expect(find("fleetReport.pdfNextPage", in: host) == nil)
-                #expect(mount.sheetContent(containing: "fleetReport.pdf.sheet") == nil)
-            case "alerts":
-                let row = try #require(find("preferences.sendTestNotification", in: host))
-                let contents = views(in: row)
-                let label = try #require(contents.compactMap { $0 as? NSTextField }.first)
-                #expect(label.stringValue == "Send a local test notification" && !label.isEditable)
-                #expect(!row.isAccessibilityElement() && !label.isAccessibilityElement())
-                #expect(!contents.contains { $0 is NSButton || $0 is NSCustomButton })
-            default: break
-            }
+            try verifyLessonContents(step, host: host, mount: mount)
 
             if let tapTitle = step.tapTitle {
                 let action = try #require(target as? NSButton)
@@ -169,11 +143,40 @@ struct DesktopGuidedTourWorkspaceTests {
         #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
     }
 
+    private func verifyLessonContents(_ step: FleetGuidedDemoStep, host: NSView, mount: DesktopCompatibilityHarness<FleetSplitView>) throws {
+        switch step.id {
+        case "chooseDGB":
+            let dgb = try #require(find("coinSelection.DGB", in: host) as? NSSwitch)
+            #expect(!dgb.isEnabled && !dgb.isAccessibilityElement())
+            #expect(find("tour.sampleBanner", in: mount.root)?.accessibilityLabel()?.hasSuffix("Display coins: BCH, BTC.") == true)
+        case "coinResult":
+            #expect(views(in: host).filter { $0.accessibilityIdentifier() == "dashboard.chain.DGB" }.count == 1)
+            #expect(find("tour.sampleBanner", in: mount.root)?.accessibilityLabel()?.hasSuffix("Display coins: BCH, BTC, DGB.") == true)
+        case "pools":
+            #expect(find("settings.pools.primary", in: host) != nil)
+            #expect(find("settings.pools.fallback", in: host) != nil)
+        case "previewReport":
+            #expect(find("fleetReport.savePDF", in: host) == nil)
+            #expect(mount.sheetContent(containing: "fleetReport.pdf.sheet") == nil)
+        case "pdf":
+            #expect(views(in: host).contains { ($0 as? NSTextField)?.stringValue == "DEMO / SIMULATED READINGS" })
+            #expect(find("fleetReport.pdfNextPage", in: host) == nil)
+            #expect(mount.sheetContent(containing: "fleetReport.pdf.sheet") == nil)
+        case "alerts":
+            let row = try #require(find("preferences.sendTestNotification", in: host))
+            let contents = views(in: row)
+            let label = try #require(contents.compactMap { $0 as? NSTextField }.first)
+            #expect(label.stringValue == "Send a local test notification" && !label.isEditable)
+            #expect(!row.isAccessibilityElement() && !label.isAccessibilityElement())
+            #expect(!contents.contains { $0 is NSButton || $0 is NSCustomButton })
+        default: break
+        }
+    }
+
     private func requireOverlay(_ id: String, in host: NSView, lesson: String) async throws -> NSView {
         try await waitForMountedState("No visible \(id) for lesson \(lesson), viewport \(host.bounds)",
-                                      layout: { host.layoutSubtreeIfNeeded() }) {
-            find(id, in: host).map { !$0.bounds.isEmpty } == true
-        }
+                                      layout: { host.layoutSubtreeIfNeeded() },
+                                      ready: { find(id, in: host).map { !$0.bounds.isEmpty } == true })
         return try #require(find(id, in: host))
     }
 

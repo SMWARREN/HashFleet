@@ -8,8 +8,8 @@ import Testing
 /// Fixture-only coverage for the original report, native preview and on-device export bytes.
 /// DesktopDemoResources denies outbound transport and the monitoring runtime is never started.
 @MainActor
-@Suite(.serialized)
-struct FleetReportDesktopFixtureCompatibilityTests {
+@Suite("FleetReportDesktopFixtureCompatibilityTests", .serialized)
+struct DesktopReportFixtureTests {
     @Test func reportCardsReflowAndFreshnessDetailsRemainAvailable() throws {
         let resources = DesktopDemoResources()
         let harness = DesktopCompatibilityHarness(view: FleetReportView(store: resources.store, allowsFileAccess: true))
@@ -86,7 +86,9 @@ struct FleetReportDesktopFixtureCompatibilityTests {
 
         let empty = FleetReportSnapshot(capturedAt: capturedAt, isDemo: true, miners: [])
         let csv = FleetReportCSV.encode(empty)
-        let csvText = String(decoding: csv, as: UTF8.self)
+        guard let csvText = String(bytes: csv, encoding: .utf8) else {
+            throw CocoaError(.fileReadInapplicableStringEncoding)
+        }
         #expect(csvText.hasPrefix("\"report_type\",\"captured_at_utc\",\"data_source\",\"fleet_miner_count\""))
         #expect(csvText.contains("\"On-demand fleet snapshot\",\"2027-01-15T08:00:00Z\",\"Demo / simulated\",\"0\""))
         #expect(csvText.contains("\"No miners\""))

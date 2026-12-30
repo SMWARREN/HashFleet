@@ -110,7 +110,7 @@ struct DesktopOriginalMinerLabTests {
 
     @Test func scopedInventoryReopensWithCachedModelWithoutChangingEndpointOrName() throws {
         let lab = try #require(DesktopOriginalMinerLab(environment: [
-            "HASHFLEET_LAB_ID": UUID().uuidString.lowercased(), "HASHFLEET_LAB_PORTS": "54530,54532",
+            "HASHFLEET_LAB_ID": UUID().uuidString.lowercased(), "HASHFLEET_LAB_PORTS": "54530,54532"
         ]))
         let defaults = try #require(UserDefaults(suiteName: lab.suite))
         defer { defaults.removePersistentDomain(forName: lab.suite) }

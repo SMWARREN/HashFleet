@@ -18,7 +18,7 @@ struct DesktopBackupWorkflowTests {
         let destination = scratch.appendingPathComponent("export.json")
         let stub = MinerDevice(name: "Fixture ASIC", address: "fixture.invalid")
         try FleetBackup.encode(devices: [stub]).write(to: source)
-        var selection: URL? = nil
+        var selection: URL?
         let harness = DesktopCompatibilityHarness(view: FleetBackupView(store: store, allowsFileAccess: true,
             pickBackup: { selection }, pickBackupDestination: { destination }))
         func layout() { harness.layout(width: 1200, height: 900) }

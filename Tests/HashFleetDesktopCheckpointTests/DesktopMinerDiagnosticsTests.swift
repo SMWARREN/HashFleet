@@ -79,16 +79,7 @@ struct DesktopMinerDiagnosticsTests {
         let now = Date()
         store.clearDemo()
         store.devices = [first, second]
-        let info = MinerInfo(raw: [
-            "frequency": .number(525), "actualFrequency": .number(518), "power": .number(0),
-            "temp": .number(52), "temp2": .number(-1), "fan2rpm": .number(0),
-            "hashRate": .number(420), "hashRate_1m": .number(440), "hashRate_1h": .number(400),
-            "sharesAccepted": .integer(0), "sharesRejected": .integer(0),
-            "stratumURL": .string("fixture-worker:private-fixture-credential@main.invalid:3333"),
-            "sharesRejectedReasons": .array([.string("Stale share"), .string("private-fixture-credential")]),
-            "stratumProtocol": .string("private-fixture-credential"),
-            "version": .string("synthetic-firmware-a"), "ssid": .string(firstSSID)
-        ])
+        let info = diagnosticInfo(firstSSID: firstSSID)
         store.snapshots[first.id] = MinerSnapshot(info: info, updatedAt: now, completeSnapshotAt: now)
         store.snapshots[second.id] = MinerSnapshot(info: MinerInfo(raw: ["frequency": .number(410)]),
             updatedAt: now, completeSnapshotAt: now.addingTimeInterval(-500), isCached: true)
@@ -174,6 +165,19 @@ struct DesktopMinerDiagnosticsTests {
         try press("workspace.unavailable.back")
         #expect(node("detail.diagnostics") == nil)
         #expect(!harness.window.isVisible)
+    }
+
+    private func diagnosticInfo(firstSSID: String) -> MinerInfo {
+        MinerInfo(raw: [
+            "frequency": .number(525), "actualFrequency": .number(518), "power": .number(0),
+            "temp": .number(52), "temp2": .number(-1), "fan2rpm": .number(0),
+            "hashRate": .number(420), "hashRate_1m": .number(440), "hashRate_1h": .number(400),
+            "sharesAccepted": .integer(0), "sharesRejected": .integer(0),
+            "stratumURL": .string("fixture-worker:private-fixture-credential@main.invalid:3333"),
+            "sharesRejectedReasons": .array([.string("Stale share"), .string("private-fixture-credential")]),
+            "stratumProtocol": .string("private-fixture-credential"),
+            "version": .string("synthetic-firmware-a"), "ssid": .string(firstSSID)
+        ])
     }
 
     @Test func originalDiagnosticsCopiesOnlyItsRevealedCurrentValueAndReportsWriterFailure() async throws {

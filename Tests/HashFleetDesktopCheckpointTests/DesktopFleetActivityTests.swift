@@ -45,7 +45,10 @@ struct DesktopFleetActivityTests {
         #expect(rows.count == 8)
         #expect(rows.map(\.occurredAt) == (4..<12).reversed().map { now.addingTimeInterval(Double($0) - 120) })
         #expect(rows.allSatisfy { $0.title == "Miner reported a block" && $0.minerName == "FixtureMiner" })
-        let projection = String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+        let encodedRows = try JSONEncoder().encode(rows)
+        guard let projection = String(bytes: encodedRows, encoding: .utf8) else {
+            throw CocoaError(.fileReadInapplicableStringEncoding)
+        }
         #expect(!projection.contains("RAW_PRIVATE"))
         #expect(!projection.contains("private-fixture.invalid"))
         #expect(restored.notificationInbox == original)

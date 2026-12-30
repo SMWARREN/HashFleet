@@ -31,9 +31,13 @@ package enum PlatformHTTP {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let task = session.dataTask(with: request) { data, response, error in
-                    if let error { continuation.resume(throwing: error) }
-                    else if let data, let response { continuation.resume(returning: (data, response)) }
-                    else { continuation.resume(throwing: URLError(.badServerResponse)) }
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if let data, let response {
+                        continuation.resume(returning: (data, response))
+                    } else {
+                        continuation.resume(throwing: URLError(.badServerResponse))
+                    }
                 }
                 task.delegate = delegate
                 running.withLock { $0 = task }

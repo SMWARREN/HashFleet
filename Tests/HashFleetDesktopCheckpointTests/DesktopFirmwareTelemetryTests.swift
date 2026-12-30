@@ -116,24 +116,7 @@ struct DesktopFirmwareTelemetryTests {
         try press("sidebar.destination.miner-\(first.id.uuidString)")
         #expect(find(graphID, in: harness.root) == nil)
         #expect(find("detail.privateAddress.masked", in: harness.root) != nil)
-        #expect(find("minerPools.card", in: harness.root) == nil)
-        try press("detail.macColumns")
-        try press("detail.macColumns")
-        try press("detail.coolingDisclosure")
-        try press("detail.coolingDisclosure")
-        #expect(find("detail.historyMetric.temperature", in: harness.root) == nil)
-        try press("detail.historyMetric")
-        try press("detail.historyMetric.temperature")
-        #expect(find("detail.historyMetric.temperature", in: harness.root) == nil)
-        try press("detail.historyMetric")
-        try press("detail.historyMetric.hashrate")
-        try press("detail.poolsDisclosure")
-        let all = descendants(in: harness.root)
-        #expect(all.contains { $0.accessibilityIdentifier() == "minerPools.host.0" })
-        #expect(all.allSatisfy { !$0.accessibilityIdentifier().contains(payout) })
-        #expect(all.compactMap { ($0 as? NSTextField)?.stringValue }.allSatisfy {
-            !$0.contains(payout) && !$0.contains(secret)
-        })
+        try verifyPoolDisclosure(harness: harness, press: press, payout: payout, secret: secret)
         try press("detail.privateAddress.reveal")
         #expect(find("detail.privateAddress.value", in: harness.root) != nil)
         try press("detail.firmwareTelemetry.open")
@@ -181,6 +164,30 @@ struct DesktopFirmwareTelemetryTests {
         #expect(find("detail.firmwareTelemetry.unavailable.title", in: harness.root) != nil)
         #expect(resources.store.savedDevices.isEmpty && !resources.store.preferences.telemetryStorageEnabled)
         #expect(!harness.window.isVisible)
+    }
+
+    private func verifyPoolDisclosure(
+        harness: DesktopCompatibilityHarness<DesktopFleetWorkspace>, press: (String) throws -> Void,
+        payout: String, secret: String
+    ) throws {
+        #expect(find("minerPools.card", in: harness.root) == nil)
+        try press("detail.macColumns")
+        try press("detail.macColumns")
+        try press("detail.coolingDisclosure")
+        try press("detail.coolingDisclosure")
+        #expect(find("detail.historyMetric.temperature", in: harness.root) == nil)
+        try press("detail.historyMetric")
+        try press("detail.historyMetric.temperature")
+        #expect(find("detail.historyMetric.temperature", in: harness.root) == nil)
+        try press("detail.historyMetric")
+        try press("detail.historyMetric.hashrate")
+        try press("detail.poolsDisclosure")
+        let all = descendants(in: harness.root)
+        #expect(all.contains { $0.accessibilityIdentifier() == "minerPools.host.0" })
+        #expect(all.allSatisfy { !$0.accessibilityIdentifier().contains(payout) })
+        #expect(all.compactMap { ($0 as? NSTextField)?.stringValue }.allSatisfy {
+            !$0.contains(payout) && !$0.contains(secret)
+        })
     }
 
     private func find(_ identifier: String, in view: NSView) -> NSView? {
