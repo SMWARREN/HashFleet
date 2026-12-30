@@ -194,10 +194,10 @@ struct FleetHistoryOptionsSheet: View {
     }
 
     private var desktopClose: some View {
-        Button(action: { dismiss() }) {
+        Button(action: { dismiss() }, label: {
             DesktopSidebarGlyph(kind: .clear).icon(FleetTheme.secondary)
                 .frame(minWidth: 44, minHeight: 44)
-        }
+        })
         .desktopSidebarControl("Close history options", id: "historyOptions.close")
     }
 

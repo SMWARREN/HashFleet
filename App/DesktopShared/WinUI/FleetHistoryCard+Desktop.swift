@@ -18,7 +18,7 @@ struct DesktopFleetHistorySegment: View {
     let mark: DesktopSidebarGlyph.Kind?
     let individualSurface: Bool
     var fillsWidth: Bool = true
-    var status: String? = nil
+    var status: String?
     let action: @MainActor @Sendable () -> Void
 
     var body: some View {

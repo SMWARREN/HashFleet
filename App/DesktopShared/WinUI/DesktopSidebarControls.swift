@@ -104,8 +104,7 @@ import AppKitBackend
     ) -> some View {
         #if os(Windows)
         inspect([.onCreate, .afterUpdate]) { (button: WinUI.Button) in
-            configureDesktopButton(button, title: title, id: id, help: help,
-                                   status: status, compactFocus: compactFocus)
+            button.configureForSidebar(title: title, id: id, help: help, status: status, compactFocus: compactFocus)
             if let focus, let target { focus.register(button, for: target, onMove: onMove) }
             if let minerCommands { installDesktopMinerContextMenu(minerCommands, on: button) }
         }
@@ -126,19 +125,20 @@ import AppKitBackend
 }
 
 #if os(Windows)
-@MainActor private func configureDesktopButton(_ button: WinUI.Button, title: String, id: String,
-                                               help: String?, status: String, compactFocus: Bool) {
-    // Inspect the button itself. A second chained inspector may see the outer layout widget.
-    if compactFocus, AutomationProperties.getAutomationId(button) != id {
-        installDesktopCompactFocus(on: button)
-    }
-    AutomationProperties.setAutomationId(button, id)
-    AutomationProperties.setName(button, title)
-    AutomationProperties.setItemStatus(button, status)
-    button.useSystemFocusVisuals = true
-    if let help {
-        ToolTipService.setToolTip(button, help)
-        AutomationProperties.setHelpText(button, help)
+@MainActor private extension WinUI.Button {
+    func configureForSidebar(title: String, id: String, help: String?, status: String, compactFocus: Bool) {
+        // Inspect the button itself. A second chained inspector may see the outer layout widget.
+        if compactFocus, AutomationProperties.getAutomationId(self) != id {
+            installDesktopCompactFocus(on: self)
+        }
+        AutomationProperties.setAutomationId(self, id)
+        AutomationProperties.setName(self, title)
+        AutomationProperties.setItemStatus(self, status)
+        useSystemFocusVisuals = true
+        if let help {
+            ToolTipService.setToolTip(self, help)
+            AutomationProperties.setHelpText(self, help)
+        }
     }
 }
 
@@ -203,9 +203,9 @@ struct DesktopMinerColumnPicker: View {
                 .frame(minWidth: 44, minHeight: 44)
         }
         .inspect([.onCreate, .afterUpdate]) { (button: WinUI.Button) in
-            configureDesktopButton(button, title: "Miner card columns", id: "dashboard.macColumns",
-                                   help: "Choose how many columns the dashboard can use",
-                                   status: countLabel, compactFocus: true)
+            button.configureForSidebar(title: "Miner card columns", id: "dashboard.macColumns",
+                                       help: "Choose how many columns the dashboard can use",
+                                       status: countLabel, compactFocus: true)
             let flyout = (button.flyout as? WinUI.MenuFlyout) ?? WinUI.MenuFlyout()
             let limits = 0...max(1, fittingColumns)
             let selected = selection.wrappedValue
@@ -248,14 +248,14 @@ struct DesktopMeasuredControlLabel<Content: View>: View {
     func asWidget<Backend: BaseAppBackend>(
         _ children: any ViewGraphNodeChildren, backend: Backend
     ) -> Backend.Widget {
-        (children as! MeasuredControlLabelChildren<Content>).node.widget.into()
+        children.requiring(MeasuredControlLabelChildren<Content>.self).node.widget.into()
     }
 
     func computeLayout<Backend: BaseAppBackend>(
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, proposedSize: ProposedViewSize,
         environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let node = (children as! MeasuredControlLabelChildren<Content>).node
+        let node = children.requiring(MeasuredControlLabelChildren<Content>.self).node
         return node.computeLayout(
             with: content,
             proposedSize: ProposedViewSize(
@@ -270,7 +270,7 @@ struct DesktopMeasuredControlLabel<Content: View>: View {
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, layout: ViewLayoutResult,
         environment: EnvironmentValues, backend: Backend
     ) {
-        _ = (children as! MeasuredControlLabelChildren<Content>).node.commit()
+        _ = children.requiring(MeasuredControlLabelChildren<Content>.self).node.commit()
     }
 }
 

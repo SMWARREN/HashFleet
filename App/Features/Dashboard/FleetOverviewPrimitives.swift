@@ -121,6 +121,21 @@ struct DesktopOddsSymbol: Shape {
 struct DesktopOverviewGlyph: Shape {
     let kind: FleetOverviewGlyph.Kind
 
+    private func controlSegments(point p: (Double, Double) -> SIMD2<Double>) -> [(SIMD2<Double>, SIMD2<Double>)] {
+        switch kind {
+        case .add:
+            [(p(2, 8), p(14, 8)), (p(8, 2), p(8, 14))]
+        case .controls:
+            [(p(2, 4), p(14, 4)), (p(2, 8), p(14, 8)), (p(2, 12), p(14, 12)),
+             (p(5, 2), p(5, 6)), (p(10, 6), p(10, 10)), (p(7, 10), p(7, 14))]
+        case .sort:
+            [(p(5, 14), p(5, 3)), (p(2, 6), p(5, 3)), (p(5, 3), p(8, 6)),
+             (p(11, 2), p(11, 13)), (p(8, 10), p(11, 13)), (p(11, 13), p(14, 10))]
+        default:
+            []
+        }
+    }
+
     func path(in rect: Path.Rect) -> Path {
         func p(_ x: Double, _ y: Double) -> SIMD2<Double> {
             SIMD2(rect.x + x * rect.width / 16, rect.y + y * rect.height / 16)
@@ -134,7 +149,7 @@ struct DesktopOverviewGlyph: Shape {
         let radius = min(rect.width, rect.height) / 16
         switch kind {
         case .find: return DesktopSidebarGlyph(kind: .search).path(in: rect)
-        case .add: return segments([(p(2, 8), p(14, 8)), (p(8, 2), p(8, 14))])
+        case .add, .controls, .sort: return segments(controlSegments(point: p))
         case .down: return DesktopSidebarGlyph(kind: .down).path(in: rect)
         case .up: return DesktopSidebarGlyph(kind: .up).path(in: rect)
         case .back: return lines(p(10, 3), p(5, 8), p(10, 13))
@@ -157,12 +172,6 @@ struct DesktopOverviewGlyph: Shape {
                 .addCircle(center: p(13, 12), radius: 1.4 * radius)
         case .more:
             return [4.0, 8.0, 12.0].reduce(Path()) { $0.addCircle(center: p($1, 8), radius: radius * 0.65) }
-        case .controls:
-            return segments([(p(2, 4), p(14, 4)), (p(2, 8), p(14, 8)), (p(2, 12), p(14, 12)),
-                             (p(5, 2), p(5, 6)), (p(10, 6), p(10, 10)), (p(7, 10), p(7, 14))])
-        case .sort:
-            return segments([(p(5, 14), p(5, 3)), (p(2, 6), p(5, 3)), (p(5, 3), p(8, 6)),
-                             (p(11, 2), p(11, 13)), (p(8, 10), p(11, 13)), (p(11, 13), p(14, 10))])
         case .columns:
             return [(1.0, 2.0), (9, 2), (1, 9), (9, 9)].reduce(Path()) { path, tile in
                 let (x, y) = tile

@@ -107,10 +107,8 @@ struct DesktopFleetLoadAnimatedArt: View {
         backend.setSize(of: widget, to: layout.size.vector)
         let canvas: DesktopFleetArtCanvas = AnyWidget(widget).into()
         canvas.update(
-            fullSize: size, clippedHeight: clippedHeight, verticalCrop: verticalCrop,
-            isEnabled: isEnabled && !Self.uiTestReduceMotion, isForcePlaying: isForcePlaying,
-            posterURL: Self.posterURL(), loopURL: Self.loopURL(),
-            identifier: accessibilityIdentifier
+            art: self, isEnabled: isEnabled && !Self.uiTestReduceMotion,
+            posterURL: Self.posterURL(), loopURL: Self.loopURL()
         )
     }
     #elseif os(macOS)
@@ -139,7 +137,7 @@ struct DesktopFleetLoadAnimatedArt: View {
         view.update(
             fullSize: size, clippedHeight: clippedHeight,
             canAnimate: isEnabled && !Self.uiTestReduceMotion,
-            posterURL: Self.posterURL(), loopURL: Self.loopURL(),
+            posterURL: Self.posterURL(),
             identifier: accessibilityIdentifier
         )
     }
@@ -226,14 +224,14 @@ private final class DesktopFleetArtCanvas: WinUI.Canvas {
 
     private var canAnimate: Bool { isEnabled && settings.animationsEnabled && bitmap?.isAnimatedBitmap == true }
 
-    func update(fullSize: CGSize, clippedHeight: CGFloat, verticalCrop: CGFloat,
-                isEnabled: Bool, isForcePlaying: Bool,
-                posterURL: URL?, loopURL: URL?, identifier: String?) {
+    func update(art: DesktopFleetLoadAnimatedArt, isEnabled: Bool, posterURL: URL?, loopURL: URL?) {
         let wasForced = self.isForcePlaying
         self.isEnabled = isEnabled
-        self.isForcePlaying = isForcePlaying
+        isForcePlaying = art.isForcePlaying
         if wasForced && !isForcePlaying { stopAnimation() }
 
+        let fullSize = art.size
+        let clippedHeight = art.clippedHeight
         width = fullSize.width
         height = clippedHeight
         // Both images fill the full logical frame, drawn centered and clipped to the crop.
@@ -241,7 +239,7 @@ private final class DesktopFleetArtCanvas: WinUI.Canvas {
             image.width = fullSize.width
             image.height = fullSize.height
             Canvas.setLeft(image, 0)
-            Canvas.setTop(image, -verticalCrop)
+            Canvas.setTop(image, -art.verticalCrop)
         }
         replayButton.width = fullSize.width
         replayButton.height = clippedHeight
@@ -266,8 +264,8 @@ private final class DesktopFleetArtCanvas: WinUI.Canvas {
             }
         }
         prepareLoop(loopURL)
-        AutomationProperties.setAutomationId(poster, identifier ?? "")
-        AutomationProperties.setAutomationId(replayButton, identifier ?? "")
+        AutomationProperties.setAutomationId(poster, art.accessibilityIdentifier ?? "")
+        AutomationProperties.setAutomationId(replayButton, art.accessibilityIdentifier ?? "")
         applyPlaybackState()
     }
 
@@ -383,7 +381,7 @@ final class DesktopFleetArtView: NSView {
     private(set) var canAnimate = false
 
     func update(fullSize: CGSize, clippedHeight: CGFloat, canAnimate: Bool,
-                posterURL: URL?, loopURL: URL?, identifier: String?) {
+                posterURL: URL?, loopURL _: URL? = nil, identifier: String?) {
         self.canAnimate = canAnimate
         // The poster fills the full logical frame, centered vertically; the view clips to the crop.
         let originY = (clippedHeight - fullSize.height) / 2

@@ -230,7 +230,7 @@ struct DesktopPlotLayer<Content: View>: View {
 
     func commit<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
                                          layout: ViewLayoutResult, environment: EnvironmentValues, backend: Backend) {
-        let storage = children as! DesktopPlotLayerChildren<Content>
+        let storage = children.requiring(DesktopPlotLayerChildren<Content>.self)
         let views = content()
         while storage.nodes.count > views.count {
             backend.remove(childAt: storage.nodes.count - 1, from: widget)

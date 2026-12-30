@@ -136,7 +136,8 @@ struct FleetReportPortablePDF {
             hex.append(hexAlphabet[Int(byte >> 4)])
             hex.append(hexAlphabet[Int(byte & 15)])
         }
-        return "BT /F\(bold ? 2 : 1) \(size) Tf 40 \(y) Td <\(String(decoding: hex, as: UTF8.self))> Tj ET\n"
+        let encoded = String(bytes: hex, encoding: .utf8) ?? ""
+        return "BT /F\(bold ? 2 : 1) \(size) Tf 40 \(y) Td <\(encoded)> Tj ET\n"
     }
 }
 #endif

@@ -1,12 +1,13 @@
 #if HASHFLEET_DESKTOP_ADAPTER
 #if os(Windows)
-@_spi(Backends) import SwiftCrossUI
-import class WinUI.Window
-#else
+@_spi(Backends)
+#endif
 import SwiftCrossUI
+#if os(Windows)
+import class WinUI.Window
+#endif
 #if os(macOS)
 import AppKit
-#endif
 #endif
 
 typealias DesktopDashboardWelcomeSheet = FleetDashboardWelcomeSheet

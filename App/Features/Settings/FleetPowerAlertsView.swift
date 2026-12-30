@@ -9,7 +9,7 @@ struct FleetPowerAlertsView: View {
     let devices: [MinerDevice]
     let preferences: FleetPowerAlertPreferences
     var isDemo = false
-    var onOpenMiner: ((MinerDevice) -> Void)? = nil
+    var onOpenMiner: ((MinerDevice) -> Void)?
 
     var body: some View {
         FleetSettingsForm(minimumRows: 1) {

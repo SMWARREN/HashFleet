@@ -50,7 +50,7 @@ struct DesktopSettingsValue: View {
 struct DesktopDisclosure<Content: View>: View {
     let title: String
     let identifier: String
-    var help: String? = nil
+    var help: String?
     @ViewBuilder let content: () -> Content
     @State private var expanded = false
 

@@ -53,6 +53,12 @@ struct DesktopSidebarTileGlyph: Shape {
                 .addLine(to: p(1.4, 10.5)).addLine(to: p(10.6, 10.5)).addLine(to: p(7, 4.4))
                 .addLine(to: p(7, 1)).move(to: p(3.6, 7.2)).addLine(to: p(8.4, 7.2))
         case "slider.horizontal.3": DesktopOverviewGlyph(kind: .controls).path(in: bounds)
+        default: detailPath(point: p, radius: r)
+        }
+    }
+
+    private func detailPath(point p: (Double, Double) -> SIMD2<Double>, radius r: (Double) -> Double) -> Path {
+        switch symbol {
         case "gauge.with.needle", "speedometer":
             Path().addCircle(center: p(6, 6), radius: r(5.1))
                 .move(to: p(5.1, 6.9)).addLine(to: p(8.5, 3.6))

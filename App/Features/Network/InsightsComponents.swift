@@ -86,7 +86,10 @@ struct InsightsSourceCard<Value: Sendable, Content: View>: View {
             } else {
 #if HASHFLEET_DESKTOP_ADAPTER
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(result.error != nil || result.value == nil ? "Failed attempt · " : (ChainObservation.isFresh(result, now: now) ? "" : "Stale · "))Fetched \(result.fetchedAt.formatted(date: .abbreviated, time: .standard))")
+                    let statusPrefix = result.error != nil || result.value == nil
+                        ? "Failed attempt · "
+                        : (ChainObservation.isFresh(result, now: now) ? "" : "Stale · ")
+                    Text("\(statusPrefix)Fetched \(result.fetchedAt.formatted(date: .abbreviated, time: .standard))")
                         .fleetFont(.caption).foregroundColor(FleetTheme.secondary)
                     NetworkDesktopSourceLink(label: "Source: \(result.sourceURL.host ?? "Public API")",
                                              source: result.sourceURL.absoluteString)

@@ -12,7 +12,7 @@ struct MinerTemperatureAlertSettingsView: View {
     let isDemo: Bool
     let allowsPreferenceChanges: Bool
     let canSave: (@MainActor @Sendable () -> Bool)?
-    var onCancel: (@MainActor @Sendable () -> Void)? = nil
+    var onCancel: (@MainActor @Sendable () -> Void)?
 
     init(
         device: MinerDevice, preferences: FleetTemperatureAlertPreferences,

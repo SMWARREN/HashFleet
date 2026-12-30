@@ -26,7 +26,10 @@ def check_dashboard(root: Path) -> list[str]:
         errors.append("The actual Fleet sidebar must use the shared scroll and footer shell")
 
     dashboard = (root / "App/Features/Dashboard/DashboardView.swift").read_text()
-    toolbar = dashboard.split("private var dashboardToolbar:", 1)[1].split(
+    if not re.search(r"\.toolbar\s*\{[^}]*\bdashboardToolbar\b", dashboard):
+        errors.append("The actual dashboard must mount its native toolbar")
+    toolbar_source = (root / "App/Features/Dashboard/DashboardView+Toolbar.swift").read_text()
+    toolbar = toolbar_source.split("var dashboardToolbar:", 1)[1].split(
         "private var settingsToolbarIcon:", 1
     )[0]
     if re.search(r"\.fleetDesignedMenu\(\)\s*\.fleetToolbarMenu\(\)", toolbar):
@@ -66,7 +69,7 @@ def check_branding(root: Path) -> list[str]:
 
 def check_miner_detail(root: Path) -> list[str]:
     errors: list[str] = []
-    detail = (root / "App/Features/Miner/MinerDetailView.swift").read_text()
+    detail = (root / "App/Features/Miner/MinerDetailView+Mobile.swift").read_text()
     actions = (root / "App/Features/Miner/MinerDetailView+QuickActions.swift").read_text()
     if "NavigationLink(value: endpoint)" not in actions:
         errors.append("Measured miner action cards must navigate by value, not build review destinations inside their labels")

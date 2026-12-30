@@ -69,7 +69,7 @@ struct FleetMilestonesCard: View {
     let isDemo: Bool
     let openAchievements: () -> Void
     #if HASHFLEET_DESKTOP_ADAPTER
-    var database: MinerTelemetryDatabase? = nil
+    var database: MinerTelemetryDatabase?
     #endif
 
     @State private var dbBlockCount: Int = 0
@@ -157,13 +157,13 @@ struct FleetMilestonesCard: View {
             }
 
             // Navigation button to full Achievements timeline
-            Button(action: { openAchievements() }) {
+            Button(action: { openAchievements() }, label: {
                 #if HASHFLEET_DESKTOP_ADAPTER
                 DesktopMeasuredControlLabel { achievementsLabel(hasBlocks: effectiveBlockCount > 0) }
                 #else
                 achievementsLabel(hasBlocks: effectiveBlockCount > 0)
                 #endif
-            }
+            })
             #if HASHFLEET_DESKTOP_ADAPTER
             .desktopMilestonesActionAccessibility(
                 title: effectiveBlockCount > 0 ? "View all achievements and block proof" : "View achievements and best shares",

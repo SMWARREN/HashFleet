@@ -9,7 +9,7 @@ struct FleetTemperatureAlertsView: View {
     let devices: [MinerDevice]
     let preferences: FleetTemperatureAlertPreferences
     var isDemo = false
-    var onOpenMiner: ((MinerDevice) -> Void)? = nil
+    var onOpenMiner: ((MinerDevice) -> Void)?
 
     var body: some View {
         FleetSettingsForm(minimumRows: 1) {

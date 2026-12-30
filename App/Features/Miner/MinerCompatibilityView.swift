@@ -24,8 +24,8 @@ struct MinerCompatibilityView: View {
     @Bindable var store: FleetStore
     var insights: MiningInsightsStore?
     #if HASHFLEET_DESKTOP_ADAPTER
-    var canRunCheck: (@MainActor @Sendable () -> Bool)? = nil
-    var readClient: MinerAPIClient? = nil
+    var canRunCheck: (@MainActor @Sendable () -> Bool)?
+    var readClient: MinerAPIClient?
     @State private var isMounted = false
     @State private var checkTask: Task<Void, Never>?
     #else

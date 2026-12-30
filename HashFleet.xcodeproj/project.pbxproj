@@ -50,8 +50,10 @@
 		08FF7E46E5F086DEBDE2900D /* FleetSidebarSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD0E52156F6A500F6D219AF /* FleetSidebarSections.swift */; };
 		09B90DFDD84AF00708D63C30 /* FleetDashboardPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F1D060EF43F3A5B7354FC4 /* FleetDashboardPresentation.swift */; };
 		09D4166B2EB173E0099E92BC /* MinerDetailReadOnlySections.swift in Sources */ = {isa = PBXBuildFile; fileRef = C54D0FB1A691B24EEA39DFEF /* MinerDetailReadOnlySections.swift */; };
+		09EAD744063C732B4985737D /* MinerEndpointCatalogView+ReadPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ACBB384CF264B80BC1EE8E1 /* MinerEndpointCatalogView+ReadPage.swift */; };
 		0A02943DA0E9E3A3E0BED02A /* NumberFirstPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91E77024E3DBA4B31767819F /* NumberFirstPreview.swift */; };
 		0A115FAD52C0206BABC528CF /* FleetSidebarIconTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F624443AA96DDFA9CC7396AE /* FleetSidebarIconTile.swift */; };
+		0A239D5B67B514CA619942E7 /* MinerHarloToolsPage+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F297465351DBFBD407400F /* MinerHarloToolsPage+Actions.swift */; };
 		0A906D6262E2EBC2F0FE035B /* FleetWidgetRefreshButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD79993EB11E69CF0139067 /* FleetWidgetRefreshButton.swift */; };
 		0AAD88521EEB6086DD203141 /* HashFleetNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D7A0828F8A781CEA68B1BF59 /* HashFleetNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0ACFE156BDB7320BA8462E3C /* FleetChangeEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B609B07AFB60BF0AE5A5E80 /* FleetChangeEffects.swift */; };
@@ -65,8 +67,10 @@
 		0C1DF55C6306F6EC02D1E6E0 /* CompactDashboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F491690145C724BDA77773A /* CompactDashboardUITests.swift */; };
 		0CA7B2992E556F7426E33940 /* FleetSidebarControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD70C30DE46BAF089E35CB8D /* FleetSidebarControls.swift */; };
 		0D11AC9E0B677112BB947FFE /* FleetHeroCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEF6FBC371ED01645311C087 /* FleetHeroCard.swift */; };
+		0D4E94099D476051841AB5C7 /* FleetHistoryDisplayCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9397218BB6322A75E0C4BAF /* FleetHistoryDisplayCache.swift */; };
 		0D5103716D342427A0490A6C /* MinerTuningPoolDraftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD25148DD18D2D629643733C /* MinerTuningPoolDraftTests.swift */; };
 		0D6F5CA29994407E70707DC8 /* MonitoringSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 044AB88886C95701EE390CC7 /* MonitoringSettingsView.swift */; };
+		0D808320BC0BA5184F9A541D /* MinerDiagnosticsView+Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4385458A811C609F8FDB4C5 /* MinerDiagnosticsView+Connection.swift */; };
 		0D9E295D53A979DB2126CE8B /* FleetEnergyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5F8889494F6853529769BF /* FleetEnergyTests.swift */; };
 		0DB61E9A6EF526F23E59F870 /* MinerTuningOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31EEE66EA371B6220E7C1AE /* MinerTuningOverview.swift */; };
 		0DE66C3B05524FC018221F22 /* CompactDashboardUITests+Ticker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E60BC5DA3AFD2AE875BCBAE /* CompactDashboardUITests+Ticker.swift */; };
@@ -117,6 +121,7 @@
 		170465B00FF015519A5792F6 /* FleetWelcomeLighting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3430349A3F46C0B6114E31FA /* FleetWelcomeLighting.swift */; };
 		171167123B187F2F8C6620E5 /* MonitoringLiveActivitySettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50A1F0C93828FAEA30983AE /* MonitoringLiveActivitySettingsPage.swift */; };
 		1740E537E619F3BBAE92F162 /* FleetEnergyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FF1502C004B3740D24A7EB /* FleetEnergyView.swift */; };
+		17859AE94ADC068EDE09157F /* MinerOverviewCard+Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA042644F599F88293CFAC65 /* MinerOverviewCard+Rows.swift */; };
 		17EEAB1D379628D940CC0B6E /* StoredHistoryPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAC915718F8E185197C5B16D /* StoredHistoryPresentationTests.swift */; };
 		180734C3A41B9C83A2A5D5EE /* DeveloperSupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3793767BD2578C6E877ED549 /* DeveloperSupportView.swift */; };
 		18363B9E61B3A4479463EB4F /* FleetReportCSVTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BEAEE3ED3EDEA00E4AEB62C /* FleetReportCSVTests.swift */; };
@@ -124,6 +129,7 @@
 		18930021061D7DD54E44063E /* FleetNotificationSettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26B0AE62DF51070B10EFCA08 /* FleetNotificationSettingsModel.swift */; };
 		18B6E53DFD98169A606AA1C2 /* FleetDesktopPresentationUITests+IPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACB44B625DF134FB8A898D40 /* FleetDesktopPresentationUITests+IPad.swift */; };
 		194DED8E1A87987CE0AB48AA /* FleetHistoryCard+Header.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8376D8A476F8E547DB0F5BAF /* FleetHistoryCard+Header.swift */; };
+		19DD5742DDC1191CE344C3FE /* PoolStatsHubView+Content.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2209655AF40D318E8DE7EDF8 /* PoolStatsHubView+Content.swift */; };
 		19F625504081C1F438610637 /* FleetWelcomeHardwareGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 166733B5E675AEA13AAC2231 /* FleetWelcomeHardwareGuide.swift */; };
 		1A0D42266C740DB85EC53342 /* FleetDashboardPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0BFFD8789777DCE8D5795E /* FleetDashboardPresentationTests.swift */; };
 		1A2FAC4B9015887EBC46A716 /* MinerSettingsView+Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01EE1ADFB26EDCA76B6E132 /* MinerSettingsView+Cards.swift */; };
@@ -149,6 +155,7 @@
 		1E1C3BA20DDA86B7D0C7E974 /* FleetNotificationWindowHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D8E964C06F2D23ABA67FB5 /* FleetNotificationWindowHost.swift */; };
 		1E2D82DFC8EE4276B287C427 /* FleetWatchSettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69B0B792DF6649270151DB8 /* FleetWatchSettingsUITests.swift */; };
 		1E3F4CE869ECA75F270BF3E0 /* FleetEnergyHistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB5A354984A1067D163CE69 /* FleetEnergyHistoryChart.swift */; };
+		1E50C415498011C56194322B /* MinerOverviewCard+Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA042644F599F88293CFAC65 /* MinerOverviewCard+Rows.swift */; };
 		1EAF2814FBB000E513A674CA /* FleetHorizontalFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23393A0A6328DB86B3294CE5 /* FleetHorizontalFit.swift */; };
 		1EF925C616F40EF744FCA884 /* MiningInsightsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8BC880D45AEA9696C636F01 /* MiningInsightsStoreTests.swift */; };
 		1F2422DF86851B425D332C8B /* FleetNotificationHitRegions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89CD5827E4A9DDB3659B6DF9 /* FleetNotificationHitRegions.swift */; };
@@ -158,6 +165,7 @@
 		1FD12DFFE192D7ED2965AC52 /* MinerDisplayName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4899417034D16E700E7FEB6D /* MinerDisplayName.swift */; };
 		1FE06446ED2AF33CE744375E /* FleetReportTemporaryFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 169048A848FEA96E0BE5AC4B /* FleetReportTemporaryFileTests.swift */; };
 		1FEB22F3EE37CB43F9F9DCDC /* MinerTemperatureAlertSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0940564902764271357EF9 /* MinerTemperatureAlertSettingsView.swift */; };
+		2001A057DFE775E6A538F378 /* MinerEssentialsPoolsView+Review.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C9DD8AEB5514BFEA14FB0B /* MinerEssentialsPoolsView+Review.swift */; };
 		203D534FD8041F3083A9DF72 /* FleetActivityRefreshHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43371479044BC9288762919A /* FleetActivityRefreshHandoff.swift */; };
 		20D06AC2163EC176AB448527 /* FleetStatusTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE07FEC1AA69658FF20BC8E8 /* FleetStatusTicker.swift */; };
 		20D3843B95471E28EA980328 /* FleetMinerEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F1BB094C325493E4DEF82A /* FleetMinerEntity.swift */; };
@@ -168,6 +176,8 @@
 		21B8CA48716F09741E93EEB8 /* FleetGlancePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C843CAF1CA70A5CE6E6A9FD7 /* FleetGlancePresentation.swift */; };
 		21C9FCCAF5530C8A3963272E /* FirmwareTelemetrySparklineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 633A7DE2FC162EBDA2A5462C /* FirmwareTelemetrySparklineTests.swift */; };
 		221260AE15797C3B6961DE35 /* FleetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BAE44F82629CB0F93CEFDC9 /* FleetSummaryView.swift */; };
+		2238703EA7A00A14C21B3091 /* FleetTelemetryBatchFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAF1E73C6CAC3F4A3F08F411 /* FleetTelemetryBatchFetcher.swift */; };
+		226F1663BAA53B854A573389 /* FleetSidebarView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDD358A7BB035278D2DBA22 /* FleetSidebarView+Sections.swift */; };
 		22838D765EC496D01DEB7389 /* FleetDesktopBranding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E6E878B5828B1EDF5F08A9 /* FleetDesktopBranding.swift */; };
 		22956B8FB92ED14ADD90C888 /* FleetExternalURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A12B403032BEAE5C2F4BC5 /* FleetExternalURL.swift */; };
 		22A5388A4B22FBDA3AA8F700 /* NotificationAuthorizationGrantUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F916A9443023A25619260D2 /* NotificationAuthorizationGrantUITests.swift */; };
@@ -209,6 +219,7 @@
 		290AD9C52DA6EAE83EFDD81C /* FleetSocketLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BA4057409875B0011185B92 /* FleetSocketLifecycleTests.swift */; };
 		292C026DB6BDC869EF917EB3 /* FleetPersistenceBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426E046B862550888363EDE7 /* FleetPersistenceBoundaryTests.swift */; };
 		29323AF774CA860462A9BBD7 /* FleetStatusTickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3706BEEA13BC07D11E307A6E /* FleetStatusTickerTests.swift */; };
+		2943BA32014F1E4399E0F49B /* DashboardView+MinerSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6E385E6CBE2A8236D39CB8 /* DashboardView+MinerSection.swift */; };
 		29A5E6C3631DDC24C064A99D /* FleetStartupMaintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F344AE1FE88749E563413ADF /* FleetStartupMaintenance.swift */; };
 		29BB854635CCC16D90FAAF9C /* MinerOverviewCard+Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B0ACCC5FB256B5F20D7801 /* MinerOverviewCard+Metrics.swift */; };
 		29C1F1B8E29C513A4E1AB1C4 /* DashboardCardInteractionUITests+Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2DD1A6E2F7938A6A3EDCE48 /* DashboardCardInteractionUITests+Cards.swift */; };
@@ -227,16 +238,20 @@
 		2D2C4D5E4C4B40E24698528E /* MinerSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD490CDBDBE8AE16C7B7A99 /* MinerSafetyTests.swift */; };
 		2D39D50CFD3D821016BD3915 /* FleetReportBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353C9925EEC069C071B7EB45 /* FleetReportBoundaryTests.swift */; };
 		2D557C84F5D2895B10AEDCDD /* MinerCustomJSONRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A6C7AF733BDD445904FF54B /* MinerCustomJSONRoute.swift */; };
+		2D5DC59E29D905FE6E3321E2 /* MinerDetailView+ManagementSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C678B39C9AEF822140A6023F /* MinerDetailView+ManagementSheets.swift */; };
 		2D86009274EF1FC915D72FAE /* MinerEndpointView+Identify.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70208B41D1542BBC6D104CA8 /* MinerEndpointView+Identify.swift */; };
 		2E0861DA8F27F3A6AE1BC5EF /* FleetDeviceCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC9F5AA2EE382D9287CF2D /* FleetDeviceCopy.swift */; };
 		2E1BB636682DB035667502FF /* FleetWidgetRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BF9BD9105BA2114286B90C /* FleetWidgetRefresh.swift */; };
 		2EDE5E90519DBA99078A4EE3 /* FleetNotificationHitRegions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89CD5827E4A9DDB3659B6DF9 /* FleetNotificationHitRegions.swift */; };
 		2EFF545F49E3252E518C5994 /* FleetAdaptiveLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FB2400770AA3B88CF0D637 /* FleetAdaptiveLayoutTests.swift */; };
 		2F0BDDD6A777ABB98BE6F11B /* FleetPreferencesMissingLastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 122592FA764E8F1DE71FC77B /* FleetPreferencesMissingLastTests.swift */; };
+		2FA914C845B5E4DD62FFBC6C /* MinerSettingsView+SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71FE4727733FAE075452444 /* MinerSettingsView+SettingsPages.swift */; };
 		2FD6F6DE398A6BE3C9975D6D /* FleetSoloOddsAssumptionsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25CD2082B0FED4C823022AF5 /* FleetSoloOddsAssumptionsSheet.swift */; };
 		2FD8755A9C4681F253DE5D76 /* FleetCelebrationQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB452A0C2137ACDB77B5EF0 /* FleetCelebrationQueue.swift */; };
 		30183CF22EBCE29F209F177D /* LucideIconHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0D2B584268AEE5054BE6C3 /* LucideIconHelper.swift */; };
 		3036757755551FB1C3E05F2F /* DashboardView+FleetTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473C0C5E3B7C9282B61F49FB /* DashboardView+FleetTools.swift */; };
+		30A7E2220FA3AA97B053ED81 /* FleetReportView+Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA4F79E1EB59FDD95DF4607 /* FleetReportView+Export.swift */; };
+		30B35E50AA73CFB900976985 /* MinerTuningSessionView+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F9CCA05182F708645E4FE8 /* MinerTuningSessionView+Session.swift */; };
 		30E0A58B248391287B67E7F6 /* MinerTemperatureAlertSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0940564902764271357EF9 /* MinerTemperatureAlertSettingsView.swift */; };
 		30E791D5FBB8D734EB9ACE36 /* FleetDeviceCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC9F5AA2EE382D9287CF2D /* FleetDeviceCopy.swift */; };
 		30ECD69763CE140C1B368174 /* FleetDeviceCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A62AB2FBF71063ECB3B0C2C3 /* FleetDeviceCopyTests.swift */; };
@@ -245,6 +260,7 @@
 		3186F6B95EF4D209D6267FAE /* MinerCardInteractionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD4E799779BEE71376353AF /* MinerCardInteractionUITests.swift */; };
 		319FB24430D9DD5A260AD221 /* FleetChainModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EC16F2994567FA8CB298BEA /* FleetChainModels.swift */; };
 		31A3AC51C1881EA9BB90254C /* DemoFleet+PoolIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F2DAE1546F7644805B58D6B /* DemoFleet+PoolIcons.swift */; };
+		31D42E5B88A643B98A25FA93 /* DashboardView+Toolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B5688590CE4D3F2CB5126F /* DashboardView+Toolbar.swift */; };
 		3228196583B5687432E7A4D9 /* FleetHistorySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E37ED1AE4C0C6240D0762B8 /* FleetHistorySource.swift */; };
 		325872656BE20344AACB8D9E /* FleetReportTemporaryFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7049580B4071C8A4F561EF3F /* FleetReportTemporaryFile.swift */; };
 		3268A7B7F90D80886B977B3D /* FleetInAppAlertBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8283BEF4828E6B9EFF740472 /* FleetInAppAlertBanner.swift */; };
@@ -252,6 +268,7 @@
 		32A9E7663622CF2BE19A9023 /* FleetMinerDetailGridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DEE00711C6AA8DDB2AD94A /* FleetMinerDetailGridTests.swift */; };
 		32EEF02721330601867D71B4 /* MinerASICCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103A7C8F240CFC45D8A0CB34 /* MinerASICCountTests.swift */; };
 		3314DBB30AB692F80329E8A5 /* FleetNavigationContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21AAD1DAFF92AA691C838F66 /* FleetNavigationContext.swift */; };
+		33190F53AC226D6651FD978A /* FleetSidebarView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDD358A7BB035278D2DBA22 /* FleetSidebarView+Sections.swift */; };
 		332E30652B19906E3EB36AF5 /* FleetSensitiveValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 263A3AC50FA2D887027F8A6D /* FleetSensitiveValue.swift */; };
 		335EA96022025D18393E9F1B /* NativeHistoryPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50C861A4E56F007F0F73E5A /* NativeHistoryPresentationTests.swift */; };
 		33BD8CB463FB3827F6EE60FD /* FleetRemotePushCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B8F8286268A0A2D2719B915 /* FleetRemotePushCoordinator.swift */; };
@@ -262,6 +279,7 @@
 		34B3E3DEA7B35C0869BF40EC /* DashboardViewsEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 506757C23E587820E4E83C58 /* DashboardViewsEvaluationTests.swift */; };
 		34EC4EA5DD3F7C4B0F19D7F7 /* FleetLockScreenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888360947AD76EB6C5F30094 /* FleetLockScreenWidgets.swift */; };
 		34F71FB4C990D0A4F335869D /* FleetChartPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F9590A682A1FD5B7C844D00 /* FleetChartPalette.swift */; };
+		35040261E033501ACCBC1280 /* FleetReportView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7241EAEC7C6F87D9FD81051D /* FleetReportView+Sections.swift */; };
 		355A2359ADA9BA413CAD08C3 /* FleetRemoveAllMinersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9F0B7095E29E4ACBD1595D /* FleetRemoveAllMinersTests.swift */; };
 		356AA9DA1ED24CDEB7F8E2DB /* FleetHistoryCard+Legend.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FCC04CDC687BD6AA073EAE /* FleetHistoryCard+Legend.swift */; };
 		3588620300E29CB31E6C3696 /* WidgetActivityComponentCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E59BB0CD16633480D865EC /* WidgetActivityComponentCoverageTests.swift */; };
@@ -310,6 +328,7 @@
 		3D5B7E3E0FD85311F87CD4A3 /* FleetReportCSV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99619288A9B145C2A692212B /* FleetReportCSV.swift */; };
 		3D80B956A3B709CC032BA3DF /* NetworkInsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769A7D8E4EF8593222D885D8 /* NetworkInsightsView.swift */; };
 		3D9CB7283E725CAE4747845E /* FleetMonitoringBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 728A758835947FB6B83B96D4 /* FleetMonitoringBoundaryTests.swift */; };
+		3DBD8787ACDF9CC206B060A5 /* FleetReportView+Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA4F79E1EB59FDD95DF4607 /* FleetReportView+Export.swift */; };
 		3DF23391848BD1E5F9A7545E /* FleetMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C45B467B205748C1983E41 /* FleetMotion.swift */; };
 		3E314C6D85570F1C853BEAA3 /* FleetHeroCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEF6FBC371ED01645311C087 /* FleetHeroCard.swift */; };
 		3E3A402CB091F5C630E3BFB4 /* FleetOverviewSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = F371B14D55E9697FFF3DA810 /* FleetOverviewSections.swift */; };
@@ -336,6 +355,7 @@
 		41DDDED0D4C058465FA3DAC1 /* MiningDifficultyFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1D3ED7F99A4767ABE9159D /* MiningDifficultyFormat.swift */; };
 		4236656CA6D39D48FDEE7DD6 /* MinerPowerAlertSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC7FA45557A4362B147B9091 /* MinerPowerAlertSettingsView.swift */; };
 		4288CE934B11DC2BAFB148BE /* MonitoringSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 044AB88886C95701EE390CC7 /* MonitoringSettingsView.swift */; };
+		4288FB9E36E4FCD1C87AFD4E /* MonitoringSettingsView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5AC3C678C30E7A718795E8 /* MonitoringSettingsView+Sections.swift */; };
 		429D34E8DE10BFE24A461C79 /* MiningAchievementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB1EEB903DDBAE1C6AEB4FA8 /* MiningAchievementsView.swift */; };
 		42A6E6EBB0C824CF88AD3E96 /* FleetAnimatedIllustrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEBC1563ED073BB6412B0623 /* FleetAnimatedIllustrations.swift */; };
 		42F675A21C239F9C8C5AD569 /* MinerEndpointView+BufferedLogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486728AB9BDFDB9962A8AECB /* MinerEndpointView+BufferedLogs.swift */; };
@@ -344,6 +364,7 @@
 		439E58695B9F3C7616BA7BE9 /* FleetDemoIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B54EF8BA540F30C4A900A581 /* FleetDemoIsolationTests.swift */; };
 		43B4890D5EB8FCE9850E27C1 /* DashboardView+MinerDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC30B350F75ED1AD65813F /* DashboardView+MinerDisplay.swift */; };
 		44026D5D04FBF36B7F103EDF /* FleetChainCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E01F38EC557AF3203ADC2CC /* FleetChainCard.swift */; };
+		44078360F79A97D134F62D5D /* FleetSplitView+DesktopWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E558AB59054D0829F8CC7A /* FleetSplitView+DesktopWorkspace.swift */; };
 		442198AB1252077A0DF18E41 /* FleetPageCaptureUITests+ConsoleAndAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA709B39767EADF36F13174 /* FleetPageCaptureUITests+ConsoleAndAlerts.swift */; };
 		4428A8B5A0BA1A50EA3E7407 /* DashboardRenderingCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 419DC553C911E8B40FEA914B /* DashboardRenderingCoverageTests.swift */; };
 		442D66E4093D75EF91D4FE6F /* DeveloperTipJarSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6732ED7324E5209E71648617 /* DeveloperTipJarSection.swift */; };
@@ -351,6 +372,7 @@
 		44AD1B5FB974BA69DBB6654F /* XMRigControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08CAEB82E938D009403428F /* XMRigControlView.swift */; };
 		44CE9A71A5F92859E3ADD15C /* MiningInsightsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC44BE062A9DB1C15C24CE1E /* MiningInsightsStore.swift */; };
 		44DBEC604A9D351145D1BCB9 /* MiningSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85DCC90269439A54CC5DF98A /* MiningSetupTests.swift */; };
+		44F529B6F2F7CD5C1472F7A7 /* FleetHistoryCard+EmptyWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19490535E74DAEDD088E057B /* FleetHistoryCard+EmptyWindow.swift */; };
 		450E33F19632C2B475E91569 /* FleetMonitoringBoundaryTests+Fixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F06346C39E7E4846262E533A /* FleetMonitoringBoundaryTests+Fixtures.swift */; };
 		45510D9112B2327C172A32BE /* HashFleetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85F134CF484101C0DE99729 /* HashFleetApp.swift */; };
 		455805F690D95AAC7CC05143 /* FleetNotificationWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 678C126B037E07591B8521C1 /* FleetNotificationWindow.swift */; };
@@ -400,6 +422,7 @@
 		4D393283D0DD31CD64234329 /* FleetSidebarIconTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F624443AA96DDFA9CC7396AE /* FleetSidebarIconTile.swift */; };
 		4DBAB7AEE69D1C09966D190B /* FleetForegroundNotificationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29502F32D5723AF5EAF29F53 /* FleetForegroundNotificationUITests.swift */; };
 		4DE5F777EDB79EDF64D7F266 /* ConnectedPoolsStore+Fetching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C362B29E1A4FA14D4EEB67 /* ConnectedPoolsStore+Fetching.swift */; };
+		4E137C99BC7EC4A25FA81143 /* MinerEndpointCatalogView+ReadPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ACBB384CF264B80BC1EE8E1 /* MinerEndpointCatalogView+ReadPage.swift */; };
 		4E8107A542C5E103EFEAFC44 /* MinerDetailView+NumberFirst.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F611F405E862D06BC3A23C2 /* MinerDetailView+NumberFirst.swift */; };
 		4E8A7382807298237B385919 /* FleetPresentationReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 837FFD3D3D38DEF4C42ED02A /* FleetPresentationReset.swift */; };
 		4EF6C2C814E36F2DC6F5812C /* CKPoolLookupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C85559B0D1EDFB522429EEF0 /* CKPoolLookupView.swift */; };
@@ -413,6 +436,7 @@
 		50410EC7EDD6322C747B68CE /* NumberFirstPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91E77024E3DBA4B31767819F /* NumberFirstPreview.swift */; };
 		509E884CE1739702AA4DAFBF /* FleetRemotePushClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B0E5BB16C71DCC1908A188C /* FleetRemotePushClient.swift */; };
 		50B0F6EA74E496F588CB3BE1 /* WatchLauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FDB8A6B9A13945AD88BDB76 /* WatchLauncherView.swift */; };
+		50B9AA4BF6C4F0A47B37CB24 /* MinerDetailView+Mobile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B438B197D79222D7F2E1A40 /* MinerDetailView+Mobile.swift */; };
 		50CF100181BB4FA0732FB052 /* FleetHistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = C440C6B8F2592712C2C3AA0A /* FleetHistoryChart.swift */; };
 		50FCEFBD738D28E04280F23D /* DemoFleet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06D25F3B5B63977D40A82B2B /* DemoFleet.swift */; };
 		51076544E7FAFD0EA6783329 /* FleetHeaderArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A38B808A51D2D883DC5514 /* FleetHeaderArtwork.swift */; };
@@ -426,6 +450,7 @@
 		52D22F6A16AF9F268AAAB7F7 /* MinerFirmwareFamilyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FE2852E0BAEEC3B217FF28 /* MinerFirmwareFamilyTests.swift */; };
 		5317D7563C15C60403A79C1B /* FleetStatusTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E81CD420F7A8FB886C3D1D3 /* FleetStatusTransition.swift */; };
 		53357F0F0AC7FECE2B279510 /* FleetMonitoringBoundaryTests+Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F74C7CC492A1A1666CC45CC0 /* FleetMonitoringBoundaryTests+Recovery.swift */; };
+		53386288AB7ED642AEEA8A1C /* MonitoringSettingsView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5AC3C678C30E7A718795E8 /* MonitoringSettingsView+Sections.swift */; };
 		53B10FE5532A2215B905B8BD /* FleetDashboardTypeBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5106487BFF0C6939925FD314 /* FleetDashboardTypeBoundaryTests.swift */; };
 		53B48177B8A4242F60CEF778 /* AddMinerAndDashboardFixtureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DECC2687DB2711BA56B7A86 /* AddMinerAndDashboardFixtureTests.swift */; };
 		53E5F32A13E254DE2A2F0A57 /* MinerTuningGauges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 483EDF1FAFC50E7E645734AF /* MinerTuningGauges.swift */; };
@@ -439,8 +464,10 @@
 		557748524853EE5EC8878EDC /* MinerDiscoveryCgminerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5183F376ABED6B90546FFE1D /* MinerDiscoveryCgminerTests.swift */; };
 		55B0AE63AA9F09DB6A77B7DB /* FleetPerformanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4AE10A3696B8EE91879E1A /* FleetPerformanceMonitor.swift */; };
 		55C71F08F3E2A251BACD65B7 /* MinerEndpointView+MiningCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 968308AF4E2C2FDE883A2767 /* MinerEndpointView+MiningCommand.swift */; };
+		55EF80057393B38F7EB755C4 /* FleetBackupView+Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8D68E4D90FA21185C94251 /* FleetBackupView+Page.swift */; };
 		55F7D22A51AF8ED3E31FDB95 /* FleetPerformanceMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3F962CBD09A2D65216B5C8 /* FleetPerformanceMonitorTests.swift */; };
 		55FC87EB7B3CDCEFA390745D /* FleetWatchSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFA469CEC5D10AAD66554723 /* FleetWatchSettingsPage.swift */; };
+		56408737C7958D47268BA2E1 /* MinerDetailView+DesktopLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED20EA82ED17D9E8BC35C73A /* MinerDetailView+DesktopLinks.swift */; };
 		564FB72A77BDB1245609C83F /* HashFleetWatchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B05B5B505C6884A010F086EA /* HashFleetWatchWidget.swift */; };
 		565C29AD677AC991D0388AA6 /* MinerHarloCommandReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F536AED8F9588DFF221574C /* MinerHarloCommandReview.swift */; };
 		568689A29AFD9347BF44E618 /* MockedDashboardAndEndpointEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA483DAAF86250DA93AEF0C /* MockedDashboardAndEndpointEvaluationTests.swift */; };
@@ -494,6 +521,7 @@
 		5F2EA16C9DD011292F09D67F /* FleetWidgetRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BF9BD9105BA2114286B90C /* FleetWidgetRefresh.swift */; };
 		5F4AAAB33CDF597A80DA1BCE /* FleetPersistenceBoundaryTests+Restoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E64D7EB3970149A6DF1502F /* FleetPersistenceBoundaryTests+Restoration.swift */; };
 		5FA3AF15B92AE74EEEE5B72A /* FleetPagePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 655088E16CF9F183CD972C34 /* FleetPagePresentation.swift */; };
+		601430D245161F164F73EBE5 /* MinerHarloToolsPage+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F297465351DBFBD407400F /* MinerHarloToolsPage+Actions.swift */; };
 		605B8518D5D8C0E9FF450B54 /* MinerCoolingComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B22947459374FC08117A70 /* MinerCoolingComparison.swift */; };
 		6065DCCBE5137B9DDAE19EF6 /* FleetReportCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7857737DDA41506AC333CB7A /* FleetReportCaptureTests.swift */; };
 		60AAEEA43A4FAED36633BD87 /* MinerOverviewCard+Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B0ACCC5FB256B5F20D7801 /* MinerOverviewCard+Metrics.swift */; };
@@ -532,6 +560,8 @@
 		68BF703EDB599214ACF732BB /* MinerSettingsView+Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0500EFBBDFD623A8AA2A63F /* MinerSettingsView+Tools.swift */; };
 		6922885D4E89769CA0853203 /* LucideSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 079AC52DA125D52ADBDC5522 /* LucideSwift */; };
 		69B6AC34C09BE58233C6755E /* LoopbackMinerServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB221CFEACE02F1B3E7F071 /* LoopbackMinerServer.swift */; };
+		69C179FCD34AEB46D900F821 /* FleetSplitView+Routes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E60B76F71B73EF49153C53 /* FleetSplitView+Routes.swift */; };
+		6A3A923B6A8BF3BB20ED835A /* MinerFirmwareTelemetryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC1536248BCD02FEEECE777 /* MinerFirmwareTelemetryPage.swift */; };
 		6A8F24A4331D13914349FFBF /* MinerPageActionsEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917982CECBA8FC0ABB9275E7 /* MinerPageActionsEvaluationTests.swift */; };
 		6B36E99A6CD26488A4B41FDA /* MinerDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E48697F0281074F51479ADD2 /* MinerDiagnosticsTests.swift */; };
 		6B3CCF5BC5B73992429181A9 /* MinerTelemetryStateCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD618B32F80441584314552B /* MinerTelemetryStateCards.swift */; };
@@ -541,6 +571,7 @@
 		6C78F9FEEF9AE6275F78440C /* DashboardCardInteractionUITests+EasyTuning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CCD568000571AF41220D435 /* DashboardCardInteractionUITests+EasyTuning.swift */; };
 		6C7DE057BA8D2684355FCA49 /* WebPFrameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4DA4AA59D15FD07D25C667 /* WebPFrameStore.swift */; };
 		6D09540EDD2A3C6D7FA74F90 /* XMRigControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08CAEB82E938D009403428F /* XMRigControlView.swift */; };
+		6D96AC34DAB88648A281664A /* FleetSplitView+Routes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E60B76F71B73EF49153C53 /* FleetSplitView+Routes.swift */; };
 		6E0746EB2D4AB1C4731C65D6 /* DashboardView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47E90BA8CA783EFB697C33B /* DashboardView+Sections.swift */; };
 		6E2638106A49EFC4F469A72B /* FirmwareTelemetryHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D2F20BCEEEC605ACB57C539 /* FirmwareTelemetryHistoryTests.swift */; };
 		6E30CBFF51508BA243A574A6 /* FleetPageCaptureUITests+Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1145F25721D359AE65520B83 /* FleetPageCaptureUITests+Tools.swift */; };
@@ -567,8 +598,10 @@
 		73589BC3ED1791DAEDBE9FBA /* MinerEssentialsPoolsDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454A5D98495F43005753AE37 /* MinerEssentialsPoolsDraft.swift */; };
 		737A31422C3BD019EDD1F59E /* FleetStatusTickerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181CF4EAB9291F85AAE2D7A4 /* FleetStatusTickerModel.swift */; };
 		739B8F7FA250A5FDBEA0FB5E /* FleetStore+Devices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB492EA8EE8BDADA7EEE658 /* FleetStore+Devices.swift */; };
+		73B3A26A216F6464146703D9 /* MinerDetailView+ManagementSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C678B39C9AEF822140A6023F /* MinerDetailView+ManagementSheets.swift */; };
 		750426F7C9FC24B6940B375B /* MinerCustomJSONTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA04387A262F6EE408BEF0C /* MinerCustomJSONTests.swift */; };
 		7512FB8F422670B57B4815D0 /* FleetTabBarAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD45D62DB49046A23974E51 /* FleetTabBarAppearance.swift */; };
+		75342277D1B8553C0D95B00B /* MinerEssentialsPoolsView+Review.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C9DD8AEB5514BFEA14FB0B /* MinerEssentialsPoolsView+Review.swift */; };
 		7534D0C0EC41043FFCC2B383 /* FleetHistoryPlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288AF6C43BD6B623CCA9560F /* FleetHistoryPlot.swift */; };
 		753D5361C534CD153CB883F7 /* FleetWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED59896995EB8112EC60440 /* FleetWidget.swift */; };
 		755051B592F612E4BAA1922B /* HashFleetWidgetAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B33006725784A0C0B97049B3 /* HashFleetWidgetAssets.xcassets */; };
@@ -597,6 +630,7 @@
 		7959656F6C37F549064FC47D /* MinerSettingsReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125AACCBF338B3183F2934A5 /* MinerSettingsReview.swift */; };
 		795BE9A445A7A10EA03C5BA7 /* FleetSettingsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B3A613E0023FEA1AE5D598B /* FleetSettingsList.swift */; };
 		7981FF8EA72F3B22C9DA9C90 /* FleetWidgetSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81B5CAF44A3A5034B646C58 /* FleetWidgetSettingsPage.swift */; };
+		79BC1D0033044358C701D647 /* FleetHistoryCard+EmptyWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19490535E74DAEDD088E057B /* FleetHistoryCard+EmptyWindow.swift */; };
 		79D75500A24D53B04D4D4460 /* FleetGuidedSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4195E674EEF20E41651BA27 /* FleetGuidedSpotlight.swift */; };
 		7A12422B1D88E38CDF23DF69 /* MinerTuningApplyCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC14C57C93AC83D550510C1 /* MinerTuningApplyCoverageTests.swift */; };
 		7A34C90E18CBD4B7DAF1494E /* FleetWidgetRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BF9BD9105BA2114286B90C /* FleetWidgetRefresh.swift */; };
@@ -615,6 +649,7 @@
 		7C6854B4C823138DE9C6B451 /* MinerShareSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258DDE5C494252EEA392957C /* MinerShareSummary.swift */; };
 		7C890EE475403349C6A43D1E /* FleetBackupReviewSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB6A9883558CAA7DDC87ACC /* FleetBackupReviewSheets.swift */; };
 		7CC9485CA893B2B873E151FD /* FleetEnergyHistorySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73CF85FA4735684F2D94376C /* FleetEnergyHistorySection.swift */; };
+		7CE0D09FCD4FC2CDFC52306B /* FleetBackupView+Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8D68E4D90FA21185C94251 /* FleetBackupView+Page.swift */; };
 		7D64ECA5CBF8E639ADE6F4D0 /* WatchDiscoverySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20FC7E250FB4194D0199A306 /* WatchDiscoverySection.swift */; };
 		7D928349AD3AF82A57478A25 /* MinerTuningDraftBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C238CE0B33406058774CE619 /* MinerTuningDraftBoundaryTests.swift */; };
 		7DFB76625B3C0E44FD765B50 /* MinerLiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD1888058EA60BC5A4C186C6 /* MinerLiveView.swift */; };
@@ -639,16 +674,20 @@
 		8155575E80795116EA567DE9 /* FleetCelebrationQueueSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67556D67F3B90115EDC8B4D /* FleetCelebrationQueueSheet.swift */; };
 		8179E3B855101B9B3E1E094D /* FleetPagePresentationTypeBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A18E37CD4C129CFBA108DC02 /* FleetPagePresentationTypeBoundaryTests.swift */; };
 		819D54404E22A0F2B13B206D /* AddMinerEndpointValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86A9E02015CB822B3BBF2EF /* AddMinerEndpointValidation.swift */; };
+		81A8430A0A7614EEE50AA899 /* MinerSettingsView+FirmwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBAAF4B7349A6B68ED959528 /* MinerSettingsView+FirmwareUpdates.swift */; };
 		81ADD55A0C1D824468E16FC8 /* DeduplicateDevicesByMACFailureTests+Transfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C9368451E96C2A84D5E0E21 /* DeduplicateDevicesByMACFailureTests+Transfers.swift */; };
 		8212D702A0982BF04F773482 /* CadenceAccumulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 768D72C5A3DB63DD3398E386 /* CadenceAccumulator.swift */; };
 		821417B190D57ADFC8CBD01C /* FleetWidgetBrandMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47517D348388B2A23E97272 /* FleetWidgetBrandMark.swift */; };
 		821D5E7BA2F4C6F508FD7CD3 /* PoolStatsHubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6631BE7AF8CE04417C8AAAA /* PoolStatsHubTests.swift */; };
 		821F607F65B84EE27239DEA0 /* FleetNotificationRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC2FA364FF0198361D33F51C /* FleetNotificationRoute.swift */; };
+		82AF62CBD2D0222FC1AEE108 /* XMRigControlView+Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172B9DEA46CDA2AC88A8EFC1 /* XMRigControlView+Commands.swift */; };
 		82D3831DF825E94544A5BA64 /* PoolStatsHubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6631BE7AF8CE04417C8AAAA /* PoolStatsHubTests.swift */; };
 		831B2B5F71F76BCC31580D58 /* AnimatedWebPImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EEE3A445C34AEDDEBA72C9 /* AnimatedWebPImage.swift */; };
 		8358C656EA1D93DA3EE76D22 /* FleetWidgetRefreshLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F09FFA81970FEEEEFCF9AF16 /* FleetWidgetRefreshLifecycleTests.swift */; };
+		8385103E06CF7EB128F7412E /* NetworkInsightsView+BitcoinCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = B084CA4FBC7112B191A437F4 /* NetworkInsightsView+BitcoinCards.swift */; };
 		83995B6CCFDAE4B8A97CB343 /* FleetTourView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB1D985E58677A207417D28 /* FleetTourView.swift */; };
 		83A89746B0776691AC6FA10E /* FleetPoolsCard+Stats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58A40D634C81299A9C5485EE /* FleetPoolsCard+Stats.swift */; };
+		845CB32205FE40AA97DC1289 /* MinerFirmwareExtrasPage+Review.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDCBF25B1E4BBEED973B8750 /* MinerFirmwareExtrasPage+Review.swift */; };
 		84644E970E4AFAD099C29FFB /* FleetRemotePushCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B8F8286268A0A2D2719B915 /* FleetRemotePushCoordinator.swift */; };
 		849BE76B01AA87881C6D0FC2 /* FleetDailyEnergy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C9EA02C53A4E7A4EEDC56A /* FleetDailyEnergy.swift */; };
 		8534B722BAC3151917FE0FC7 /* MinerTuningPoolDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840DD12BF3A519CE64BEA88B /* MinerTuningPoolDraft.swift */; };
@@ -663,11 +702,14 @@
 		8656D3573829307A0CCE60C1 /* MinerLiveAndXMRigIsolationCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9142921630DCDF669B5542F /* MinerLiveAndXMRigIsolationCoverageTests.swift */; };
 		869B87F1AFFEF7C22DA86CBE /* CompactMinerWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 827B1159C2DF129AFFA2F1D9 /* CompactMinerWorkspaceTests.swift */; };
 		86A17C21159F1F777920702F /* FleetSystemIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DFE352402C1504B2346BB38 /* FleetSystemIntegrationTests.swift */; };
+		86C977008CB48D3D8CA588F3 /* MinerTuningSessionView+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F9CCA05182F708645E4FE8 /* MinerTuningSessionView+Session.swift */; };
 		86D06926A08EB7242AD75AB4 /* MinerCompatibilityView+ProbeStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96984B59F34BDC2DC4A7BDE8 /* MinerCompatibilityView+ProbeStatus.swift */; };
 		86EC69DAA96AB19BDDFBEA22 /* HashFleetWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E078EA346A36375B8449092F /* HashFleetWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		874C0A0C965FB71FEB45B7E3 /* ConnectedPoolsStore+Fetching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C362B29E1A4FA14D4EEB67 /* ConnectedPoolsStore+Fetching.swift */; };
 		8773708ED4EF428EE8E1DA9A /* FleetHistoryEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7765B9C330C445351FB00C5F /* FleetHistoryEvaluationTests.swift */; };
 		87D336C2288F80115CFF3C42 /* FleetMarqueeGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 363CD42439475361DD38333C /* FleetMarqueeGeometryTests.swift */; };
+		87DB3B79DD53162D83C1B4EB /* NetworkInsightsView+BitcoinCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = B084CA4FBC7112B191A437F4 /* NetworkInsightsView+BitcoinCards.swift */; };
+		87EEB0BF457A5D5EA2C04E8F /* FleetReportView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7241EAEC7C6F87D9FD81051D /* FleetReportView+Sections.swift */; };
 		87EF96D861598E89F8C31979 /* FleetThemePaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D56F8393D7A77D16CC6F94 /* FleetThemePaletteTests.swift */; };
 		881038D83FD3EBD46C56A921 /* FleetNotificationInboxEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2419B0BBC65BE02E5177AF38 /* FleetNotificationInboxEncodingTests.swift */; };
 		8827ABAFA7C5903C11532FEE /* FleetDeleteAllConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B1B8E5FE97928A06FD916AA /* FleetDeleteAllConfirmation.swift */; };
@@ -676,6 +718,7 @@
 		890A75C822E20B26E6861626 /* FleetAppleChartPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D991344D3172CE3E6F9EBD3C /* FleetAppleChartPresentation.swift */; };
 		891322A349296090C2BF9609 /* FleetBackgroundRefreshDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7969A19F1CC7987361E0DD3 /* FleetBackgroundRefreshDiagnostics.swift */; };
 		8927103DF8D9686B8D3D7C03 /* FleetMinerControlIntentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F53575A5F8E1923D09F3EB0 /* FleetMinerControlIntentTests.swift */; };
+		894BB9F046798259315A3A4A /* MinerSettingsView+SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71FE4727733FAE075452444 /* MinerSettingsView+SettingsPages.swift */; };
 		89C15B06348E36B73CA9C5A5 /* DashboardCardInteractionUITests+PreviewSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F9DC86878351CB8008F716C /* DashboardCardInteractionUITests+PreviewSettings.swift */; };
 		89D401075A2A2D7B92769C26 /* FleetSystemShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 978AFE5C8C32BE03E749B65D /* FleetSystemShortcuts.swift */; };
 		89E3AFBDB55D8F449D44441B /* FleetBackupModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47AB00DE29E75D71787A48D /* FleetBackupModels.swift */; };
@@ -709,6 +752,7 @@
 		8DFB67806D277F9B950A308E /* MiningDifficultyFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD74FF343B8D378A0E280FC /* MiningDifficultyFormatTests.swift */; };
 		8E2A4B1C2AF304FD86D3F945 /* FleetPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A8ABF9FFD3E3490FDD41D5 /* FleetPreferences.swift */; };
 		8E444376D97844C26232BC05 /* FleetReportFileExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8965B2CBCC1FE49BE79A660 /* FleetReportFileExport.swift */; };
+		8E46AE1521DA3464B77E3CC2 /* FleetSplitView+DesktopPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4002E4A9AA3B35EA57DE72EA /* FleetSplitView+DesktopPages.swift */; };
 		8E5B7D1F67BF6EE613A1F6EA /* HashFleetUITests+Theming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F8EE41C5D7A2CA89D2832EA /* HashFleetUITests+Theming.swift */; };
 		8E966BFEE2A46348B1362210 /* NetworkInsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769A7D8E4EF8593222D885D8 /* NetworkInsightsView.swift */; };
 		8EB3644616475AD1D1D1065E /* FleetPageCaptureUITests+DashboardCaptures.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1516787C35C750D9818F4CB /* FleetPageCaptureUITests+DashboardCaptures.swift */; };
@@ -721,6 +765,7 @@
 		907722120301B0D842DA5EEE /* FleetPresentationReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 837FFD3D3D38DEF4C42ED02A /* FleetPresentationReset.swift */; };
 		909A2827D407FC6C86C87E89 /* MinerTuningSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10196C5A0BDE36C0A843798 /* MinerTuningSessionView.swift */; };
 		90DC800CF98A86E22B2657A2 /* RealModeControlUITests+Pools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04980D4EB3F13EA76FD3900C /* RealModeControlUITests+Pools.swift */; };
+		912F8432052004E84B2793EC /* CKPoolLookupView+Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28978DEC46743FFABD02651 /* CKPoolLookupView+Result.swift */; };
 		915C1D5B24053EEC813F47BE /* MinerPoolsOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7720D67344F7901D938249DF /* MinerPoolsOverview.swift */; };
 		9162A3B0BB24E907290F8DCC /* MinerEndpointView+APIPreflight.swift in Sources */ = {isa = PBXBuildFile; fileRef = D97EAE2DBAA429FEF8B463FA /* MinerEndpointView+APIPreflight.swift */; };
 		91AA419D819500BB0786968D /* FleetChainCard+NetworkData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D25A6C6A7E28879547E9169 /* FleetChainCard+NetworkData.swift */; };
@@ -733,11 +778,13 @@
 		9285A663CD6F69F3C1048429 /* SettingsAndRoutingEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF49818F8CB44984FB6C3311 /* SettingsAndRoutingEvaluationTests.swift */; };
 		93882F62C3B8DACB1E76755B /* FirmwareTelemetryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E47B15FC312C3E18D59D7C /* FirmwareTelemetryView.swift */; };
 		93B36048B109049CB7196580 /* FleetAppRateFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D70DBBD680BBBFA1C22772 /* FleetAppRateFormattingTests.swift */; };
+		93EBE7EC61B91AF5115FEC1D /* PoolStatsHubView+Content.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2209655AF40D318E8DE7EDF8 /* PoolStatsHubView+Content.swift */; };
 		942967B565EB64005B08F2E5 /* MonitoringSettingsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4CC9F172C8AB24CC00AD12 /* MonitoringSettingsComponents.swift */; };
 		9429D8683AE4D0486ED49AF4 /* MinerDetailView+Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = C741D8D134FF28EB387E3B5B /* MinerDetailView+Metrics.swift */; };
 		9433EA8881B60387C972A70B /* FleetEnergyEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3B15288AFC8E74A8ED7ED46 /* FleetEnergyEstimate.swift */; };
 		9448BCB659C04DD799C63061 /* FleetStore+ApplePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5757F55C2E0E273836B206 /* FleetStore+ApplePresentation.swift */; };
 		94593ED4ABB6AC2BC7DF36CA /* InsightsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1BCB12FC59816F47E960D29 /* InsightsComponents.swift */; };
+		9482E80C1F63D6978C80054C /* FleetMenuBarSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1807FA892D869196389D22A /* FleetMenuBarSettingsSection.swift */; };
 		948AD446CE4BCF4394FC4B62 /* FleetGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8DDE068F02B1F400E74F2D8 /* FleetGlance.swift */; };
 		94EFFB446628F8E411AF0114 /* PoolShareHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BEF317AFA0AE1A66DE6BA77 /* PoolShareHistory.swift */; };
 		953894A0C6147A596413FC92 /* MinerCompatibilityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4AB97CE3EB47E6C6B3F5AE /* MinerCompatibilityView.swift */; };
@@ -769,9 +816,11 @@
 		9930C02BD7ECFA10369AFA49 /* FleetMacColumnPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABA6BD68FAF4F4D2D1057F2D /* FleetMacColumnPicker.swift */; };
 		99AD60D2B0D086FACEC9CDB1 /* FleetAdaptiveLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FB2400770AA3B88CF0D637 /* FleetAdaptiveLayoutTests.swift */; };
 		99C522F16D2B2885DDAFD13D /* FleetPersistenceBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426E046B862550888363EDE7 /* FleetPersistenceBoundaryTests.swift */; };
+		99CC5AEEFE9F6C9EC95C2CD5 /* FleetMenuBarSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1807FA892D869196389D22A /* FleetMenuBarSettingsSection.swift */; };
 		99EB908BB94678771F82321F /* MinerCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07918616993DD6040948097A /* MinerCredentialStore.swift */; };
 		9A273A653F99E30B783358C2 /* FleetHorizontalFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23393A0A6328DB86B3294CE5 /* FleetHorizontalFit.swift */; };
 		9A3435273B867013AA328CB8 /* FleetBalancedColumnsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00361BC43CE90BA0598B3F7 /* FleetBalancedColumnsLayoutTests.swift */; };
+		9A5E9E5B437F058EECA46CAB /* FleetChainCard+Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E7EF41D56E855FE73D75805 /* FleetChainCard+Rows.swift */; };
 		9A69CD1943EC0B62CD7E61CF /* FleetHistoryPageCacheMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD96CA7A0BEBF793A3E87B78 /* FleetHistoryPageCacheMetadataTests.swift */; };
 		9A78372C96BB959312BB90F4 /* MinerCredentialStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7192882BB1055E80484FF69E /* MinerCredentialStoreTests.swift */; };
 		9AA29ABAFDD19F42F3A9F4B6 /* MockedHeroCardReadingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936BB51851DCCE6EB7EDE22F /* MockedHeroCardReadingStateTests.swift */; };
@@ -780,7 +829,9 @@
 		9B228717D81E8C8EE6DE4E96 /* FleetPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A8ABF9FFD3E3490FDD41D5 /* FleetPreferences.swift */; };
 		9B24C6C7720C86D322E3AE43 /* FleetMinerFansImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A06D1F7300CBFEF1A5B08CD3 /* FleetMinerFansImage.swift */; };
 		9B720225496E96B295ABB83A /* MinerDiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99406A3D085F69306E6732DD /* MinerDiagnosticsView.swift */; };
+		9BD958B80B002C686CEF3A2C /* CKPoolLookupView+Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28978DEC46743FFABD02651 /* CKPoolLookupView+Result.swift */; };
 		9C007592F4658D01A7C17227 /* FleetActivityContentMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8AAA142366D0AD8DCFC276 /* FleetActivityContentMode.swift */; };
+		9C03DC7821A80B15985483BF /* MinerDetailView+DesktopLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED20EA82ED17D9E8BC35C73A /* MinerDetailView+DesktopLinks.swift */; };
 		9C22BFB65F2A1B7268A79592 /* FleetNativeNotificationStartupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D8DDAB630504231179D74E9 /* FleetNativeNotificationStartupTests.swift */; };
 		9C4F6420C05C3EDDA5DBAB98 /* PoolStatsHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CEC22C7CC2A02326C497FB2 /* PoolStatsHubView.swift */; };
 		9C7F310023D80CD804162775 /* MinerEndpointView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2F7078E0B68D7C7732F07FB /* MinerEndpointView+Sections.swift */; };
@@ -803,6 +854,7 @@
 		A002B0D8977BD5E335580D9B /* HarloToolsPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EB1454FE0B1CCEA1D0C6314 /* HarloToolsPresentation.swift */; };
 		A008F109B5077C8CB810E271 /* MinerSnapshotCacheEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315CAE4CB3C887233F87DDDB /* MinerSnapshotCacheEntry.swift */; };
 		A028C8277A06DB67FFAA3C02 /* FleetFirmwareTelemetryRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C50436968359302121F5C29F /* FleetFirmwareTelemetryRenderTests.swift */; };
+		A05D9F378C1F08967B95DB26 /* NetworkInsightsView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDC68C1EF3421E38C88FB41 /* NetworkInsightsView+Sections.swift */; };
 		A0821A06C593B8BB710F5C13 /* SWLightSweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60F09D7392A0B491FBC94A2C /* SWLightSweep.swift */; };
 		A08C8D251C0B26CA74809206 /* FleetNotificationWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1EFE4FEF194C2E354115046 /* FleetNotificationWindowTests.swift */; };
 		A0C48DDECE4342145DF399A4 /* MinerTuningEasyControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86E2DBA21A267FFE012108F8 /* MinerTuningEasyControls.swift */; };
@@ -841,6 +893,7 @@
 		A6D6D966D349056176E3F05A /* MiningDifficultyFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1D3ED7F99A4767ABE9159D /* MiningDifficultyFormat.swift */; };
 		A70230F5D1D35ED61A764EC2 /* MinerSettingsView+DirectSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00084EE881848E8EC1BBBDCE /* MinerSettingsView+DirectSave.swift */; };
 		A70293E8DA9C4B730BD88857 /* NetworkInsightsView+Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5811C8346137D9AD79D68C /* NetworkInsightsView+Cards.swift */; };
+		A70587696431851DF1FE6AAA /* NetworkInsightsView+Introduction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E45E60A6CDC12D78ACB57A /* NetworkInsightsView+Introduction.swift */; };
 		A709E82849C4CC10D875BF8C /* FleetDesktopPresentationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745E68281C21DE000CFEDB1A /* FleetDesktopPresentationUITests.swift */; };
 		A769E7E29AB864173C8D36C7 /* MinerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20542188357C0F8A9912746 /* MinerSettingsView.swift */; };
 		A8056793B4BFC1246978F0BB /* MinerTuningPreviewDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = F119B9F34BAB62765CA09565 /* MinerTuningPreviewDraft.swift */; };
@@ -867,6 +920,7 @@
 		AC50C6FB934A9884CE3DB174 /* FleetWidgetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A009F739499DA6BA357C81 /* FleetWidgetTheme.swift */; };
 		ACC87102964FBF5EB22F0A62 /* FirmwareTelemetrySparkline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18DB4357BA6451A57C26208A /* FirmwareTelemetrySparkline.swift */; };
 		ACC872556D2A1DA9A625449F /* FleetWidgetModernizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493A7E4B835D74011A0A8E62 /* FleetWidgetModernizationTests.swift */; };
+		ACD2364D9487D41BF5F36230 /* XMRigControlView+Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172B9DEA46CDA2AC88A8EFC1 /* XMRigControlView+Commands.swift */; };
 		ACD93A80068A3E7A249AF08B /* PoolIconDemoTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5C35B0218BD59708D6CEBCC /* PoolIconDemoTile.swift */; };
 		ACF1A8863CFCDE8B0FC936E6 /* FleetGlancePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C843CAF1CA70A5CE6E6A9FD7 /* FleetGlancePresentation.swift */; };
 		AD0577104801CFD03B15BFD8 /* FleetBackgroundPublicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102978110B01B87C252F2607 /* FleetBackgroundPublicationTests.swift */; };
@@ -879,6 +933,7 @@
 		ADFC3EDE04FFF43F4D70FE96 /* FleetActivityPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EED8513526508BDED71384E /* FleetActivityPopup.swift */; };
 		AE0FEA1D11FDC077EEA739E3 /* FleetBackupCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA195D27573612099EECA1D /* FleetBackupCodec.swift */; };
 		AE480935FFDA2F4A6699D804 /* animated-webp-2frames.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6749F9B0101440C8FCAF836C /* animated-webp-2frames.webp */; };
+		AE9DDED11292F0E4EBE0A7C7 /* MinerFirmwareExtrasPage+Review.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDCBF25B1E4BBEED973B8750 /* MinerFirmwareExtrasPage+Review.swift */; };
 		AED1F00A87524992927C81ED /* ConnectedPoolsStore+Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D87EE21025CECD83FC71C54 /* ConnectedPoolsStore+Models.swift */; };
 		AEE7307FCC314B3758273FCB /* FleetWidgetSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81B5CAF44A3A5034B646C58 /* FleetWidgetSettingsPage.swift */; };
 		AF14A91A733FBFAB6590707A /* MinerDetailView+Telemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0898BD4EFE6994B690C8F91F /* MinerDetailView+Telemetry.swift */; };
@@ -894,6 +949,7 @@
 		B0DEC790276F8A3472F6E206 /* FleetCelebrationQueueFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81375A7769D6A01D5FB1D94A /* FleetCelebrationQueueFactory.swift */; };
 		B13B6742A792F8C1CC19E1D3 /* Hash Fleet Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = BFD104FF30C9AC297C1175ED /* Hash Fleet Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1709C24C831A11B250A747B /* AddMinerIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0286915E4D238F82C347DDAB /* AddMinerIntro.swift */; };
+		B1D4C74DEE369942FAC31E20 /* NetworkInsightsView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCDC68C1EF3421E38C88FB41 /* NetworkInsightsView+Sections.swift */; };
 		B1E2D623C6A6D4D48AF14356 /* FleetInAppAlertBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8283BEF4828E6B9EFF740472 /* FleetInAppAlertBanner.swift */; };
 		B22EE6EF7F9F6D23175A11F4 /* ConnectedPoolsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57D0DB31BB95FDAA78BA2A97 /* ConnectedPoolsStore.swift */; };
 		B22F3BADEC339BBC9371E12C /* FleetPageCaptureUITests+MinerUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB561E73ED249F2B5B51C3DB /* FleetPageCaptureUITests+MinerUtilities.swift */; };
@@ -913,6 +969,7 @@
 		B55AFAA1964769F84355A258 /* FleetNotificationDeliveryTests+Async.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5497116143343B8904BDFD8A /* FleetNotificationDeliveryTests+Async.swift */; };
 		B5629983807714F4DAEFCA84 /* FleetHistoryAggregation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6B4DDEB729366FA1B4F2AAD /* FleetHistoryAggregation.swift */; };
 		B5C39756543339945B6099D2 /* DeveloperTipJarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4DB56F15B0323E0E3FAC874 /* DeveloperTipJarService.swift */; };
+		B5FF153FD1605FE079C0952B /* MinerOverviewCard+DetailHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207B02BF0FE7BC1F45D36AF0 /* MinerOverviewCard+DetailHero.swift */; };
 		B610EE95E9816122B38448EC /* MinerCompatibilityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4AB97CE3EB47E6C6B3F5AE /* MinerCompatibilityView.swift */; };
 		B61A19BCC1D5E9188B015B44 /* TelemetryPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA8DD65484CC65213FDC3B44 /* TelemetryPresentationTests.swift */; };
 		B655A61B1728A0495C6427CB /* MiningInsightsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8BC880D45AEA9696C636F01 /* MiningInsightsStoreTests.swift */; };
@@ -932,6 +989,7 @@
 		B85531279A2D723DE001EABB /* FleetTemperatureAlertPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552DADB86273ACF86F6FA545 /* FleetTemperatureAlertPreferences.swift */; };
 		B89EB6075FD9D0B7E77288F7 /* ReadOnlyFeatureCoverageUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9206A7AC2F67C59B6884D8D /* ReadOnlyFeatureCoverageUITests.swift */; };
 		B8C3BE4A7295D8391B95D10E /* FleetOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A1877918833D83D2A770B8 /* FleetOnboardingView.swift */; };
+		B930EE772BFDCD9FD41E2425 /* PoolStatsHubView+Stats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0FCC07182D73BF9202CA63 /* PoolStatsHubView+Stats.swift */; };
 		B976B6ACA8A27AB60999D9D6 /* SettingsCoolingAccessibilityFixtureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6020DCC4DC75EFCB952BFA0 /* SettingsCoolingAccessibilityFixtureTests.swift */; };
 		B984CCE5A61BF8F82E063A25 /* FleetStatusTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E81CD420F7A8FB886C3D1D3 /* FleetStatusTransition.swift */; };
 		B9E09B75B31DCD1ED2510E14 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2E672B72104C20BA96124AB0 /* PrivacyInfo.xcprivacy */; };
@@ -955,6 +1013,7 @@
 		BC383EBD89173E40A6A090D3 /* MinerEndpointView+Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0FC0687C5AAC828681273A /* MinerEndpointView+Recovery.swift */; };
 		BC4BE7069ED5616348B34D9A /* FleetRemotePushModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C4BA813C35F93DB164B992 /* FleetRemotePushModels.swift */; };
 		BC6BDEE494635D4DD410AFAB /* FleetToolbarLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2980A79BEFFD7B7F02332AC7 /* FleetToolbarLocation.swift */; };
+		BCF480FB2567D1DECCD7FD6D /* MinerMiningContextRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 932FF8DBFF429DFC9A4D580C /* MinerMiningContextRow.swift */; };
 		BD2211A6E238C3B8E302D050 /* DeveloperTipJarSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6732ED7324E5209E71648617 /* DeveloperTipJarSection.swift */; };
 		BD3D5D79C7942D63F61FB3AB /* MinerCapabilitiesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC400EE7BECD7D8A114B506 /* MinerCapabilitiesStore.swift */; };
 		BD85075E4B715F3C20EC2248 /* FleetSidebarMinerSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FEB02F45FD84F7D185D009 /* FleetSidebarMinerSearch.swift */; };
@@ -965,6 +1024,7 @@
 		BEEB470A308307DA84489A7E /* FleetGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8DDE068F02B1F400E74F2D8 /* FleetGlance.swift */; };
 		BF85D3BF595CDF8B69E1A409 /* DashboardCardInteractionUITests+History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464285A6D1779E56CF7C2D71 /* DashboardCardInteractionUITests+History.swift */; };
 		BF9B42A259B8674D8B349715 /* FleetToolbarLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2980A79BEFFD7B7F02332AC7 /* FleetToolbarLocation.swift */; };
+		BFB8363DFA8AE47DB0EE74EE /* FleetHistoryDisplayCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9397218BB6322A75E0C4BAF /* FleetHistoryDisplayCache.swift */; };
 		C0042D8B1D19B271D9D28BFC /* MinerDetailRenderingCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3489DB7CAF39C4D4BDA8AFCA /* MinerDetailRenderingCoverageTests.swift */; };
 		C02FA36F5CA362E479E714CD /* FleetReportPortablePDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38815C67DCD02C22553AA2 /* FleetReportPortablePDF.swift */; };
 		C059D157E7EBF71F2B8DDDF4 /* DashboardView+WideLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDB1C1BDEF1E7BEAE2F70332 /* DashboardView+WideLayout.swift */; };
@@ -1017,6 +1077,7 @@
 		C8D7C2DC16A38A459DEF2237 /* MiningAchievementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB1EEB903DDBAE1C6AEB4FA8 /* MiningAchievementsView.swift */; };
 		C95FFBAEFFD9D06CF597B2AD /* FleetHistoryAggregationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FF73048766E9F79389EBDAF /* FleetHistoryAggregationTests.swift */; };
 		C9617242279A30CF02A408CA /* MinerTuningASICRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369E121F6883F73BB3964766 /* MinerTuningASICRail.swift */; };
+		C9D0B61D197BC59922690DC9 /* DashboardView+MinerSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6E385E6CBE2A8236D39CB8 /* DashboardView+MinerSection.swift */; };
 		C9E65F2F5EE7ED0F5B2587B6 /* FleetGuidedDemoSandboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58AB3176F3632070678D0E2 /* FleetGuidedDemoSandboxTests.swift */; };
 		C9EF146AD105C0CED01BBC87 /* ChainObservationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BDCA70795484615150D5B48 /* ChainObservationTests.swift */; };
 		CA698F8E69FCF97C2F6DE1EC /* PoolShareHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BEF317AFA0AE1A66DE6BA77 /* PoolShareHistory.swift */; };
@@ -1037,7 +1098,9 @@
 		CCDE1218D42EC8F62E7C3B08 /* FleetTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A5F24AE98AB3333FA4293F /* FleetTextRecognition.swift */; };
 		CCE9BCB2736E4E7A909F6DE7 /* FleetPoolsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36930818F53BAFD988091948 /* FleetPoolsCard.swift */; };
 		CCEC09160AB360F020149282 /* MinerWriteConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0C37F45896D0F4CD92664B /* MinerWriteConfirmation.swift */; };
+		CCED7E00768285C594E24E1E /* MinerFirmwareTelemetryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC1536248BCD02FEEECE777 /* MinerFirmwareTelemetryPage.swift */; };
 		CCF0FEA1196836312089625A /* FleetReportPDFPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746FB54D449CC01B46C1EE81 /* FleetReportPDFPreview.swift */; };
+		CCF1C8D028E4CD19CCABA27C /* PoolStatsHubView+Stats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0FCC07182D73BF9202CA63 /* PoolStatsHubView+Stats.swift */; };
 		CCF9A4DC587BDED8095C115F /* FleetActivityContentMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8AAA142366D0AD8DCFC276 /* FleetActivityContentMode.swift */; };
 		CD831CCB934ACBEFC3E07DE4 /* FleetBackupModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E47AB00DE29E75D71787A48D /* FleetBackupModels.swift */; };
 		CDAA150118B2D040F59579B3 /* MinerTuningDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7894C83C970A265A3A265214 /* MinerTuningDraft.swift */; };
@@ -1086,6 +1149,7 @@
 		D59EA0176F3EC5A41EF9D506 /* FleetHistoryRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4E9572101EC8E0FFFE10DC /* FleetHistoryRenderingTests.swift */; };
 		D5A6B29B2102DA1CC1245528 /* FleetHistoryMountedChurnTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2EB36412C8F2A8C21CB9080 /* FleetHistoryMountedChurnTests.swift */; };
 		D63983F91646FD4F34107E6D /* DemoFleet+PoolIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F2DAE1546F7644805B58D6B /* DemoFleet+PoolIcons.swift */; };
+		D65A56E72DA0DEF21EAE79B6 /* MinerSettingsView+FirmwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBAAF4B7349A6B68ED959528 /* MinerSettingsView+FirmwareUpdates.swift */; };
 		D684B9691A3B9088C19D328A /* LocalNetworkAuthorization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2973E0D6971BC0642035E58E /* LocalNetworkAuthorization.swift */; };
 		D68E2EA4BB76FB2D7BD82130 /* FleetPowerAlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079B38EB87CAFDD2997A163E /* FleetPowerAlertsView.swift */; };
 		D6AFCDC925AE420CEF16A38C /* DeveloperTipJarServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86D512B7A490562DC0D80042 /* DeveloperTipJarServiceTests.swift */; };
@@ -1157,6 +1221,7 @@
 		E09ABD32F687415592E94407 /* FleetMinerFansImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A06D1F7300CBFEF1A5B08CD3 /* FleetMinerFansImage.swift */; };
 		E0A9FB83B3FDF1271CAA7D85 /* FleetPerformanceMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B3F962CBD09A2D65216B5C8 /* FleetPerformanceMonitorTests.swift */; };
 		E0DEC56F07B21F95AC028EA6 /* AddMinerIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0286915E4D238F82C347DDAB /* AddMinerIntro.swift */; };
+		E0EE3CCC7C87A0ABBC165621 /* DashboardView+Toolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B5688590CE4D3F2CB5126F /* DashboardView+Toolbar.swift */; };
 		E0FE713E3B48BA987BCAE156 /* FleetGuidedDemoSandbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6670B98FD695D31DF1A7BF9A /* FleetGuidedDemoSandbox.swift */; };
 		E1AF00A925AC1A59CB1BD440 /* GuidanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7D3649117EC418EC771CDD /* GuidanceView.swift */; };
 		E1BCD0350344AC8D1CD5CBA3 /* MinerTuningApplySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1809B8A40CA0F91C8ECED69 /* MinerTuningApplySheet.swift */; };
@@ -1165,6 +1230,7 @@
 		E2C3CC24C456441E4ABA0E62 /* MinerSettingsView+Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01EE1ADFB26EDCA76B6E132 /* MinerSettingsView+Cards.swift */; };
 		E2CC6B50BD072357D46CAE37 /* MinerDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4233E1B8F8C0F6523BEFD8D1 /* MinerDetailView.swift */; };
 		E2DBD8FE3C2DDE7F1CFBC20A /* FleetActivityPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EED8513526508BDED71384E /* FleetActivityPopup.swift */; };
+		E3257B67B96BBAD3C2737496 /* FleetChainCard+Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E7EF41D56E855FE73D75805 /* FleetChainCard+Rows.swift */; };
 		E385BE9A898E274769EF18C1 /* FirmwareTelemetryHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34BDDE5E894D61CA530EFBA4 /* FirmwareTelemetryHistory.swift */; };
 		E3B2DA0D44EEB499C8F67F36 /* DeveloperSupportUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5114EA35025DF08B5B26DA3D /* DeveloperSupportUITests.swift */; };
 		E3BAE5D8C3AF5699B706973F /* FleetBestShareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D346544F27CF6D9B3453FFBE /* FleetBestShareTests.swift */; };
@@ -1181,6 +1247,7 @@
 		E6B6CEF8D8FAE3A90FCD05B7 /* MinerEssentialsPoolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 735BE088ADA9968C49937DC5 /* MinerEssentialsPoolTests.swift */; };
 		E6C9A3BF568CD69EE3637295 /* FleetMinerStatusBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B55C0B670F63574091C0B35 /* FleetMinerStatusBadge.swift */; };
 		E7BACFA2E506E4CADCA664A9 /* DeveloperSupportSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30AB16D4D4D8B406AD79D9CE /* DeveloperSupportSection.swift */; };
+		E7C1D0CDF44B70FFDE535854 /* MinerOverviewCard+DetailHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207B02BF0FE7BC1F45D36AF0 /* MinerOverviewCard+DetailHero.swift */; };
 		E7F4350FF8383EBF0F5CEC3E /* FleetOverviewPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57118244D7B6F1EDFF77FC6F /* FleetOverviewPrimitives.swift */; };
 		E81065D281095E6C09051F57 /* MinerEndpointCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854495FEB7E31AC68BAE89E6 /* MinerEndpointCatalogView.swift */; };
 		E84866A5122A81B136853352 /* MinerEndpointView+WiFiScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 266085FA526E3955D9FC81F6 /* MinerEndpointView+WiFiScan.swift */; };
@@ -1188,6 +1255,7 @@
 		E8BE6AEAA82D7E4075EFFA7C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F702F0B9680671A86D9D6224 /* Assets.xcassets */; };
 		E8C78B85E16A6D85E4D857EA /* FleetBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACE64C67F6A195FD22BE4057 /* FleetBackupView.swift */; };
 		E9287DA2FB4DCE616FF5A76C /* FleetNotificationRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC2FA364FF0198361D33F51C /* FleetNotificationRoute.swift */; };
+		E9306BD93BEAD7C829394EB4 /* FleetSplitView+DesktopWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E558AB59054D0829F8CC7A /* FleetSplitView+DesktopWorkspace.swift */; };
 		E942F80CD697710022D7CE48 /* MinerSettingsAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CA9998EAB946D6778EA5F93 /* MinerSettingsAccessTests.swift */; };
 		E9E31ED7B57BE5F22F4645AD /* MinerSettingsView+Hub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 098325BAC9CCA9FD5C6DB355 /* MinerSettingsView+Hub.swift */; };
 		EA5A36A3BA3B125B03655108 /* FleetStartupMaintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F344AE1FE88749E563413ADF /* FleetStartupMaintenance.swift */; };
@@ -1200,9 +1268,11 @@
 		EB0823239DB12286762F1DAF /* MinerSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FDCD130DA019455695980CC /* MinerSnapshot.swift */; };
 		EBE12E41CD22CB3258464A15 /* MinerTuningControlMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 436A3BF917152563D4A678DD /* MinerTuningControlMode.swift */; };
 		ECC24F0AAA99142D2C00C991 /* FleetPersistenceBoundaryTests+Restoration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E64D7EB3970149A6DF1502F /* FleetPersistenceBoundaryTests+Restoration.swift */; };
+		ECE0FD1A787B02A5CCCCA010 /* MinerDiagnosticsView+Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4385458A811C609F8FDB4C5 /* MinerDiagnosticsView+Connection.swift */; };
 		ECEC6A8325722C4231896EC9 /* TuningFixtureStateEvaluationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11054B5ABDDEACAA2C1F9AF /* TuningFixtureStateEvaluationTests.swift */; };
 		ECEDC584563E07EFC34A29B3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1A6B1152847540BC35704856 /* PrivacyInfo.xcprivacy */; };
 		ED12396EAF29676019CA6783 /* FleetEnergyHistoryChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB5A354984A1067D163CE69 /* FleetEnergyHistoryChart.swift */; };
+		ED49305910EC3357F670C362 /* FleetTelemetryBatchFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAF1E73C6CAC3F4A3F08F411 /* FleetTelemetryBatchFetcher.swift */; };
 		ED8204106E7DF6DA1883C59A /* FleetNumericMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DDF2A71B6268FAE4922BD1D /* FleetNumericMotionTests.swift */; };
 		EDC976DB5E1AFC5D9ABA9503 /* FirmwareTelemetrySparkline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18DB4357BA6451A57C26208A /* FirmwareTelemetrySparkline.swift */; };
 		EDCFE9E8FBDDE14986B42518 /* FleetDashboardPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F1D060EF43F3A5B7354FC4 /* FleetDashboardPresentation.swift */; };
@@ -1241,6 +1311,7 @@
 		F45ED218061C77F3E7631DE9 /* AddMinerDesktopControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = E135756203B3CB850E0A61C1 /* AddMinerDesktopControls.swift */; };
 		F462CE8E05947A64221F20EA /* FleetReportCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B39E6A15C2537E3348D67B /* FleetReportCapture.swift */; };
 		F4918DE378ECCE8CCE60CA0C /* FleetMacMenuNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A2DA3E2F7302A321B9BE776 /* FleetMacMenuNavigation.swift */; };
+		F4DDC22951634BB8AEFA5258 /* MinerMiningContextRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 932FF8DBFF429DFC9A4D580C /* MinerMiningContextRow.swift */; };
 		F53D6475344FA8A0FF981E76 /* MinerLoadingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0ADA53D1ABBA6DB3DAD9FB /* MinerLoadingPolicyTests.swift */; };
 		F620F49C5B569AEDB6134887 /* FleetLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5537516E109968135A41FE7A /* FleetLiveActivityWidget.swift */; };
 		F626F30822AA16A288942E70 /* MinerEndpointView+WiFiScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 266085FA526E3955D9FC81F6 /* MinerEndpointView+WiFiScan.swift */; };
@@ -1258,9 +1329,12 @@
 		F8857F1C7CBF0B29AFAB53C7 /* FleetChangeEffectsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134A859F599B5BA11DD0EEBE /* FleetChangeEffectsTests.swift */; };
 		F8BB5B5C25AF0D21EDE40AE4 /* FleetStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064049F0C002B7461916B5FC /* FleetStoreTests.swift */; };
 		F8CC9B4357FAFAC994C47D87 /* DashboardCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039A4E188458279BE49F55FD /* DashboardCards.swift */; };
+		F911918D814603A00F51C3EA /* NetworkInsightsView+Introduction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E45E60A6CDC12D78ACB57A /* NetworkInsightsView+Introduction.swift */; };
+		F92FD2A20DD49F743C6CFDD7 /* MinerDetailView+Mobile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B438B197D79222D7F2E1A40 /* MinerDetailView+Mobile.swift */; };
 		F9482F59F9A5D3A1596E840A /* FleetSplashMinerArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6518A7C26CB2F2381B686927 /* FleetSplashMinerArtwork.swift */; };
 		F96BC8F8A9A5F44580290058 /* MinerDetailView+NumberFirst.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F611F405E862D06BC3A23C2 /* MinerDetailView+NumberFirst.swift */; };
 		F96C0D67E432450A39419C63 /* FleetBackupCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA195D27573612099EECA1D /* FleetBackupCodec.swift */; };
+		F980DA518FEA6425061080A6 /* FleetSplitView+DesktopPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4002E4A9AA3B35EA57DE72EA /* FleetSplitView+DesktopPages.swift */; };
 		F9B4C46AB38C8644479949B1 /* MinerEndpointView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F670F2E4C6A93E26FD17576 /* MinerEndpointView.swift */; };
 		F9DB9C8E9A68B54A61589A5E /* FleetNotificationDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCBCB455D6463893675F72A1 /* FleetNotificationDelivery.swift */; };
 		F9DBA4E764E4C1BA093D9B06 /* FleetPreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81FDD5EB19F5207184DE636B /* FleetPreferencesView.swift */; };
@@ -1462,6 +1536,7 @@
 		0D91BD606F28F689D396DF18 /* DirectSaveEvaluationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectSaveEvaluationTests.swift; sourceTree = "<group>"; };
 		0DDF2A71B6268FAE4922BD1D /* FleetNumericMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNumericMotionTests.swift; sourceTree = "<group>"; };
 		0E01F38EC557AF3203ADC2CC /* FleetChainCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetChainCard.swift; sourceTree = "<group>"; };
+		0E0FCC07182D73BF9202CA63 /* PoolStatsHubView+Stats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PoolStatsHubView+Stats.swift"; sourceTree = "<group>"; };
 		0E9E5974D3EE85C8B7D8F344 /* FleetWidgetRefreshIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWidgetRefreshIntegrationTests.swift; sourceTree = "<group>"; };
 		0EB736834D8A972788C7422B /* DashboardCardInteractionUITests+Cockpit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardCardInteractionUITests+Cockpit.swift"; sourceTree = "<group>"; };
 		0FEFBDFEC26FE690EADBC647 /* CoverageBatchAEvaluationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverageBatchAEvaluationTests.swift; sourceTree = "<group>"; };
@@ -1486,11 +1561,13 @@
 		169048A848FEA96E0BE5AC4B /* FleetReportTemporaryFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportTemporaryFileTests.swift; sourceTree = "<group>"; };
 		16F74A082574B1C1F333D138 /* FleetMinerControlExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerControlExecutor.swift; sourceTree = "<group>"; };
 		171E2DDA56EBDE91FD6223BA /* ActivityPopupBestSharePreferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityPopupBestSharePreferenceTests.swift; sourceTree = "<group>"; };
+		172B9DEA46CDA2AC88A8EFC1 /* XMRigControlView+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "XMRigControlView+Commands.swift"; sourceTree = "<group>"; };
 		17475DA86F139215DB82BC4E /* FleetSystemFeatureBrandingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSystemFeatureBrandingTests.swift; sourceTree = "<group>"; };
 		17FD32CA752CB391090115FD /* SeededHistoryAlgorithmAndReviewedCoolingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeededHistoryAlgorithmAndReviewedCoolingTests.swift; sourceTree = "<group>"; };
 		181638763E52B0735432F515 /* FleetNativeFirmwareTelemetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeFirmwareTelemetryTests.swift; sourceTree = "<group>"; };
 		181CF4EAB9291F85AAE2D7A4 /* FleetStatusTickerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetStatusTickerModel.swift; sourceTree = "<group>"; };
 		18DB4357BA6451A57C26208A /* FirmwareTelemetrySparkline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareTelemetrySparkline.swift; sourceTree = "<group>"; };
+		19490535E74DAEDD088E057B /* FleetHistoryCard+EmptyWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetHistoryCard+EmptyWindow.swift"; sourceTree = "<group>"; };
 		19841B78D5A7C979C3CAA160 /* MinerDiagnosticsModel+Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDiagnosticsModel+Formatting.swift"; sourceTree = "<group>"; };
 		19A38B808A51D2D883DC5514 /* FleetHeaderArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHeaderArtwork.swift; sourceTree = "<group>"; };
 		1A6B1152847540BC35704856 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -1512,10 +1589,12 @@
 		20196995E0F91582985DD02E /* MinerTuningSessionCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningSessionCards.swift; sourceTree = "<group>"; };
 		2019A67841155A1050F5EE98 /* MinerEndpointView+DashboardStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+DashboardStatistics.swift"; sourceTree = "<group>"; };
 		20639039F3C96C8A8B84E377 /* FleetReportSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportSnapshotTests.swift; sourceTree = "<group>"; };
+		207B02BF0FE7BC1F45D36AF0 /* MinerOverviewCard+DetailHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerOverviewCard+DetailHero.swift"; sourceTree = "<group>"; };
 		20FC7E250FB4194D0199A306 /* WatchDiscoverySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDiscoverySection.swift; sourceTree = "<group>"; };
 		213B29085DB2DECEDBC6F66C /* FleetRoundedSurfaceSpacingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetRoundedSurfaceSpacingTests.swift; sourceTree = "<group>"; };
 		21AAD1DAFF92AA691C838F66 /* FleetNavigationContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNavigationContext.swift; sourceTree = "<group>"; };
 		21B4E6A42CB7D6CA65A46D0D /* MinerTuningSessionControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningSessionControls.swift; sourceTree = "<group>"; };
+		2209655AF40D318E8DE7EDF8 /* PoolStatsHubView+Content.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PoolStatsHubView+Content.swift"; sourceTree = "<group>"; };
 		23393A0A6328DB86B3294CE5 /* FleetHorizontalFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHorizontalFit.swift; sourceTree = "<group>"; };
 		2419B0BBC65BE02E5177AF38 /* FleetNotificationInboxEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNotificationInboxEncodingTests.swift; sourceTree = "<group>"; };
 		249F4A4801D77BD8EC591845 /* AddMinerDashboardFixtureBatchTwoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMinerDashboardFixtureBatchTwoTests.swift; sourceTree = "<group>"; };
@@ -1549,6 +1628,7 @@
 		2BA4057409875B0011185B92 /* FleetSocketLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSocketLifecycleTests.swift; sourceTree = "<group>"; };
 		2BE4BD4C1CCD51D638B37C3B /* FleetActivityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetActivityPresentation.swift; sourceTree = "<group>"; };
 		2CC3FADD8FF7D823BB15D3FA /* FleetMacNavigationState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMacNavigationState.swift; sourceTree = "<group>"; };
+		2D8D68E4D90FA21185C94251 /* FleetBackupView+Page.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetBackupView+Page.swift"; sourceTree = "<group>"; };
 		2DD0E52156F6A500F6D219AF /* FleetSidebarSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSidebarSections.swift; sourceTree = "<group>"; };
 		2DD1832B4C1B71516FEEDD5C /* FleetTelemetryMalformedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetTelemetryMalformedTests.swift; sourceTree = "<group>"; };
 		2DD79993EB11E69CF0139067 /* FleetWidgetRefreshButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWidgetRefreshButton.swift; sourceTree = "<group>"; };
@@ -1613,11 +1693,13 @@
 		3D87EE21025CECD83FC71C54 /* ConnectedPoolsStore+Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectedPoolsStore+Models.swift"; sourceTree = "<group>"; };
 		3D9084F69DCF7522F24CAC25 /* FleetWidgetAppearancePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWidgetAppearancePolicy.swift; sourceTree = "<group>"; };
 		3DFE352402C1504B2346BB38 /* FleetSystemIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSystemIntegrationTests.swift; sourceTree = "<group>"; };
+		3E7EF41D56E855FE73D75805 /* FleetChainCard+Rows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetChainCard+Rows.swift"; sourceTree = "<group>"; };
 		3EB1454FE0B1CCEA1D0C6314 /* HarloToolsPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarloToolsPresentation.swift; sourceTree = "<group>"; };
 		3F53575A5F8E1923D09F3EB0 /* FleetMinerControlIntentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerControlIntentTests.swift; sourceTree = "<group>"; };
 		3F536AED8F9588DFF221574C /* MinerHarloCommandReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerHarloCommandReview.swift; sourceTree = "<group>"; };
 		3FBB9AA7B295A871936775A3 /* FleetChartChurnTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetChartChurnTests.swift; sourceTree = "<group>"; };
 		3FDCD130DA019455695980CC /* MinerSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerSnapshot.swift; sourceTree = "<group>"; };
+		4002E4A9AA3B35EA57DE72EA /* FleetSplitView+DesktopPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetSplitView+DesktopPages.swift"; sourceTree = "<group>"; };
 		40CAA11995CA69666195EA82 /* MinerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerDetailView.swift; sourceTree = "<group>"; };
 		412F7E95D6F856C18F35667A /* FleetActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetActivityAttributes.swift; sourceTree = "<group>"; };
 		4166425DADA5EEFEE90044AC /* FleetDailyEnergyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetDailyEnergyTests.swift; sourceTree = "<group>"; };
@@ -1629,6 +1711,7 @@
 		4233E1B8F8C0F6523BEFD8D1 /* MinerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerDetailView.swift; sourceTree = "<group>"; };
 		423AAE7EF708E6B6CC654F10 /* HashFleetWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = HashFleetWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		426E046B862550888363EDE7 /* FleetPersistenceBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetPersistenceBoundaryTests.swift; sourceTree = "<group>"; };
+		42E60B76F71B73EF49153C53 /* FleetSplitView+Routes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetSplitView+Routes.swift"; sourceTree = "<group>"; };
 		43371479044BC9288762919A /* FleetActivityRefreshHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetActivityRefreshHandoff.swift; sourceTree = "<group>"; };
 		43465E54B1659E3229E96ABE /* FleetNativeDemoChainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeDemoChainTests.swift; sourceTree = "<group>"; };
 		43665A94CC5EB1107B541FF1 /* FleetControlWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetControlWidget.swift; sourceTree = "<group>"; };
@@ -1654,6 +1737,7 @@
 		494702E1C0230AEC1361C343 /* MinerEndpointView+UpdateSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+UpdateSettings.swift"; sourceTree = "<group>"; };
 		49B439FDB7BD69B2B1874CD8 /* FleetTextRecognitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetTextRecognitionTests.swift; sourceTree = "<group>"; };
 		4B3CE0DE55A013BA5A870CF1 /* WatchLaunchConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLaunchConfiguration.swift; sourceTree = "<group>"; };
+		4B438B197D79222D7F2E1A40 /* MinerDetailView+Mobile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+Mobile.swift"; sourceTree = "<group>"; };
 		4B4AB97CE3EB47E6C6B3F5AE /* MinerCompatibilityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerCompatibilityView.swift; sourceTree = "<group>"; };
 		4BB032BDF7F4DD4E5A5A833A /* MinerSettingsView+Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+Pages.swift"; sourceTree = "<group>"; };
 		4BB6CC51046D5F76960FFBEF /* MinerTuningReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningReviewTests.swift; sourceTree = "<group>"; };
@@ -1661,7 +1745,6 @@
 		4BEAEE3ED3EDEA00E4AEB62C /* FleetReportCSVTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportCSVTests.swift; sourceTree = "<group>"; };
 		4C51894B756BDEFD5AA59FE9 /* RealModeControlUITests+ReviewFlows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RealModeControlUITests+ReviewFlows.swift"; sourceTree = "<group>"; };
 		4C5C35F42C1B5F618A310E06 /* FleetTemperatureAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetTemperatureAlertTests.swift; sourceTree = "<group>"; };
-		4CD0A0BC2799CE35E215E598 /* hashfleet-windows-cli */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "hashfleet-windows-cli"; path = .; sourceTree = SOURCE_ROOT; };
 		4CDC3F93DC0982D2C3EC6C37 /* MinerReportedStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerReportedStateTests.swift; sourceTree = "<group>"; };
 		4D2376BEFB0D2217728DBF7B /* FleetNotificationTestDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNotificationTestDeliveryTests.swift; sourceTree = "<group>"; };
 		4DC00A71A91418EE877BEBE4 /* FleetHashrateShareTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHashrateShareTests.swift; sourceTree = "<group>"; };
@@ -1711,6 +1794,7 @@
 		5EAC6F58BBBDDF39AA3B3E46 /* FleetDemoPreferenceCheckpointTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetDemoPreferenceCheckpointTests.swift; sourceTree = "<group>"; };
 		5EFDB74BFDA363741FA8D648 /* MinerSwarmSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerSwarmSettingsTests.swift; sourceTree = "<group>"; };
 		5F41BBA60CB2F80A12636C25 /* DashboardView+Routing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+Routing.swift"; sourceTree = "<group>"; };
+		5FC1536248BCD02FEEECE777 /* MinerFirmwareTelemetryPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerFirmwareTelemetryPage.swift; sourceTree = "<group>"; };
 		5FCF01E5D9667322A02B5AA3 /* DeveloperSupportAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperSupportAvailability.swift; sourceTree = "<group>"; };
 		5FDB8A6B9A13945AD88BDB76 /* WatchLauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLauncherView.swift; sourceTree = "<group>"; };
 		608713666D49F5FC9718D2DD /* MiningSetupCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiningSetupCatalog.swift; sourceTree = "<group>"; };
@@ -1719,6 +1803,7 @@
 		61885EAC36B5669336AC8C76 /* FleetBackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetBackgroundRefresh.swift; sourceTree = "<group>"; };
 		61A270274BBA2848658F3366 /* FleetBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetBackupTests.swift; sourceTree = "<group>"; };
 		61A8C620D4CF58F0A4F6BAC0 /* LoopbackMinerHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackMinerHTTP.swift; sourceTree = "<group>"; };
+		61B5688590CE4D3F2CB5126F /* DashboardView+Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+Toolbar.swift"; sourceTree = "<group>"; };
 		62A6DAD2B2A56C7DCBA5AF36 /* DashboardCardInteractionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCardInteractionUITests.swift; sourceTree = "<group>"; };
 		62D9B287B6BC4DE63B623BB4 /* SeededPoolStatsHubTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeededPoolStatsHubTests.swift; sourceTree = "<group>"; };
 		62E6E0D83303EFAAD47C33BE /* FleetHardwareControlGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHardwareControlGate.swift; sourceTree = "<group>"; };
@@ -1738,12 +1823,15 @@
 		67BDE4E325AE85B93C972487 /* HashFleetUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashFleetUITests.swift; sourceTree = "<group>"; };
 		67C07F51C38C10C4145EB169 /* FleetActivityRefreshHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetActivityRefreshHandoffTests.swift; sourceTree = "<group>"; };
 		67DA0A204AA5B610E0218121 /* FleetNativeNumericMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeNumericMotionTests.swift; sourceTree = "<group>"; };
+		67E558AB59054D0829F8CC7A /* FleetSplitView+DesktopWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetSplitView+DesktopWorkspace.swift"; sourceTree = "<group>"; };
 		67EB2706433E7014EBB119C9 /* FleetPageCaptureUITests+LiveConsole.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+LiveConsole.swift"; sourceTree = "<group>"; };
 		67F43D07B829664B90D781C5 /* MinerTuningSessionView+Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerTuningSessionView+Formatting.swift"; sourceTree = "<group>"; };
 		67F47BD668FF62F9F5A9EB28 /* WatchLauncherEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLauncherEntry.swift; sourceTree = "<group>"; };
 		67FEB02F45FD84F7D185D009 /* FleetSidebarMinerSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSidebarMinerSearch.swift; sourceTree = "<group>"; };
 		6859FF8C08DE044E9B889CBF /* HashFleetStatusIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HashFleetStatusIcon.png; sourceTree = "<group>"; };
+		685C112D904DCBBFEDD55702 /* source */ = {isa = PBXFileReference; lastKnownFileType = folder; name = source; path = .; sourceTree = SOURCE_ROOT; };
 		687B84BF95B2FDC0D8329116 /* DashboardCardsAndLayoutEvaluationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCardsAndLayoutEvaluationTests.swift; sourceTree = "<group>"; };
+		68F9CCA05182F708645E4FE8 /* MinerTuningSessionView+Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerTuningSessionView+Session.swift"; sourceTree = "<group>"; };
 		690CFEDF824D067F89DA2B29 /* HashFleetMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashFleetMacApp.swift; sourceTree = "<group>"; };
 		69454F8A1B19163B73E61E71 /* FleetPageCaptureUITests+AppSettingsReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+AppSettingsReports.swift"; sourceTree = "<group>"; };
 		6973A2176A86D1DDFAAD2B81 /* MinerEssentialsPoolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerEssentialsPoolsView.swift; sourceTree = "<group>"; };
@@ -1766,6 +1854,7 @@
 		7129D7BB21D2F4975CCCEB30 /* FleetStore+Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetStore+Persistence.swift"; sourceTree = "<group>"; };
 		715DB00BE7E91C20DFDEF711 /* AnimatedWebPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedWebPTests.swift; sourceTree = "<group>"; };
 		7192882BB1055E80484FF69E /* MinerCredentialStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerCredentialStoreTests.swift; sourceTree = "<group>"; };
+		7241EAEC7C6F87D9FD81051D /* FleetReportView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetReportView+Sections.swift"; sourceTree = "<group>"; };
 		726E6A9971FDE426F6C40BAA /* FleetNativeAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeAssetTests.swift; sourceTree = "<group>"; };
 		728A758835947FB6B83B96D4 /* FleetMonitoringBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMonitoringBoundaryTests.swift; sourceTree = "<group>"; };
 		72A009F739499DA6BA357C81 /* FleetWidgetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWidgetTheme.swift; sourceTree = "<group>"; };
@@ -1795,6 +1884,7 @@
 		7A2A797E07D657EEE6F79B89 /* RealModeControlUITests+Helpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RealModeControlUITests+Helpers.swift"; sourceTree = "<group>"; };
 		7A8929868820771FAF60B2A7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7B5811C8346137D9AD79D68C /* NetworkInsightsView+Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NetworkInsightsView+Cards.swift"; sourceTree = "<group>"; };
+		7B5AC3C678C30E7A718795E8 /* MonitoringSettingsView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MonitoringSettingsView+Sections.swift"; sourceTree = "<group>"; };
 		7BA483DAAF86250DA93AEF0C /* MockedDashboardAndEndpointEvaluationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockedDashboardAndEndpointEvaluationTests.swift; sourceTree = "<group>"; };
 		7BB221CFEACE02F1B3E7F071 /* LoopbackMinerServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackMinerServer.swift; sourceTree = "<group>"; };
 		7BEC5D7B4EAB5221581E82E8 /* MinerSettingsRenderingCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerSettingsRenderingCoverageTests.swift; sourceTree = "<group>"; };
@@ -1876,6 +1966,7 @@
 		91E77024E3DBA4B31767819F /* NumberFirstPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFirstPreview.swift; sourceTree = "<group>"; };
 		921AB3875E322FCE4744F067 /* FleetStoreMonitoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetStoreMonitoringTests.swift; sourceTree = "<group>"; };
 		92A44C37E6A489BC3E39FA5A /* MinerEndpointView+ReadTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+ReadTheme.swift"; sourceTree = "<group>"; };
+		932FF8DBFF429DFC9A4D580C /* MinerMiningContextRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerMiningContextRow.swift; sourceTree = "<group>"; };
 		936BB51851DCCE6EB7EDE22F /* MockedHeroCardReadingStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockedHeroCardReadingStateTests.swift; sourceTree = "<group>"; };
 		93B1997BAAFEBDE9A0C70A48 /* AddMinerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMinerView.swift; sourceTree = "<group>"; };
 		94717AED00C77643BF44B1C8 /* FleetChartModernizationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetChartModernizationUITests.swift; sourceTree = "<group>"; };
@@ -1894,6 +1985,7 @@
 		99619288A9B145C2A692212B /* FleetReportCSV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportCSV.swift; sourceTree = "<group>"; };
 		9A4DA4AA59D15FD07D25C667 /* WebPFrameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPFrameStore.swift; sourceTree = "<group>"; };
 		9A8497EC53E368E7C6EAFA72 /* FleetLoadingSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetLoadingSkeleton.swift; sourceTree = "<group>"; };
+		9ACBB384CF264B80BC1EE8E1 /* MinerEndpointCatalogView+ReadPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointCatalogView+ReadPage.swift"; sourceTree = "<group>"; };
 		9B8F8286268A0A2D2719B915 /* FleetRemotePushCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetRemotePushCoordinator.swift; sourceTree = "<group>"; };
 		9BE70F9787CD1055E5527290 /* FleetMinerCardObservationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerCardObservationTests.swift; sourceTree = "<group>"; };
 		9CA9998EAB946D6778EA5F93 /* MinerSettingsAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerSettingsAccessTests.swift; sourceTree = "<group>"; };
@@ -1909,12 +2001,14 @@
 		9FFA03C313F3CDADD88098DB /* FleetStartupSplash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetStartupSplash.swift; sourceTree = "<group>"; };
 		A06D1F7300CBFEF1A5B08CD3 /* FleetMinerFansImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerFansImage.swift; sourceTree = "<group>"; };
 		A18E37CD4C129CFBA108DC02 /* FleetPagePresentationTypeBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetPagePresentationTypeBoundaryTests.swift; sourceTree = "<group>"; };
+		A1E45E60A6CDC12D78ACB57A /* NetworkInsightsView+Introduction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NetworkInsightsView+Introduction.swift"; sourceTree = "<group>"; };
 		A1EFE4FEF194C2E354115046 /* FleetNotificationWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNotificationWindowTests.swift; sourceTree = "<group>"; };
 		A20E9B3CFCDD4EE1A51AAD4B /* FleetSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSplitView.swift; sourceTree = "<group>"; };
 		A2242470988E6AB0A8AE1F74 /* MinerTelemetryEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTelemetryEvents.swift; sourceTree = "<group>"; };
 		A224E0E500F751A504AC3FE9 /* MinerCoolingPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerCoolingPreview.swift; sourceTree = "<group>"; };
 		A240C9AAB88889B04FECAB35 /* MinerDetailView+Supporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+Supporting.swift"; sourceTree = "<group>"; };
 		A26F0731C3A92F5E0ACCA64E /* FleetPageCaptureUITests+EndpointWrites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+EndpointWrites.swift"; sourceTree = "<group>"; };
+		A28978DEC46743FFABD02651 /* CKPoolLookupView+Result.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CKPoolLookupView+Result.swift"; sourceTree = "<group>"; };
 		A2AC8A09BC38801E5D5FDFC5 /* FleetSidebarShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSidebarShell.swift; sourceTree = "<group>"; };
 		A30AE4AF6E668AA9B21FA4A8 /* MinerDiagnosticsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerDiagnosticsModel.swift; sourceTree = "<group>"; };
 		A439F401D4EFEC7F8CBB0AF5 /* FleetRateConsumerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetRateConsumerTests.swift; sourceTree = "<group>"; };
@@ -1928,13 +2022,16 @@
 		A60662E0521C0A3A144765BD /* MinerDiagnosticsView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDiagnosticsView+Sections.swift"; sourceTree = "<group>"; };
 		A62AB2FBF71063ECB3B0C2C3 /* FleetDeviceCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetDeviceCopyTests.swift; sourceTree = "<group>"; };
 		A69B0B792DF6649270151DB8 /* FleetWatchSettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWatchSettingsUITests.swift; sourceTree = "<group>"; };
+		A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		A6D2AFF079924FF3EABF40A7 /* AddMinerScanRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMinerScanRadarTests.swift; sourceTree = "<group>"; };
+		A6F297465351DBFBD407400F /* MinerHarloToolsPage+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerHarloToolsPage+Actions.swift"; sourceTree = "<group>"; };
 		A7E1E3D5F01D1F7BED6F7810 /* MinerTuningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningTests.swift; sourceTree = "<group>"; };
 		A7FB2400770AA3B88CF0D637 /* FleetAdaptiveLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetAdaptiveLayoutTests.swift; sourceTree = "<group>"; };
 		A815518172988C46AC15F8C0 /* AddMinerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMinerView.swift; sourceTree = "<group>"; };
 		A8A9248E469EC1F53ED21C74 /* FleetNativeDesignParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeDesignParityTests.swift; sourceTree = "<group>"; };
 		A8DDE068F02B1F400E74F2D8 /* FleetGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetGlance.swift; sourceTree = "<group>"; };
 		A9206A7AC2F67C59B6884D8D /* ReadOnlyFeatureCoverageUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadOnlyFeatureCoverageUITests.swift; sourceTree = "<group>"; };
+		AA042644F599F88293CFAC65 /* MinerOverviewCard+Rows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerOverviewCard+Rows.swift"; sourceTree = "<group>"; };
 		AA5F8889494F6853529769BF /* FleetEnergyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetEnergyTests.swift; sourceTree = "<group>"; };
 		AB1AD3CF67C39F7B3C7D5A8E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		ABA6BD68FAF4F4D2D1057F2D /* FleetMacColumnPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMacColumnPicker.swift; sourceTree = "<group>"; };
@@ -1948,10 +2045,12 @@
 		B01EE1ADFB26EDCA76B6E132 /* MinerSettingsView+Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+Cards.swift"; sourceTree = "<group>"; };
 		B0346BD0A49030397D056EF5 /* FleetReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportView.swift; sourceTree = "<group>"; };
 		B05B5B505C6884A010F086EA /* HashFleetWatchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashFleetWatchWidget.swift; sourceTree = "<group>"; };
+		B084CA4FBC7112B191A437F4 /* NetworkInsightsView+BitcoinCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NetworkInsightsView+BitcoinCards.swift"; sourceTree = "<group>"; };
 		B0F0BA1A29D70073E1828118 /* FleetPageCaptureUITests+Pools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+Pools.swift"; sourceTree = "<group>"; };
 		B10196C5A0BDE36C0A843798 /* MinerTuningSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningSessionView.swift; sourceTree = "<group>"; };
 		B1516787C35C750D9818F4CB /* FleetPageCaptureUITests+DashboardCaptures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+DashboardCaptures.swift"; sourceTree = "<group>"; };
 		B152254B0B0B9FB814842770 /* FleetWindowViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWindowViewport.swift; sourceTree = "<group>"; };
+		B1C9DD8AEB5514BFEA14FB0B /* MinerEssentialsPoolsView+Review.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEssentialsPoolsView+Review.swift"; sourceTree = "<group>"; };
 		B235CDFBE09F894FDF7EE794 /* MinerFirmwareExtrasPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerFirmwareExtrasPage.swift; sourceTree = "<group>"; };
 		B2780743C341CCF55245A663 /* MinerDetailView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+Sections.swift"; sourceTree = "<group>"; };
 		B2E2C608E795DD70618DDABD /* MinerEndpointView+DismissBlockFound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+DismissBlockFound.swift"; sourceTree = "<group>"; };
@@ -1977,6 +2076,7 @@
 		BB26823886E9BEF59F1DA07F /* ConnectedPoolsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectedPoolsStoreTests.swift; sourceTree = "<group>"; };
 		BB314E1023EB9E7BD9CE131D /* FleetMinerAlertComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerAlertComponents.swift; sourceTree = "<group>"; };
 		BB9D028A438A433F3297CAD7 /* MinerUptimeHeatmapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerUptimeHeatmapTests.swift; sourceTree = "<group>"; };
+		BBAAF4B7349A6B68ED959528 /* MinerSettingsView+FirmwareUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+FirmwareUpdates.swift"; sourceTree = "<group>"; };
 		BBAFE986B31E614258A5174A /* FleetHistoryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHistoryCard.swift; sourceTree = "<group>"; };
 		BBC8A9AA03DE41BA5C906BC0 /* MinerCapabilityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerCapabilityPresentation.swift; sourceTree = "<group>"; };
 		BBF17196C73730EE1EEB1A9C /* MinerDetailView+Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+Cards.swift"; sourceTree = "<group>"; };
@@ -1989,12 +2089,14 @@
 		BF0508D8E06F2ED5D03CCE24 /* FleetWorkspaceSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWorkspaceSplit.swift; sourceTree = "<group>"; };
 		BF0C37F45896D0F4CD92664B /* MinerWriteConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerWriteConfirmation.swift; sourceTree = "<group>"; };
 		BF3CC970CA082FD606C25C1C /* HashFleetAppMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HashFleetAppMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BF6E385E6CBE2A8236D39CB8 /* DashboardView+MinerSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+MinerSection.swift"; sourceTree = "<group>"; };
 		BFD104FF30C9AC297C1175ED /* Hash Fleet Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Hash Fleet Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C02A248DA2445A99406E0742 /* FleetReportSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetReportSnapshot.swift; sourceTree = "<group>"; };
 		C08CAEB82E938D009403428F /* XMRigControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XMRigControlView.swift; sourceTree = "<group>"; };
 		C08DBC75B195146D8A7272F6 /* HashFleetStatusIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HashFleetStatusIcon.png; sourceTree = "<group>"; };
 		C0C0532F7D59B01238F13495 /* FleetGlancePreviewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetGlancePreviewCard.swift; sourceTree = "<group>"; };
 		C0F1BB094C325493E4DEF82A /* FleetMinerEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMinerEntity.swift; sourceTree = "<group>"; };
+		C1807FA892D869196389D22A /* FleetMenuBarSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMenuBarSettingsSection.swift; sourceTree = "<group>"; };
 		C1B95CF07A9CCF48DCF5715B /* FleetPageCaptureUITests+Restart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+Restart.swift"; sourceTree = "<group>"; };
 		C1BCB12FC59816F47E960D29 /* InsightsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsComponents.swift; sourceTree = "<group>"; };
 		C238CE0B33406058774CE619 /* MinerTuningDraftBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningDraftBoundaryTests.swift; sourceTree = "<group>"; };
@@ -2012,12 +2114,12 @@
 		C5C35B0218BD59708D6CEBCC /* PoolIconDemoTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolIconDemoTile.swift; sourceTree = "<group>"; };
 		C640D40AAF6D6A3D9172EE42 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C6631BE7AF8CE04417C8AAAA /* PoolStatsHubTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolStatsHubTests.swift; sourceTree = "<group>"; };
+		C678B39C9AEF822140A6023F /* MinerDetailView+ManagementSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+ManagementSheets.swift"; sourceTree = "<group>"; };
 		C6924690E44B6C8E6884C7EA /* UtilityRenderingCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityRenderingCoverageTests.swift; sourceTree = "<group>"; };
 		C69F5276FCF6087229EC0BB5 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		C6C2DB13C978D5D36B2BF1A6 /* HashFleetMenuBarApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashFleetMenuBarApp.swift; sourceTree = "<group>"; };
 		C741D8D134FF28EB387E3B5B /* MinerDetailView+Metrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+Metrics.swift"; sourceTree = "<group>"; };
 		C74C513D3839C02B4F44EBAE /* MinerSettingsView+PoolsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+PoolsSection.swift"; sourceTree = "<group>"; };
-		C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		C7E47B15FC312C3E18D59D7C /* FirmwareTelemetryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareTelemetryView.swift; sourceTree = "<group>"; };
 		C7F9AA87C8F2DC1F19468EB8 /* FleetMacRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMacRuntimeTests.swift; sourceTree = "<group>"; };
 		C83651D3D51FF71623AD89E2 /* FleetMacStatusItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMacStatusItem.swift; sourceTree = "<group>"; };
@@ -2029,6 +2131,7 @@
 		CA5C76F719C7D5D70D49940C /* MinerTuningEasyInputState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningEasyInputState.swift; sourceTree = "<group>"; };
 		CA8DD65484CC65213FDC3B44 /* TelemetryPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryPresentationTests.swift; sourceTree = "<group>"; };
 		CAC7DDFFB2E24542E7A89F40 /* FleetRemotePushSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetRemotePushSettingsSection.swift; sourceTree = "<group>"; };
+		CAF1E73C6CAC3F4A3F08F411 /* FleetTelemetryBatchFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetTelemetryBatchFetcher.swift; sourceTree = "<group>"; };
 		CB0B0A19D7BE00514F3C1A9B /* FleetPageCaptureUITests+AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+AppSettings.swift"; sourceTree = "<group>"; };
 		CBD74FF343B8D378A0E280FC /* MiningDifficultyFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiningDifficultyFormatTests.swift; sourceTree = "<group>"; };
 		CC4AC2296EC16FB49300038E /* HashFleetMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HashFleetMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2037,6 +2140,8 @@
 		CD21A3ED0126D9FF16738ABC /* MinerDiagnosticsEfficiencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerDiagnosticsEfficiencyTests.swift; sourceTree = "<group>"; };
 		CD65CEC5DEABE65D945580E1 /* FleetBestShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetBestShareCard.swift; sourceTree = "<group>"; };
 		CD7EDA715E22B581F684319A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		CDCBF25B1E4BBEED973B8750 /* MinerFirmwareExtrasPage+Review.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerFirmwareExtrasPage+Review.swift"; sourceTree = "<group>"; };
+		CEDD358A7BB035278D2DBA22 /* FleetSidebarView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetSidebarView+Sections.swift"; sourceTree = "<group>"; };
 		CEFC30B350F75ED1AD65813F /* DashboardView+MinerDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+MinerDisplay.swift"; sourceTree = "<group>"; };
 		CEFC9F5AA2EE382D9287CF2D /* FleetDeviceCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetDeviceCopy.swift; sourceTree = "<group>"; };
 		CF70DD594CBEF272C07ECD8B /* FleetPageCaptureUITests+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+Sections.swift"; sourceTree = "<group>"; };
@@ -2055,6 +2160,7 @@
 		D38DCDCE092846B432DBC864 /* FleetMacChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetMacChrome.swift; sourceTree = "<group>"; };
 		D3BADC9C9250753F0F6EFCD7 /* FleetNotificationDeliveryTests+Reentrancy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetNotificationDeliveryTests+Reentrancy.swift"; sourceTree = "<group>"; };
 		D3EC0228B92B15CA19DD939C /* FleetSupplementalRenderingCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSupplementalRenderingCoverageTests.swift; sourceTree = "<group>"; };
+		D4385458A811C609F8FDB4C5 /* MinerDiagnosticsView+Connection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDiagnosticsView+Connection.swift"; sourceTree = "<group>"; };
 		D47517D348388B2A23E97272 /* FleetWidgetBrandMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetWidgetBrandMark.swift; sourceTree = "<group>"; };
 		D47E90BA8CA783EFB697C33B /* DashboardView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+Sections.swift"; sourceTree = "<group>"; };
 		D4B4CA9D56D2D15E2EC34764 /* MinerSettingsView+PoolsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+PoolsPages.swift"; sourceTree = "<group>"; };
@@ -2067,6 +2173,7 @@
 		D6CFD8C8F195EAAB3B8B608C /* FleetNativeChartContainmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNativeChartContainmentTests.swift; sourceTree = "<group>"; };
 		D70D0E704967362576805FB7 /* PreferencesRenderingCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesRenderingCoverageTests.swift; sourceTree = "<group>"; };
 		D7173F8AE18648B3861B6529 /* MinerShareSummaryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerShareSummaryUITests.swift; sourceTree = "<group>"; };
+		D71FE4727733FAE075452444 /* MinerSettingsView+SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerSettingsView+SettingsPages.swift"; sourceTree = "<group>"; };
 		D727F5C66A99B3CB6770722D /* FleetHistoryPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHistoryPresentation.swift; sourceTree = "<group>"; };
 		D797922E1C471BC235711A66 /* MinerEndpointView+Scoreboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+Scoreboard.swift"; sourceTree = "<group>"; };
 		D7A0828F8A781CEA68B1BF59 /* HashFleetNotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = HashFleetNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -2077,6 +2184,7 @@
 		D8C69A0E77E3B5D500092800 /* MinerTuningReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningReview.swift; sourceTree = "<group>"; };
 		D8D53FD91BAD6C21FD808A29 /* MinerReportedAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerReportedAlerts.swift; sourceTree = "<group>"; };
 		D9142921630DCDF669B5542F /* MinerLiveAndXMRigIsolationCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerLiveAndXMRigIsolationCoverageTests.swift; sourceTree = "<group>"; };
+		D9397218BB6322A75E0C4BAF /* FleetHistoryDisplayCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHistoryDisplayCache.swift; sourceTree = "<group>"; };
 		D9760AE2EFA40922B78A52E7 /* MinerTuningApplyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningApplyService.swift; sourceTree = "<group>"; };
 		D97EAE2DBAA429FEF8B463FA /* MinerEndpointView+APIPreflight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+APIPreflight.swift"; sourceTree = "<group>"; };
 		D991344D3172CE3E6F9EBD3C /* FleetAppleChartPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetAppleChartPresentation.swift; sourceTree = "<group>"; };
@@ -2084,6 +2192,7 @@
 		DB2850764BE5AEFC6D59981C /* MinerEndpointView+Extraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerEndpointView+Extraction.swift"; sourceTree = "<group>"; };
 		DC2FA364FF0198361D33F51C /* FleetNotificationRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNotificationRoute.swift; sourceTree = "<group>"; };
 		DC8AAA142366D0AD8DCFC276 /* FleetActivityContentMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetActivityContentMode.swift; sourceTree = "<group>"; };
+		DCA4F79E1EB59FDD95DF4607 /* FleetReportView+Export.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetReportView+Export.swift"; sourceTree = "<group>"; };
 		DCA6A1A0B42ABC24E9D19226 /* MinerWriteAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerWriteAvailability.swift; sourceTree = "<group>"; };
 		DCB4FBBD76106A816872EB31 /* FleetPowerAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetPowerAlertTests.swift; sourceTree = "<group>"; };
 		DCF01D4E348D5527739DA6BA /* SoloPoolPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoloPoolPreset.swift; sourceTree = "<group>"; };
@@ -2142,6 +2251,7 @@
 		EC44BE062A9DB1C15C24CE1E /* MiningInsightsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiningInsightsStore.swift; sourceTree = "<group>"; };
 		ED100893165EC224583F81A0 /* FleetSiriShortcutsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSiriShortcutsView.swift; sourceTree = "<group>"; };
 		ED10BF484EAE7E969FC02F77 /* MinerCustomJSONDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerCustomJSONDraft.swift; sourceTree = "<group>"; };
+		ED20EA82ED17D9E8BC35C73A /* MinerDetailView+DesktopLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MinerDetailView+DesktopLinks.swift"; sourceTree = "<group>"; };
 		EDB1C1BDEF1E7BEAE2F70332 /* DashboardView+WideLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DashboardView+WideLayout.swift"; sourceTree = "<group>"; };
 		EDF1C430C747FF47A0F64BBA /* FleetSettingsControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetSettingsControls.swift; sourceTree = "<group>"; };
 		EE68227D2EB9D0E6E4631788 /* FleetStatusPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetStatusPill.swift; sourceTree = "<group>"; };
@@ -2182,6 +2292,7 @@
 		FC5B8CD9F0FC131431BF0728 /* MinerRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerRowView.swift; sourceTree = "<group>"; };
 		FCA709B39767EADF36F13174 /* FleetPageCaptureUITests+ConsoleAndAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FleetPageCaptureUITests+ConsoleAndAlerts.swift"; sourceTree = "<group>"; };
 		FCBCB455D6463893675F72A1 /* FleetNotificationDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetNotificationDelivery.swift; sourceTree = "<group>"; };
+		FCDC68C1EF3421E38C88FB41 /* NetworkInsightsView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NetworkInsightsView+Sections.swift"; sourceTree = "<group>"; };
 		FD1888058EA60BC5A4C186C6 /* MinerLiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerLiveView.swift; sourceTree = "<group>"; };
 		FD25148DD18D2D629643733C /* MinerTuningPoolDraftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinerTuningPoolDraftTests.swift; sourceTree = "<group>"; };
 		FD96CA7A0BEBF793A3E87B78 /* FleetHistoryPageCacheMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetHistoryPageCacheMetadataTests.swift; sourceTree = "<group>"; };
@@ -2336,6 +2447,7 @@
 				2DD0E52156F6A500F6D219AF /* FleetSidebarSections.swift */,
 				A2AC8A09BC38801E5D5FDFC5 /* FleetSidebarShell.swift */,
 				DD58CF278DA43B40192FAFE3 /* FleetSidebarView.swift */,
+				CEDD358A7BB035278D2DBA22 /* FleetSidebarView+Sections.swift */,
 				EE68227D2EB9D0E6E4631788 /* FleetStatusPill.swift */,
 				2E81CD420F7A8FB886C3D1D3 /* FleetStatusTransition.swift */,
 				707E83233CB9EDA1DD046B51 /* FleetStore+Totals.swift */,
@@ -2344,8 +2456,11 @@
 				3430349A3F46C0B6114E31FA /* FleetWelcomeLighting.swift */,
 				BF0508D8E06F2ED5D03CCE24 /* FleetWorkspaceSplit.swift */,
 				259528AC9CA6D37ACE760F46 /* MinerLoadingPolicy.swift */,
+				932FF8DBFF429DFC9A4D580C /* MinerMiningContextRow.swift */,
 				E72466DA61DDFC57CF90F035 /* MinerOverviewCard.swift */,
+				207B02BF0FE7BC1F45D36AF0 /* MinerOverviewCard+DetailHero.swift */,
 				56B0ACCC5FB256B5F20D7801 /* MinerOverviewCard+Metrics.swift */,
+				AA042644F599F88293CFAC65 /* MinerOverviewCard+Rows.swift */,
 				D8D53FD91BAD6C21FD808A29 /* MinerReportedAlerts.swift */,
 				E10FD11BEA5566A0598FAAC6 /* MinerSidebarRow.swift */,
 				3FDCD130DA019455695980CC /* MinerSnapshot.swift */,
@@ -2449,6 +2564,15 @@
 				978AFE5C8C32BE03E749B65D /* FleetSystemShortcuts.swift */,
 			);
 			path = SystemIntegrations;
+			sourceTree = "<group>";
+		};
+		23C86BEA000C161C291A58B1 /* source */ = {
+			isa = PBXGroup;
+			children = (
+				A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */,
+			);
+			name = source;
+			path = .;
 			sourceTree = "<group>";
 		};
 		2891A3312C3D6734E4F74942 /* Energy */ = {
@@ -2604,8 +2728,11 @@
 				8FC2D1A84F5D232E5E7A6AF0 /* MinerDetailView+Banners.swift */,
 				BBF17196C73730EE1EEB1A9C /* MinerDetailView+Cards.swift */,
 				803DA0BF146D1C18EA43F2B9 /* MinerDetailView+Desktop.swift */,
+				ED20EA82ED17D9E8BC35C73A /* MinerDetailView+DesktopLinks.swift */,
 				9F1485425D9B9C2381F4CC3D /* MinerDetailView+Freshness.swift */,
+				C678B39C9AEF822140A6023F /* MinerDetailView+ManagementSheets.swift */,
 				C741D8D134FF28EB387E3B5B /* MinerDetailView+Metrics.swift */,
+				4B438B197D79222D7F2E1A40 /* MinerDetailView+Mobile.swift */,
 				1F611F405E862D06BC3A23C2 /* MinerDetailView+NumberFirst.swift */,
 				E1C87B6F080759DD05FC9258 /* MinerDetailView+QuickActions.swift */,
 				60E5DCA24A764927A1F6CF27 /* MinerDetailView+ReviewStatus.swift */,
@@ -2617,8 +2744,10 @@
 				4935734A9DD3FE62DEF03BCC /* MinerDiagnosticsModel+Insights.swift */,
 				D5FD45C35571B67B6BA3F30E /* MinerDiagnosticsModel+Parsing.swift */,
 				99406A3D085F69306E6732DD /* MinerDiagnosticsView.swift */,
+				D4385458A811C609F8FDB4C5 /* MinerDiagnosticsView+Connection.swift */,
 				A60662E0521C0A3A144765BD /* MinerDiagnosticsView+Sections.swift */,
 				854495FEB7E31AC68BAE89E6 /* MinerEndpointCatalogView.swift */,
+				9ACBB384CF264B80BC1EE8E1 /* MinerEndpointCatalogView+ReadPage.swift */,
 				9F670F2E4C6A93E26FD17576 /* MinerEndpointView.swift */,
 				D97EAE2DBAA429FEF8B463FA /* MinerEndpointView+APIPreflight.swift */,
 				D5E3B4E2BF30AA98ED3C6018 /* MinerEndpointView+ASICConfiguration.swift */,
@@ -2641,9 +2770,13 @@
 				266085FA526E3955D9FC81F6 /* MinerEndpointView+WiFiScan.swift */,
 				454A5D98495F43005753AE37 /* MinerEssentialsPoolsDraft.swift */,
 				6973A2176A86D1DDFAAD2B81 /* MinerEssentialsPoolsView.swift */,
+				B1C9DD8AEB5514BFEA14FB0B /* MinerEssentialsPoolsView+Review.swift */,
 				B235CDFBE09F894FDF7EE794 /* MinerFirmwareExtrasPage.swift */,
+				CDCBF25B1E4BBEED973B8750 /* MinerFirmwareExtrasPage+Review.swift */,
+				5FC1536248BCD02FEEECE777 /* MinerFirmwareTelemetryPage.swift */,
 				3F536AED8F9588DFF221574C /* MinerHarloCommandReview.swift */,
 				CC6794084399178096D10C19 /* MinerHarloToolsPage.swift */,
+				A6F297465351DBFBD407400F /* MinerHarloToolsPage+Actions.swift */,
 				FD1888058EA60BC5A4C186C6 /* MinerLiveView.swift */,
 				7720D67344F7901D938249DF /* MinerPoolsOverview.swift */,
 				125AACCBF338B3183F2934A5 /* MinerSettingsReview.swift */,
@@ -2651,11 +2784,13 @@
 				B01EE1ADFB26EDCA76B6E132 /* MinerSettingsView+Cards.swift */,
 				6C50F1F2230E3D83C2A8B08E /* MinerSettingsView+CompactHub.swift */,
 				00084EE881848E8EC1BBBDCE /* MinerSettingsView+DirectSave.swift */,
+				BBAAF4B7349A6B68ED959528 /* MinerSettingsView+FirmwareUpdates.swift */,
 				098325BAC9CCA9FD5C6DB355 /* MinerSettingsView+Hub.swift */,
 				4BB032BDF7F4DD4E5A5A833A /* MinerSettingsView+Pages.swift */,
 				159C0A535F8B8B0F79BE53DE /* MinerSettingsView+Pools.swift */,
 				D4B4CA9D56D2D15E2EC34764 /* MinerSettingsView+PoolsPages.swift */,
 				C74C513D3839C02B4F44EBAE /* MinerSettingsView+PoolsSection.swift */,
+				D71FE4727733FAE075452444 /* MinerSettingsView+SettingsPages.swift */,
 				D0500EFBBDFD623A8AA2A63F /* MinerSettingsView+Tools.swift */,
 				258DDE5C494252EEA392957C /* MinerShareSummary.swift */,
 				AD618B32F80441584314552B /* MinerTelemetryStateCards.swift */,
@@ -2680,6 +2815,7 @@
 				B10196C5A0BDE36C0A843798 /* MinerTuningSessionView.swift */,
 				8B4AAEADD5CA7907679066BB /* MinerTuningSessionView+AdvancedReadings.swift */,
 				67F43D07B829664B90D781C5 /* MinerTuningSessionView+Formatting.swift */,
+				68F9CCA05182F708645E4FE8 /* MinerTuningSessionView+Session.swift */,
 				317A3E8E87B0142F88539B9C /* MinerUptimeHeatmap.swift */,
 				BF0C37F45896D0F4CD92664B /* MinerWriteConfirmation.swift */,
 				608713666D49F5FC9718D2DD /* MiningSetupCatalog.swift */,
@@ -2687,6 +2823,7 @@
 				B6AA5C609F5677B97560AA4C /* MiningSetupView.swift */,
 				DCF01D4E348D5527739DA6BA /* SoloPoolPreset.swift */,
 				C08CAEB82E938D009403428F /* XMRigControlView.swift */,
+				172B9DEA46CDA2AC88A8EFC1 /* XMRigControlView+Commands.swift */,
 			);
 			path = Miner;
 			sourceTree = "<group>";
@@ -2717,6 +2854,7 @@
 				748762704DA3ACEB90DE2BB4 /* FleetStore+Firmware.swift */,
 				475BEFFCC5FD16929253619B /* FleetStore+Monitoring.swift */,
 				7129D7BB21D2F4975CCCEB30 /* FleetStore+Persistence.swift */,
+				CAF1E73C6CAC3F4A3F08F411 /* FleetTelemetryBatchFetcher.swift */,
 				552DADB86273ACF86F6FA545 /* FleetTemperatureAlertPreferences.swift */,
 				A5769D67151D3042855BAC37 /* FleetWidgetRefreshPreparation.swift */,
 				1CC400EE7BECD7D8A114B506 /* MinerCapabilitiesStore.swift */,
@@ -2793,7 +2931,7 @@
 		796FF5E444F401A2C5282BB7 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				4CD0A0BC2799CE35E215E598 /* hashfleet-windows-cli */,
+				685C112D904DCBBFEDD55702 /* source */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -3131,6 +3269,7 @@
 			isa = PBXGroup;
 			children = (
 				C0C0532F7D59B01238F13495 /* FleetGlancePreviewCard.swift */,
+				C1807FA892D869196389D22A /* FleetMenuBarSettingsSection.swift */,
 				BB314E1023EB9E7BD9CE131D /* FleetMinerAlertComponents.swift */,
 				26B0AE62DF51070B10EFCA08 /* FleetNotificationSettingsModel.swift */,
 				C922A8D052B994B6AB0FEBB0 /* FleetNotificationSettingsView.swift */,
@@ -3151,6 +3290,7 @@
 				A50A1F0C93828FAEA30983AE /* MonitoringLiveActivitySettingsPage.swift */,
 				0D4CC9F172C8AB24CC00AD12 /* MonitoringSettingsComponents.swift */,
 				044AB88886C95701EE390CC7 /* MonitoringSettingsView.swift */,
+				7B5AC3C678C30E7A718795E8 /* MonitoringSettingsView+Sections.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -3170,6 +3310,8 @@
 				C02A248DA2445A99406E0742 /* FleetReportSnapshot.swift */,
 				7049580B4071C8A4F561EF3F /* FleetReportTemporaryFile.swift */,
 				B0346BD0A49030397D056EF5 /* FleetReportView.swift */,
+				DCA4F79E1EB59FDD95DF4607 /* FleetReportView+Export.swift */,
+				7241EAEC7C6F87D9FD81051D /* FleetReportView+Sections.swift */,
 			);
 			path = Reports;
 			sourceTree = "<group>";
@@ -3179,13 +3321,13 @@
 			children = (
 				0EE9E627F6F6FE67F21AD779 /* App */,
 				8D9C6F513E0C0CC31F682ACA /* AppTests */,
-				E161FE80E79203E67E728639 /* hashfleet-windows-cli */,
 				93078C488D1FF11636EA21C2 /* MacApp */,
 				83A874044E2D938F098DA97D /* MacAppTests */,
 				28EB50703CC2F4D18C92FB8C /* MacMenuBar */,
 				7071E0076344B0A88D83063E /* NotificationService */,
 				796FF5E444F401A2C5282BB7 /* Packages */,
 				55F3DA02C2D9E04B803C6101 /* Shared */,
+				23C86BEA000C161C291A58B1 /* source */,
 				E92FA3B2F71FEA98F0A0A4B9 /* UITests */,
 				1905104EA78141011889C164 /* WatchApp */,
 				F4CE5BF70DCBC6064D608D11 /* WatchUITests */,
@@ -3214,6 +3356,7 @@
 				7FB6A9883558CAA7DDC87ACC /* FleetBackupReviewSheets.swift */,
 				8B6251BBEA5E11B084556BBE /* FleetBackupStoreIntegration.swift */,
 				ACE64C67F6A195FD22BE4057 /* FleetBackupView.swift */,
+				2D8D68E4D90FA21185C94251 /* FleetBackupView+Page.swift */,
 			);
 			path = Backup;
 			sourceTree = "<group>";
@@ -3236,9 +3379,11 @@
 				473C0C5E3B7C9282B61F49FB /* DashboardView+FleetTools.swift */,
 				50C8713CA7FF7BCD44DF42D4 /* DashboardView+MinerCards.swift */,
 				CEFC30B350F75ED1AD65813F /* DashboardView+MinerDisplay.swift */,
+				BF6E385E6CBE2A8236D39CB8 /* DashboardView+MinerSection.swift */,
 				57F2B293D6818A5F2E833136 /* DashboardView+PoolIconGallery.swift */,
 				5F41BBA60CB2F80A12636C25 /* DashboardView+Routing.swift */,
 				D47E90BA8CA783EFB697C33B /* DashboardView+Sections.swift */,
+				61B5688590CE4D3F2CB5126F /* DashboardView+Toolbar.swift */,
 				EDB1C1BDEF1E7BEAE2F70332 /* DashboardView+WideLayout.swift */,
 				6EED8513526508BDED71384E /* FleetActivityPopup.swift */,
 				2BE4BD4C1CCD51D638B37C3B /* FleetActivityPresentation.swift */,
@@ -3246,15 +3391,18 @@
 				CD65CEC5DEABE65D945580E1 /* FleetBestShareCard.swift */,
 				0E01F38EC557AF3203ADC2CC /* FleetChainCard.swift */,
 				9D25A6C6A7E28879547E9169 /* FleetChainCard+NetworkData.swift */,
+				3E7EF41D56E855FE73D75805 /* FleetChainCard+Rows.swift */,
 				6EC16F2994567FA8CB298BEA /* FleetChainModels.swift */,
 				9778E28E8D874B7E3F1EF99A /* FleetDashboardWelcome.swift */,
 				BBAFE986B31E614258A5174A /* FleetHistoryCard.swift */,
 				F0773A4ACAB05928A781ABAB /* FleetHistoryCard+Chart.swift */,
 				50993F6947797A1943A34CE7 /* FleetHistoryCard+Display.swift */,
+				19490535E74DAEDD088E057B /* FleetHistoryCard+EmptyWindow.swift */,
 				8376D8A476F8E547DB0F5BAF /* FleetHistoryCard+Header.swift */,
 				B4FCC04CDC687BD6AA073EAE /* FleetHistoryCard+Legend.swift */,
 				8757473C8A8E4763F4578D58 /* FleetHistoryCard+MetricControls.swift */,
 				348639327156AA439DC00EAE /* FleetHistoryDatabaseLoading.swift */,
+				D9397218BB6322A75E0C4BAF /* FleetHistoryDisplayCache.swift */,
 				0CD083A690F04059BD43171F /* FleetHistoryOptionsSheet.swift */,
 				8283BEF4828E6B9EFF740472 /* FleetInAppAlertBanner.swift */,
 				B9F7D09435801CB366B152DE /* FleetMilestonesCard.swift */,
@@ -3266,6 +3414,9 @@
 				AD70C30DE46BAF089E35CB8D /* FleetSidebarControls.swift */,
 				25CD2082B0FED4C823022AF5 /* FleetSoloOddsAssumptionsSheet.swift */,
 				A20E9B3CFCDD4EE1A51AAD4B /* FleetSplitView.swift */,
+				4002E4A9AA3B35EA57DE72EA /* FleetSplitView+DesktopPages.swift */,
+				67E558AB59054D0829F8CC7A /* FleetSplitView+DesktopWorkspace.swift */,
+				42E60B76F71B73EF49153C53 /* FleetSplitView+Routes.swift */,
 				AE07FEC1AA69658FF20BC8E8 /* FleetStatusTicker.swift */,
 				181CF4EAB9291F85AAE2D7A4 /* FleetStatusTickerModel.swift */,
 				166733B5E675AEA13AAC2231 /* FleetWelcomeHardwareGuide.swift */,
@@ -3278,26 +3429,23 @@
 			path = Dashboard;
 			sourceTree = "<group>";
 		};
-		E161FE80E79203E67E728639 /* hashfleet-windows-cli */ = {
-			isa = PBXGroup;
-			children = (
-				C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */,
-			);
-			name = "hashfleet-windows-cli";
-			path = .;
-			sourceTree = "<group>";
-		};
 		E7D4BB9D9265214E09C81F31 /* Network */ = {
 			isa = PBXGroup;
 			children = (
 				C85559B0D1EDFB522429EEF0 /* CKPoolLookupView.swift */,
+				A28978DEC46743FFABD02651 /* CKPoolLookupView+Result.swift */,
 				C1BCB12FC59816F47E960D29 /* InsightsComponents.swift */,
 				769A7D8E4EF8593222D885D8 /* NetworkInsightsView.swift */,
+				B084CA4FBC7112B191A437F4 /* NetworkInsightsView+BitcoinCards.swift */,
 				7B5811C8346137D9AD79D68C /* NetworkInsightsView+Cards.swift */,
 				E7E557C304DE44209A27978C /* NetworkInsightsView+Desktop.swift */,
+				A1E45E60A6CDC12D78ACB57A /* NetworkInsightsView+Introduction.swift */,
+				FCDC68C1EF3421E38C88FB41 /* NetworkInsightsView+Sections.swift */,
 				441449A244F1DBE6FFE839AD /* NetworkInsightsView+SoloOutcomes.swift */,
 				7BEF317AFA0AE1A66DE6BA77 /* PoolShareHistory.swift */,
 				0CEC22C7CC2A02326C497FB2 /* PoolStatsHubView.swift */,
+				2209655AF40D318E8DE7EDF8 /* PoolStatsHubView+Content.swift */,
+				0E0FCC07182D73BF9202CA63 /* PoolStatsHubView+Stats.swift */,
 			);
 			path = Network;
 			sourceTree = "<group>";
@@ -4004,6 +4152,7 @@
 				C7EAC72BEAE4C29D54F6825E /* AddMinerView.swift in Sources */,
 				831B2B5F71F76BCC31580D58 /* AnimatedWebPImage.swift in Sources */,
 				3F71FF0D59459F06884389A0 /* BitsyMascot.swift in Sources */,
+				912F8432052004E84B2793EC /* CKPoolLookupView+Result.swift in Sources */,
 				66368B01CF51AD85A1AE5F92 /* CKPoolLookupView.swift in Sources */,
 				8212D702A0982BF04F773482 /* CadenceAccumulator.swift in Sources */,
 				4DE5F777EDB79EDF64D7F266 /* ConnectedPoolsStore+Fetching.swift in Sources */,
@@ -4014,9 +4163,11 @@
 				3036757755551FB1C3E05F2F /* DashboardView+FleetTools.swift in Sources */,
 				D027F5CEF1E103EFFF5F04AF /* DashboardView+MinerCards.swift in Sources */,
 				EFD80A57A08BC96ECAB40CD0 /* DashboardView+MinerDisplay.swift in Sources */,
+				2943BA32014F1E4399E0F49B /* DashboardView+MinerSection.swift in Sources */,
 				F37F768D43060AD5EC473364 /* DashboardView+PoolIconGallery.swift in Sources */,
 				7B31C6CE87744AC2D15F21AF /* DashboardView+Routing.swift in Sources */,
 				6E0746EB2D4AB1C4731C65D6 /* DashboardView+Sections.swift in Sources */,
+				31D42E5B88A643B98A25FA93 /* DashboardView+Toolbar.swift in Sources */,
 				C059D157E7EBF71F2B8DDDF4 /* DashboardView+WideLayout.swift in Sources */,
 				3877303AB495B9003964B28F /* DashboardView.swift in Sources */,
 				D63983F91646FD4F34107E6D /* DemoFleet+PoolIcons.swift in Sources */,
@@ -4045,6 +4196,7 @@
 				CD831CCB934ACBEFC3E07DE4 /* FleetBackupModels.swift in Sources */,
 				7C890EE475403349C6A43D1E /* FleetBackupReviewSheets.swift in Sources */,
 				F758C545132A8971535B68DA /* FleetBackupStoreIntegration.swift in Sources */,
+				7CE0D09FCD4FC2CDFC52306B /* FleetBackupView+Page.swift in Sources */,
 				D395789BAFD81ECA0CFC1BC5 /* FleetBackupView.swift in Sources */,
 				C47A9F5172DB1A5E81775B3C /* FleetBalancedColumnsLayout.swift in Sources */,
 				CDC98EA488368613C0278E8D /* FleetBestShareCard.swift in Sources */,
@@ -4056,6 +4208,7 @@
 				1C5D9A1C53F3CEE58F0C9A87 /* FleetCelebrationQueueStorage.swift in Sources */,
 				4487FF9536463AF5E0DA0CC8 /* FleetCelebrationView.swift in Sources */,
 				91AA419D819500BB0786968D /* FleetChainCard+NetworkData.swift in Sources */,
+				9A5E9E5B437F058EECA46CAB /* FleetChainCard+Rows.swift in Sources */,
 				B50B2829218195D3619AF681 /* FleetChainCard.swift in Sources */,
 				319FB24430D9DD5A260AD221 /* FleetChainModels.swift in Sources */,
 				38222B999762B9AC5FDAD21B /* FleetChangeEffects.swift in Sources */,
@@ -4088,12 +4241,14 @@
 				B5629983807714F4DAEFCA84 /* FleetHistoryAggregation.swift in Sources */,
 				ADD3CAAFCA87A7CE65E2EB38 /* FleetHistoryCard+Chart.swift in Sources */,
 				47AEB63D2A4145C6D0BE6279 /* FleetHistoryCard+Display.swift in Sources */,
+				44F529B6F2F7CD5C1472F7A7 /* FleetHistoryCard+EmptyWindow.swift in Sources */,
 				960B4EDCED984193F9B30DD7 /* FleetHistoryCard+Header.swift in Sources */,
 				356AA9DA1ED24CDEB7F8E2DB /* FleetHistoryCard+Legend.swift in Sources */,
 				2B093C7A06F262A90FFD3338 /* FleetHistoryCard+MetricControls.swift in Sources */,
 				98CD2AB6E0BFFADB3C473885 /* FleetHistoryCard.swift in Sources */,
 				50CF100181BB4FA0732FB052 /* FleetHistoryChart.swift in Sources */,
 				DE1ECB5ED1E76ABC50206D67 /* FleetHistoryDatabaseLoading.swift in Sources */,
+				0D4E94099D476051841AB5C7 /* FleetHistoryDisplayCache.swift in Sources */,
 				4F1753BBDCDC058B29F65F71 /* FleetHistoryOptionsSheet.swift in Sources */,
 				7534D0C0EC41043FFCC2B383 /* FleetHistoryPlot.swift in Sources */,
 				E3EFD53EEB5F885408F6D60C /* FleetHistoryPresentation.swift in Sources */,
@@ -4104,6 +4259,7 @@
 				26029538EB8781ABCB9860F2 /* FleetLocalNotifications.swift in Sources */,
 				9930C02BD7ECFA10369AFA49 /* FleetMacColumnPicker.swift in Sources */,
 				FA61B77AB22DACC94E76A959 /* FleetMacPageSheetModifier.swift in Sources */,
+				99CC5AEEFE9F6C9EC95C2CD5 /* FleetMenuBarSettingsSection.swift in Sources */,
 				3B3E4ECADC28B35599B0BF6F /* FleetMetricCard.swift in Sources */,
 				A396516184D9F6FA248DEA01 /* FleetMetricCardPresentation.swift in Sources */,
 				39C2238DA0095D7B0522BA43 /* FleetMilestonesCard.swift in Sources */,
@@ -4156,6 +4312,8 @@
 				A3A4A7B4FE1593042366FE6E /* FleetReportShareSheet.swift in Sources */,
 				BAB485111BF24478F754E976 /* FleetReportSnapshot.swift in Sources */,
 				9FF3C7C518EF599AB2A65E73 /* FleetReportTemporaryFile.swift in Sources */,
+				30A7E2220FA3AA97B053ED81 /* FleetReportView+Export.swift in Sources */,
+				87EEB0BF457A5D5EA2C04E8F /* FleetReportView+Sections.swift in Sources */,
 				58C5BD68B646F1CCE8D521FF /* FleetReportView.swift in Sources */,
 				332E30652B19906E3EB36AF5 /* FleetSensitiveValue.swift in Sources */,
 				F324E8BF7334D69846C3E6F5 /* FleetSettingsComponents.swift in Sources */,
@@ -4169,10 +4327,14 @@
 				DCB6A35A2C31BA76EB28AC60 /* FleetSidebarNavigation.swift in Sources */,
 				08FF7E46E5F086DEBDE2900D /* FleetSidebarSections.swift in Sources */,
 				D45212B02C727CB7DC2B545D /* FleetSidebarShell.swift in Sources */,
+				33190F53AC226D6651FD978A /* FleetSidebarView+Sections.swift in Sources */,
 				FF4418BC275EB57AF131488D /* FleetSidebarView.swift in Sources */,
 				1C0B6525C6BDBD1416194734 /* FleetSiriShortcutsView.swift in Sources */,
 				2FD6F6DE398A6BE3C9975D6D /* FleetSoloOddsAssumptionsSheet.swift in Sources */,
 				A1A482D53ECFCDF6EBC14DD2 /* FleetSplashMinerArtwork.swift in Sources */,
+				F980DA518FEA6425061080A6 /* FleetSplitView+DesktopPages.swift in Sources */,
+				44078360F79A97D134F62D5D /* FleetSplitView+DesktopWorkspace.swift in Sources */,
+				69C179FCD34AEB46D900F821 /* FleetSplitView+Routes.swift in Sources */,
 				C271273FA303226C25A75DF9 /* FleetSplitView.swift in Sources */,
 				EA5A36A3BA3B125B03655108 /* FleetStartupMaintenance.swift in Sources */,
 				C765DA29D55D3C6F2A1E1227 /* FleetStartupSplash.swift in Sources */,
@@ -4193,6 +4355,7 @@
 				9AA842ACAEF3AD701999F211 /* FleetSystemIntents.swift in Sources */,
 				89D401075A2A2D7B92769C26 /* FleetSystemShortcuts.swift in Sources */,
 				95FE7CACCC7F83C0BE8D637B /* FleetTabBarAppearance.swift in Sources */,
+				2238703EA7A00A14C21B3091 /* FleetTelemetryBatchFetcher.swift in Sources */,
 				BEB021972FAA9230356EB7B7 /* FleetTemperatureAlertNotificationContent.swift in Sources */,
 				1D3F1D718801C85682234E43 /* FleetTemperatureAlertPreferences.swift in Sources */,
 				4D30CE3E0C2F7E50F17D382F /* FleetTemperatureAlertsView.swift in Sources */,
@@ -4241,8 +4404,11 @@
 				A1D8CCCC9A2F6270E4BF595E /* MinerDetailView+Banners.swift in Sources */,
 				F21EA37001F4331A4DF1D936 /* MinerDetailView+Cards.swift in Sources */,
 				AA0121B332F7106200B9F479 /* MinerDetailView+Desktop.swift in Sources */,
+				9C03DC7821A80B15985483BF /* MinerDetailView+DesktopLinks.swift in Sources */,
 				BAA4BB28182B655CB0FB73B7 /* MinerDetailView+Freshness.swift in Sources */,
+				73B3A26A216F6464146703D9 /* MinerDetailView+ManagementSheets.swift in Sources */,
 				D03342CEB22B5D43066BE5CD /* MinerDetailView+Metrics.swift in Sources */,
+				50B9AA4BF6C4F0A47B37CB24 /* MinerDetailView+Mobile.swift in Sources */,
 				4E8107A542C5E103EFEAFC44 /* MinerDetailView+NumberFirst.swift in Sources */,
 				56FD03B9E5794CB76C738411 /* MinerDetailView+QuickActions.swift in Sources */,
 				4D1E4230EFBD946FEDFD2B7D /* MinerDetailView+ReviewStatus.swift in Sources */,
@@ -4254,10 +4420,12 @@
 				4F6755FFE72BA91D450FE9D1 /* MinerDiagnosticsModel+Insights.swift in Sources */,
 				07AD8A601B1F4AAE1D85413B /* MinerDiagnosticsModel+Parsing.swift in Sources */,
 				AC1464CD7BEB82C8A62D6B06 /* MinerDiagnosticsModel.swift in Sources */,
+				ECE0FD1A787B02A5CCCCA010 /* MinerDiagnosticsView+Connection.swift in Sources */,
 				1A31354F1009066B41C5BF6A /* MinerDiagnosticsView+Sections.swift in Sources */,
 				6136B3222F5FB41279E3BFAA /* MinerDiagnosticsView.swift in Sources */,
 				EAFCEB9D9A7B152EAEEFB851 /* MinerDiscovery.swift in Sources */,
 				1FD12DFFE192D7ED2965AC52 /* MinerDisplayName.swift in Sources */,
+				4E137C99BC7EC4A25FA81143 /* MinerEndpointCatalogView+ReadPage.swift in Sources */,
 				E3BF29EEFFA3CB0BC84B1D00 /* MinerEndpointCatalogView.swift in Sources */,
 				9162A3B0BB24E907290F8DCC /* MinerEndpointView+APIPreflight.swift in Sources */,
 				6555595629EF2BE5C9F9A66B /* MinerEndpointView+ASICConfiguration.swift in Sources */,
@@ -4280,15 +4448,22 @@
 				E84866A5122A81B136853352 /* MinerEndpointView+WiFiScan.swift in Sources */,
 				DFC37EED2684E7E6625E6DA3 /* MinerEndpointView.swift in Sources */,
 				73589BC3ED1791DAEDBE9FBA /* MinerEssentialsPoolsDraft.swift in Sources */,
+				75342277D1B8553C0D95B00B /* MinerEssentialsPoolsView+Review.swift in Sources */,
 				D9C8623B7FB7DACF5A353F89 /* MinerEssentialsPoolsView.swift in Sources */,
+				AE9DDED11292F0E4EBE0A7C7 /* MinerFirmwareExtrasPage+Review.swift in Sources */,
 				8F019AE175ABD25502FAAD7B /* MinerFirmwareExtrasPage.swift in Sources */,
 				E87E1B66FCC13B0D7A2D6B66 /* MinerFirmwareFamily.swift in Sources */,
+				6A3A923B6A8BF3BB20ED835A /* MinerFirmwareTelemetryPage.swift in Sources */,
 				BE7586AEB147A68F6A54845E /* MinerHarloCommandReview.swift in Sources */,
+				601430D245161F164F73EBE5 /* MinerHarloToolsPage+Actions.swift in Sources */,
 				3133A73CC2B950E2C44B32A3 /* MinerHarloToolsPage.swift in Sources */,
 				D2B078CC224791567C99C0D4 /* MinerLiveView.swift in Sources */,
 				16751298F41C65C2C768C381 /* MinerLoadingPolicy.swift in Sources */,
+				BCF480FB2567D1DECCD7FD6D /* MinerMiningContextRow.swift in Sources */,
 				7F03F5B9BBE58458851363E5 /* MinerNoticeSnoozeStore.swift in Sources */,
+				B5FF153FD1605FE079C0952B /* MinerOverviewCard+DetailHero.swift in Sources */,
 				60AAEEA43A4FAED36633BD87 /* MinerOverviewCard+Metrics.swift in Sources */,
+				17859AE94ADC068EDE09157F /* MinerOverviewCard+Rows.swift in Sources */,
 				5EB2843FBB744749F40F4C88 /* MinerOverviewCard.swift in Sources */,
 				915C1D5B24053EEC813F47BE /* MinerPoolsOverview.swift in Sources */,
 				77AD5103A92200B851605030 /* MinerPowerAlertSettingsModel.swift in Sources */,
@@ -4298,11 +4473,13 @@
 				E2C3CC24C456441E4ABA0E62 /* MinerSettingsView+Cards.swift in Sources */,
 				02FEE610B1C197CD406DDFE8 /* MinerSettingsView+CompactHub.swift in Sources */,
 				A70230F5D1D35ED61A764EC2 /* MinerSettingsView+DirectSave.swift in Sources */,
+				81A8430A0A7614EEE50AA899 /* MinerSettingsView+FirmwareUpdates.swift in Sources */,
 				E9E31ED7B57BE5F22F4645AD /* MinerSettingsView+Hub.swift in Sources */,
 				C0B252A8BD3BA9A73FF1DB7B /* MinerSettingsView+Pages.swift in Sources */,
 				463B43391767CB7BC0AFFFDE /* MinerSettingsView+Pools.swift in Sources */,
 				1AF0F88B324D50ED2F151BA7 /* MinerSettingsView+PoolsPages.swift in Sources */,
 				24DF97E715561A2AAF370619 /* MinerSettingsView+PoolsSection.swift in Sources */,
+				894BB9F046798259315A3A4A /* MinerSettingsView+SettingsPages.swift in Sources */,
 				4950B53A475C5899D0EE2F5F /* MinerSettingsView+Tools.swift in Sources */,
 				CB4B659688CD5D96B8927B61 /* MinerSettingsView.swift in Sources */,
 				7C6854B4C823138DE9C6B451 /* MinerShareSummary.swift in Sources */,
@@ -4333,6 +4510,7 @@
 				53EDDB82673A44E9877F14D3 /* MinerTuningSessionControls.swift in Sources */,
 				B4D97E9E591BFAE78E6E0765 /* MinerTuningSessionView+AdvancedReadings.swift in Sources */,
 				57D7954BC06704E1342788F9 /* MinerTuningSessionView+Formatting.swift in Sources */,
+				30B35E50AA73CFB900976985 /* MinerTuningSessionView+Session.swift in Sources */,
 				14748A7A08777273E6ABCBD9 /* MinerTuningSessionView.swift in Sources */,
 				3ED7928D68EEE9D65446CB94 /* MinerUptimeHeatmap.swift in Sources */,
 				8C7A547EB556D4159754ECA8 /* MinerWriteAvailability.swift in Sources */,
@@ -4345,21 +4523,28 @@
 				5B07513D2CC66A8C0B05EF13 /* MiningSetupView.swift in Sources */,
 				047D42530C543FB408DBB378 /* MonitoringLiveActivitySettingsPage.swift in Sources */,
 				942967B565EB64005B08F2E5 /* MonitoringSettingsComponents.swift in Sources */,
+				4288FB9E36E4FCD1C87AFD4E /* MonitoringSettingsView+Sections.swift in Sources */,
 				0D6F5CA29994407E70707DC8 /* MonitoringSettingsView.swift in Sources */,
+				87DB3B79DD53162D83C1B4EB /* NetworkInsightsView+BitcoinCards.swift in Sources */,
 				A70293E8DA9C4B730BD88857 /* NetworkInsightsView+Cards.swift in Sources */,
 				D24EF29228425C1577F1B431 /* NetworkInsightsView+Desktop.swift in Sources */,
+				A70587696431851DF1FE6AAA /* NetworkInsightsView+Introduction.swift in Sources */,
+				A05D9F378C1F08967B95DB26 /* NetworkInsightsView+Sections.swift in Sources */,
 				C8105DD7B41D595CC8358B50 /* NetworkInsightsView+SoloOutcomes.swift in Sources */,
 				8E966BFEE2A46348B1362210 /* NetworkInsightsView.swift in Sources */,
 				0A02943DA0E9E3A3E0BED02A /* NumberFirstPreview.swift in Sources */,
 				CC06E2F8F480DA54823A6A0C /* PlatformViewModifiers.swift in Sources */,
 				F1C166FDAECE9FE5A690EF85 /* PoolIconDemoTile.swift in Sources */,
 				CA698F8E69FCF97C2F6DE1EC /* PoolShareHistory.swift in Sources */,
+				93EBE7EC61B91AF5115FEC1D /* PoolStatsHubView+Content.swift in Sources */,
+				B930EE772BFDCD9FD41E2425 /* PoolStatsHubView+Stats.swift in Sources */,
 				8054F85DEFE4207C33CB9779 /* PoolStatsHubView.swift in Sources */,
 				086BED01D03D1D4AF8242736 /* SWGlowSweep.swift in Sources */,
 				13810064C6ECA70F018F1B19 /* SWLightSweep.swift in Sources */,
 				9258BFDDD4B40BD39DA3AFE1 /* SWScanningOverlay.swift in Sources */,
 				142D2FA825EEE30AEA5223C7 /* SoloPoolPreset.swift in Sources */,
 				647D069BF7EA7E92E79636B2 /* WebPFrameStore.swift in Sources */,
+				82AF62CBD2D0222FC1AEE108 /* XMRigControlView+Commands.swift in Sources */,
 				44AD1B5FB974BA69DBB6654F /* XMRigControlView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -4398,6 +4583,7 @@
 				DB02BE6408B301FAEF6A429E /* AddMinerView.swift in Sources */,
 				C42DBF2C2F401C443C5DA850 /* AnimatedWebPImage.swift in Sources */,
 				5E81B0F6E3EBAFE8207C0B9D /* BitsyMascot.swift in Sources */,
+				9BD958B80B002C686CEF3A2C /* CKPoolLookupView+Result.swift in Sources */,
 				4EF6C2C814E36F2DC6F5812C /* CKPoolLookupView.swift in Sources */,
 				06FD44CBD155C586BDF7B651 /* CadenceAccumulator.swift in Sources */,
 				874C0A0C965FB71FEB45B7E3 /* ConnectedPoolsStore+Fetching.swift in Sources */,
@@ -4408,9 +4594,11 @@
 				B7B2166711862F166F1D1C19 /* DashboardView+FleetTools.swift in Sources */,
 				56CC27A42C6D8733B931D8B5 /* DashboardView+MinerCards.swift in Sources */,
 				43B4890D5EB8FCE9850E27C1 /* DashboardView+MinerDisplay.swift in Sources */,
+				C9D0B61D197BC59922690DC9 /* DashboardView+MinerSection.swift in Sources */,
 				054AF16E7EC0542CBC5B5CE5 /* DashboardView+PoolIconGallery.swift in Sources */,
 				3CBF5814F7A926D10C6EEF9E /* DashboardView+Routing.swift in Sources */,
 				156516118ABB25384D64F1B0 /* DashboardView+Sections.swift in Sources */,
+				E0EE3CCC7C87A0ABBC165621 /* DashboardView+Toolbar.swift in Sources */,
 				56EE9FCF05CF30CAB83AB070 /* DashboardView+WideLayout.swift in Sources */,
 				4865E4CF816F4D4A3C12532E /* DashboardView.swift in Sources */,
 				31A3AC51C1881EA9BB90254C /* DemoFleet+PoolIcons.swift in Sources */,
@@ -4437,6 +4625,7 @@
 				89E3AFBDB55D8F449D44441B /* FleetBackupModels.swift in Sources */,
 				FAD860E598EED8AE87BA018E /* FleetBackupReviewSheets.swift in Sources */,
 				D2C0E482E0B43C4837BC1980 /* FleetBackupStoreIntegration.swift in Sources */,
+				55EF80057393B38F7EB755C4 /* FleetBackupView+Page.swift in Sources */,
 				E8C78B85E16A6D85E4D857EA /* FleetBackupView.swift in Sources */,
 				D5563E96F03B0ADF5055C46A /* FleetBalancedColumnsLayout.swift in Sources */,
 				1CF96D93584C231A63525FB7 /* FleetBestShareCard.swift in Sources */,
@@ -4448,6 +4637,7 @@
 				DD080FE07748CB8D14E76F12 /* FleetCelebrationQueueStorage.swift in Sources */,
 				DEA40F5D4D78B0FD2855853B /* FleetCelebrationView.swift in Sources */,
 				37DB79E53EFA5AEF64F05394 /* FleetChainCard+NetworkData.swift in Sources */,
+				E3257B67B96BBAD3C2737496 /* FleetChainCard+Rows.swift in Sources */,
 				44026D5D04FBF36B7F103EDF /* FleetChainCard.swift in Sources */,
 				DCCFCDF3BE80B01AEC12192F /* FleetChainModels.swift in Sources */,
 				0ACFE156BDB7320BA8462E3C /* FleetChangeEffects.swift in Sources */,
@@ -4480,12 +4670,14 @@
 				3EC7BF0CB5C2B3A05BA4E357 /* FleetHistoryAggregation.swift in Sources */,
 				06828F37E6BF711EB48A1C74 /* FleetHistoryCard+Chart.swift in Sources */,
 				A9EB35481E95E11C72DF51BA /* FleetHistoryCard+Display.swift in Sources */,
+				79BC1D0033044358C701D647 /* FleetHistoryCard+EmptyWindow.swift in Sources */,
 				194DED8E1A87987CE0AB48AA /* FleetHistoryCard+Header.swift in Sources */,
 				3AD8A91497DFF49B8C9A1518 /* FleetHistoryCard+Legend.swift in Sources */,
 				61267B00CFE95FB6AD5A9621 /* FleetHistoryCard+MetricControls.swift in Sources */,
 				CE86DFCF11CD56BCCEFCACFE /* FleetHistoryCard.swift in Sources */,
 				4C792AAAEB0456230BBAC5A2 /* FleetHistoryChart.swift in Sources */,
 				DE01E122D6E20D3B964B16D3 /* FleetHistoryDatabaseLoading.swift in Sources */,
+				BFB8363DFA8AE47DB0EE74EE /* FleetHistoryDisplayCache.swift in Sources */,
 				3AE0DEE43672715C41E768A2 /* FleetHistoryOptionsSheet.swift in Sources */,
 				7B29DEF9860FE237346020EF /* FleetHistoryPlot.swift in Sources */,
 				ABAF6E7AF4931BF7197630BF /* FleetHistoryPresentation.swift in Sources */,
@@ -4501,6 +4693,7 @@
 				E410E2B524109BBB0EFFCC3A /* FleetMacPageSheetModifier.swift in Sources */,
 				ABB91251089393C45416364D /* FleetMacRuntime.swift in Sources */,
 				B4EB7E54448AA5E16D09F70A /* FleetMacStatusItem.swift in Sources */,
+				9482E80C1F63D6978C80054C /* FleetMenuBarSettingsSection.swift in Sources */,
 				621D17A7E92DDE50A7396B0B /* FleetMetricCard.swift in Sources */,
 				C39D0075DA1DE0C9C83FC2D5 /* FleetMetricCardPresentation.swift in Sources */,
 				2BD1F276A3D0BF24DCDDD001 /* FleetMilestonesCard.swift in Sources */,
@@ -4553,6 +4746,8 @@
 				F39C147ED7AEBFB68A4C6473 /* FleetReportShareSheet.swift in Sources */,
 				16E9A3BCD1CB883081B24786 /* FleetReportSnapshot.swift in Sources */,
 				325872656BE20344AACB8D9E /* FleetReportTemporaryFile.swift in Sources */,
+				3DBD8787ACDF9CC206B060A5 /* FleetReportView+Export.swift in Sources */,
+				35040261E033501ACCBC1280 /* FleetReportView+Sections.swift in Sources */,
 				A225BBF6AEBFE43260305B1D /* FleetReportView.swift in Sources */,
 				01B234C7CB0CD13DCE1790EF /* FleetSensitiveValue.swift in Sources */,
 				07EE2C756031C271289CEF27 /* FleetSettingsComponents.swift in Sources */,
@@ -4566,10 +4761,14 @@
 				4F16AE8EF7FE9ECA205C8D3C /* FleetSidebarNavigation.swift in Sources */,
 				414E2A6AC845349890E1E5D7 /* FleetSidebarSections.swift in Sources */,
 				FF513E5D5541B049CDE1DD24 /* FleetSidebarShell.swift in Sources */,
+				226F1663BAA53B854A573389 /* FleetSidebarView+Sections.swift in Sources */,
 				992A9CF745C26CD9AD7014CE /* FleetSidebarView.swift in Sources */,
 				FCF6EBCA3310F6D68D0F46BF /* FleetSiriShortcutsView.swift in Sources */,
 				BE147472ED9FB6FE689C22E0 /* FleetSoloOddsAssumptionsSheet.swift in Sources */,
 				F9482F59F9A5D3A1596E840A /* FleetSplashMinerArtwork.swift in Sources */,
+				8E46AE1521DA3464B77E3CC2 /* FleetSplitView+DesktopPages.swift in Sources */,
+				E9306BD93BEAD7C829394EB4 /* FleetSplitView+DesktopWorkspace.swift in Sources */,
+				6D96AC34DAB88648A281664A /* FleetSplitView+Routes.swift in Sources */,
 				964FA541CCD06A0DB446517B /* FleetSplitView.swift in Sources */,
 				29A5E6C3631DDC24C064A99D /* FleetStartupMaintenance.swift in Sources */,
 				5A2997D47C2D9B2FC9104E42 /* FleetStartupSplash.swift in Sources */,
@@ -4590,6 +4789,7 @@
 				D86116A77C82B2913E48DD32 /* FleetSystemIntents.swift in Sources */,
 				BEE5BFA92DD9C40D2912E403 /* FleetSystemShortcuts.swift in Sources */,
 				7512FB8F422670B57B4815D0 /* FleetTabBarAppearance.swift in Sources */,
+				ED49305910EC3357F670C362 /* FleetTelemetryBatchFetcher.swift in Sources */,
 				D18B1E50C2D9FC8E8C328CAD /* FleetTemperatureAlertNotificationContent.swift in Sources */,
 				B85531279A2D723DE001EABB /* FleetTemperatureAlertPreferences.swift in Sources */,
 				48501756552A1BC817C7CAB6 /* FleetTemperatureAlertsView.swift in Sources */,
@@ -4637,8 +4837,11 @@
 				7EC50BB745D91FCDE5DF1124 /* MinerDetailView+Banners.swift in Sources */,
 				1181D48EDCD5C9111475E191 /* MinerDetailView+Cards.swift in Sources */,
 				0522A21BF1A50D9AC2950925 /* MinerDetailView+Desktop.swift in Sources */,
+				56408737C7958D47268BA2E1 /* MinerDetailView+DesktopLinks.swift in Sources */,
 				39BAE612F91C12A714E0D893 /* MinerDetailView+Freshness.swift in Sources */,
+				2D5DC59E29D905FE6E3321E2 /* MinerDetailView+ManagementSheets.swift in Sources */,
 				9429D8683AE4D0486ED49AF4 /* MinerDetailView+Metrics.swift in Sources */,
+				F92FD2A20DD49F743C6CFDD7 /* MinerDetailView+Mobile.swift in Sources */,
 				F96BC8F8A9A5F44580290058 /* MinerDetailView+NumberFirst.swift in Sources */,
 				7100C3267D15C0D3F70FBE6A /* MinerDetailView+QuickActions.swift in Sources */,
 				EF138233790F1E1F008FA475 /* MinerDetailView+ReviewStatus.swift in Sources */,
@@ -4650,10 +4853,12 @@
 				150CB590C1C316F423506727 /* MinerDiagnosticsModel+Insights.swift in Sources */,
 				C7B9282BD34D6D3A6716BC0B /* MinerDiagnosticsModel+Parsing.swift in Sources */,
 				B3D35C292B4A4A1AA07506FF /* MinerDiagnosticsModel.swift in Sources */,
+				0D808320BC0BA5184F9A541D /* MinerDiagnosticsView+Connection.swift in Sources */,
 				0501B994DB1C15B62476A119 /* MinerDiagnosticsView+Sections.swift in Sources */,
 				9B720225496E96B295ABB83A /* MinerDiagnosticsView.swift in Sources */,
 				2325E47C6FAE7EE66A6AF0E5 /* MinerDiscovery.swift in Sources */,
 				AA92CC8BF833EE967F263154 /* MinerDisplayName.swift in Sources */,
+				09EAD744063C732B4985737D /* MinerEndpointCatalogView+ReadPage.swift in Sources */,
 				E81065D281095E6C09051F57 /* MinerEndpointCatalogView.swift in Sources */,
 				A3796D8E952F9E07C1C23071 /* MinerEndpointView+APIPreflight.swift in Sources */,
 				B3424E9C5983CD49161264C8 /* MinerEndpointView+ASICConfiguration.swift in Sources */,
@@ -4676,15 +4881,22 @@
 				F626F30822AA16A288942E70 /* MinerEndpointView+WiFiScan.swift in Sources */,
 				F9B4C46AB38C8644479949B1 /* MinerEndpointView.swift in Sources */,
 				1D5E6A86942AC6EEC387868B /* MinerEssentialsPoolsDraft.swift in Sources */,
+				2001A057DFE775E6A538F378 /* MinerEssentialsPoolsView+Review.swift in Sources */,
 				5BB2F1AB86278B4792227450 /* MinerEssentialsPoolsView.swift in Sources */,
+				845CB32205FE40AA97DC1289 /* MinerFirmwareExtrasPage+Review.swift in Sources */,
 				59316C3FF702EC2004FF40C3 /* MinerFirmwareExtrasPage.swift in Sources */,
 				FE22C07FC4B820A4BD195F2E /* MinerFirmwareFamily.swift in Sources */,
+				CCED7E00768285C594E24E1E /* MinerFirmwareTelemetryPage.swift in Sources */,
 				565C29AD677AC991D0388AA6 /* MinerHarloCommandReview.swift in Sources */,
+				0A239D5B67B514CA619942E7 /* MinerHarloToolsPage+Actions.swift in Sources */,
 				35A2C85884EB68043360E10F /* MinerHarloToolsPage.swift in Sources */,
 				7DFB76625B3C0E44FD765B50 /* MinerLiveView.swift in Sources */,
 				7B1F7CE4E5B694C3C252FB6C /* MinerLoadingPolicy.swift in Sources */,
+				F4DDC22951634BB8AEFA5258 /* MinerMiningContextRow.swift in Sources */,
 				FC1085E5DF4127D273535542 /* MinerNoticeSnoozeStore.swift in Sources */,
+				E7C1D0CDF44B70FFDE535854 /* MinerOverviewCard+DetailHero.swift in Sources */,
 				29BB854635CCC16D90FAAF9C /* MinerOverviewCard+Metrics.swift in Sources */,
+				1E50C415498011C56194322B /* MinerOverviewCard+Rows.swift in Sources */,
 				0BFE2BABC608124DC1384185 /* MinerOverviewCard.swift in Sources */,
 				FB610DE8568DC3C634DACE7E /* MinerPoolsOverview.swift in Sources */,
 				6F5B15979A42E9E6F595F063 /* MinerPowerAlertSettingsModel.swift in Sources */,
@@ -4694,11 +4906,13 @@
 				1A2FAC4B9015887EBC46A716 /* MinerSettingsView+Cards.swift in Sources */,
 				DAB35256099D70A192B5E91F /* MinerSettingsView+CompactHub.swift in Sources */,
 				1C9C31268E5B45D86160D9AD /* MinerSettingsView+DirectSave.swift in Sources */,
+				D65A56E72DA0DEF21EAE79B6 /* MinerSettingsView+FirmwareUpdates.swift in Sources */,
 				7E05034ADEECAB6F1D66C369 /* MinerSettingsView+Hub.swift in Sources */,
 				DDD40BFE466F2B4878A824A9 /* MinerSettingsView+Pages.swift in Sources */,
 				60DA919191843A0FE354039B /* MinerSettingsView+Pools.swift in Sources */,
 				7F281F191DD8573CD0CBA33E /* MinerSettingsView+PoolsPages.swift in Sources */,
 				85EA312E35D9955A3D6E51D5 /* MinerSettingsView+PoolsSection.swift in Sources */,
+				2FA914C845B5E4DD62FFBC6C /* MinerSettingsView+SettingsPages.swift in Sources */,
 				68BF703EDB599214ACF732BB /* MinerSettingsView+Tools.swift in Sources */,
 				A769E7E29AB864173C8D36C7 /* MinerSettingsView.swift in Sources */,
 				0EC92A73A1DC0A712BB8BD29 /* MinerShareSummary.swift in Sources */,
@@ -4729,6 +4943,7 @@
 				11B327346392F521655638A4 /* MinerTuningSessionControls.swift in Sources */,
 				979541E71677FF8FE8943F5A /* MinerTuningSessionView+AdvancedReadings.swift in Sources */,
 				12C9DE4F5ADF8E31CE193BEF /* MinerTuningSessionView+Formatting.swift in Sources */,
+				86C977008CB48D3D8CA588F3 /* MinerTuningSessionView+Session.swift in Sources */,
 				909A2827D407FC6C86C87E89 /* MinerTuningSessionView.swift in Sources */,
 				71FC298D229D54B2D6A022EC /* MinerUptimeHeatmap.swift in Sources */,
 				AD141FD8FD54275A6F77CDE3 /* MinerWriteAvailability.swift in Sources */,
@@ -4741,21 +4956,28 @@
 				E2736FE4828ADFA3ECCF43D6 /* MiningSetupView.swift in Sources */,
 				171167123B187F2F8C6620E5 /* MonitoringLiveActivitySettingsPage.swift in Sources */,
 				106C5FCAA421BD3F27D13434 /* MonitoringSettingsComponents.swift in Sources */,
+				53386288AB7ED642AEEA8A1C /* MonitoringSettingsView+Sections.swift in Sources */,
 				4288CE934B11DC2BAFB148BE /* MonitoringSettingsView.swift in Sources */,
+				8385103E06CF7EB128F7412E /* NetworkInsightsView+BitcoinCards.swift in Sources */,
 				D70C960FCC9D2ED71E23A869 /* NetworkInsightsView+Cards.swift in Sources */,
 				E3C1E05B59500DC5C987EABE /* NetworkInsightsView+Desktop.swift in Sources */,
+				F911918D814603A00F51C3EA /* NetworkInsightsView+Introduction.swift in Sources */,
+				B1D4C74DEE369942FAC31E20 /* NetworkInsightsView+Sections.swift in Sources */,
 				6BD39FD35C475DA9D70AF211 /* NetworkInsightsView+SoloOutcomes.swift in Sources */,
 				3D80B956A3B709CC032BA3DF /* NetworkInsightsView.swift in Sources */,
 				50410EC7EDD6322C747B68CE /* NumberFirstPreview.swift in Sources */,
 				EA700E2C55014E7EB722B97F /* PlatformViewModifiers.swift in Sources */,
 				ACD93A80068A3E7A249AF08B /* PoolIconDemoTile.swift in Sources */,
 				94EFFB446628F8E411AF0114 /* PoolShareHistory.swift in Sources */,
+				19DD5742DDC1191CE344C3FE /* PoolStatsHubView+Content.swift in Sources */,
+				CCF1C8D028E4CD19CCABA27C /* PoolStatsHubView+Stats.swift in Sources */,
 				9C4F6420C05C3EDDA5DBAB98 /* PoolStatsHubView.swift in Sources */,
 				766A8A1BF3C47B09B0532D3C /* SWGlowSweep.swift in Sources */,
 				A0821A06C593B8BB710F5C13 /* SWLightSweep.swift in Sources */,
 				A55DC1276D736859CDC42EEB /* SWScanningOverlay.swift in Sources */,
 				700CADF3CB7F226B9C2200DF /* SoloPoolPreset.swift in Sources */,
 				6C7DE057BA8D2684355FCA49 /* WebPFrameStore.swift in Sources */,
+				ACD2364D9487D41BF5F36230 /* XMRigControlView+Commands.swift in Sources */,
 				6D09540EDD2A3C6D7FA74F90 /* XMRigControlView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -5567,7 +5789,7 @@
 		};
 		45FFF5852BCF651758DBC5FB /* ReleaseNoAppPush */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */;
+			baseConfigurationReference = A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				APS_ENVIRONMENT = production;
@@ -5751,7 +5973,7 @@
 		};
 		53E5D76BFFEEC81F355CB975 /* DebugNoAppPush */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */;
+			baseConfigurationReference = A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				APS_ENVIRONMENT = development;
@@ -6443,7 +6665,7 @@
 		};
 		DEFD22CE7E98F094B1EFB6E5 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */;
+			baseConfigurationReference = A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				APS_ENVIRONMENT = development;
@@ -6587,7 +6809,7 @@
 		};
 		EF8B8785070CE5B13C7784D4 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = C7C57194DFB0AD3DFB7AA109 /* Signing.xcconfig */;
+			baseConfigurationReference = A6BC4069EB56A8198D612EB0 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				APS_ENVIRONMENT = production;

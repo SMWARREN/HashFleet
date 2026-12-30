@@ -10,8 +10,11 @@ struct FleetReportDesktopGlyph: View {
     var body: some View {
         let glyph = DesktopSidebarTileGlyph(symbol: symbol)
         Group {
-            if glyph.isFilled { glyph.fill(tint) }
-            else { glyph.stroke(tint, style: .init(width: max(1.2, size / 13), cap: .round, join: .round)) }
+            if glyph.isFilled {
+                glyph.fill(tint)
+            } else {
+                glyph.stroke(tint, style: .init(width: max(1.2, size / 13), cap: .round, join: .round))
+            }
         }
         .frame(width: size, height: size)
         .desktopDecorativeArtwork()
@@ -21,8 +24,8 @@ struct FleetReportDesktopGlyph: View {
 struct FleetReportDesktopButton: View {
     let title: String
     let identifier: String
-    var accessibleTitle: String? = nil
-    var symbol: String? = nil
+    var accessibleTitle: String?
+    var symbol: String?
     var primary = false
     let action: @MainActor @Sendable () -> Void
 

@@ -202,7 +202,8 @@ struct DesktopMinerCardAccessibility<Content: View>: View {
     let hint: String
     let body = EmptyView()
 
-    func children<Backend: BaseAppBackend>(backend: Backend,
+    func children<Backend: BaseAppBackend>(
+        backend: Backend,
         snapshots: [ViewGraphSnapshotter.NodeSnapshot]?, environment: EnvironmentValues
     ) -> any ViewGraphNodeChildren {
         MinerCardSingleChild(node: AnyViewGraphNode(for: content, backend: backend, environment: environment))
@@ -230,18 +231,20 @@ struct DesktopMinerCardAccessibility<Content: View>: View {
         #endif
     }
 
-    func computeLayout<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func computeLayout<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         proposedSize: ProposedViewSize, environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let child = children as! MinerCardSingleChild<Content>
+        let child = children.requiring(MinerCardSingleChild<Content>.self)
         let result = child.node.computeLayout(with: content, proposedSize: proposedSize, environment: environment)
         return ViewLayoutResult(size: result.size, childResults: [result])
     }
 
-    func commit<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func commit<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         layout: ViewLayoutResult, environment: EnvironmentValues, backend: Backend
     ) {
-        let child = children as! MinerCardSingleChild<Content>
+        let child = children.requiring(MinerCardSingleChild<Content>.self)
         _ = child.node.commit()
         backend.setSize(of: widget, to: layout.size.vector)
         #if os(Windows)
@@ -328,7 +331,8 @@ struct DesktopMinerCardBaseline<Value: View, Unit: View>: View {
     let spacing: Double
     let body = EmptyView()
 
-    func children<Backend: BaseAppBackend>(backend: Backend,
+    func children<Backend: BaseAppBackend>(
+        backend: Backend,
         snapshots: [ViewGraphSnapshotter.NodeSnapshot]?, environment: EnvironmentValues
     ) -> any ViewGraphNodeChildren {
         MinerCardPair(value: AnyViewGraphNode(for: value, backend: backend, environment: environment),
@@ -343,10 +347,11 @@ struct DesktopMinerCardBaseline<Value: View, Unit: View>: View {
         return container
     }
 
-    func computeLayout<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func computeLayout<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         proposedSize: ProposedViewSize, environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let pair = children as! MinerCardPair<Value, Unit>
+        let pair = children.requiring(MinerCardPair<Value, Unit>.self)
         let a = pair.value.computeLayout(with: value, proposedSize: .init(nil, nil), environment: environment)
         let b = pair.unit.computeLayout(with: unit, proposedSize: .init(nil, nil), environment: environment)
         let ba = baseline(pair.value.widget, height: a.size.height)
@@ -358,10 +363,11 @@ struct DesktopMinerCardBaseline<Value: View, Unit: View>: View {
             line + max(a.size.height - ba, b.size.height - bb)), childResults: [a, b])
     }
 
-    func commit<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func commit<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         layout: ViewLayoutResult, environment: EnvironmentValues, backend: Backend
     ) {
-        let pair = children as! MinerCardPair<Value, Unit>
+        let pair = children.requiring(MinerCardPair<Value, Unit>.self)
         _ = pair.value.commit()
         _ = pair.unit.commit()
         backend.setPosition(ofChildAt: 0, in: widget, to: pair.valueOrigin)
@@ -419,12 +425,14 @@ struct DesktopMinerCardLoading: View {
         control.configure()
         return AnyWidget(control).concreteWidget(for: Backend.self)
     }
-    func computeLayout<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func computeLayout<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         proposedSize: ProposedViewSize, environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
         .leafView(size: ViewSize(min(width, proposedSize.width ?? width), height.rounded(.up)))
     }
-    func commit<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func commit<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         layout: ViewLayoutResult, environment: EnvironmentValues, backend: Backend
     ) {
         let control: MinerCardLoadingSweep = AnyWidget(widget).into()
@@ -521,8 +529,13 @@ struct DesktopMinerCardLoading: View {
         let storyboard = WinUI.Storyboard()
         storyboard.children.append(timeline)
         offset.x = -band.width
-        do { try storyboard.begin(); band.visibility = .visible; animation = storyboard }
-        catch { stopMotion() }
+        do {
+            try storyboard.begin()
+            band.visibility = .visible
+            animation = storyboard
+        } catch {
+            stopMotion()
+        }
     }
 
     private func stopMotion() {

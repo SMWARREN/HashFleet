@@ -14,12 +14,12 @@ struct DesktopReadingText: View {
     let text: String
     var oneLine = false
     var minimumScale = 1.0
-    var identifier: String? = nil
-    var spokenText: String? = nil
+    var identifier: String?
+    var spokenText: String?
     /// The AppKit validation backend creates non-selectable text with no explicit AX element.
     var exposeAsElement = false
     /// The original unformatted value determines the direction across display unit changes.
-    var rollingValue: Double? = nil
+    var rollingValue: Double?
 
     #if os(Windows)
     var body: some View { EmptyView() }
@@ -41,7 +41,9 @@ struct DesktopReadingText: View {
     ) -> ViewLayoutResult {
         let element: WinUI.FrameworkElement = AnyWidget(widget).into()
         let roll = element as? DesktopRollingReading
-        let block = roll?.measurement ?? (element as! WinUI.TextBlock)
+        guard let block = roll?.measurement ?? (element as? WinUI.TextBlock) else {
+            fatalError("Expected a rolling reading or a text block")
+        }
         // Controls are positioned in integer DIPs by the pinned backend.
         let available = proposedSize.width.flatMap { $0.isFinite ? max(0, $0.rounded(.down)) : nil }
         configure(block, text: text, width: available, environment: environment, backend: backend)
@@ -55,7 +57,9 @@ struct DesktopReadingText: View {
     ) {
         let element: WinUI.FrameworkElement = AnyWidget(widget).into()
         let roll = element as? DesktopRollingReading
-        let block = roll?.current ?? (element as! WinUI.TextBlock)
+        guard let block = roll?.current ?? (element as? WinUI.TextBlock) else {
+            fatalError("Expected a rolling reading or a text block")
+        }
         let size = layout.size
         // Only commit changes the accessible reading. Layout probes use a detached TextBlock.
         if let roll, let rollingValue {

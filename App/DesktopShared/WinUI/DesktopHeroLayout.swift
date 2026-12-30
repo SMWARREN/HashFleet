@@ -37,7 +37,7 @@ struct DesktopHeroBaseline<Value: View, Unit: View>: View {
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, proposedSize: ProposedViewSize,
         environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let storage = children as! BaselineChildren<Value, Unit>
+        let storage = children.requiring(BaselineChildren<Value, Unit>.self)
         let first = storage.value.computeLayout(with: value, proposedSize: ProposedViewSize(nil, nil),
                                                 environment: environment)
         let second = storage.unit.computeLayout(with: unit, proposedSize: ProposedViewSize(nil, nil),
@@ -59,7 +59,7 @@ struct DesktopHeroBaseline<Value: View, Unit: View>: View {
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, layout: ViewLayoutResult,
         environment: EnvironmentValues, backend: Backend
     ) {
-        let storage = children as! BaselineChildren<Value, Unit>
+        let storage = children.requiring(BaselineChildren<Value, Unit>.self)
         _ = storage.value.commit()
         _ = storage.unit.commit()
         backend.setPosition(ofChildAt: 0, in: widget, to: storage.valueOrigin)

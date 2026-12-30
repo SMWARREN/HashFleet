@@ -24,7 +24,7 @@ struct FleetSensitiveValue: View {
     let value: String
     let identifier: String
     #if HASHFLEET_DESKTOP_ADAPTER
-    var copyRevealed: DesktopSensitiveCopyAction? = nil
+    var copyRevealed: DesktopSensitiveCopyAction?
     #if os(Windows)
     @Environment(\.scenePhase) private var scenePhase
     #endif

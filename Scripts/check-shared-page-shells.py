@@ -20,7 +20,7 @@ PAGE_ROOTS = {
     "Network/NetworkInsightsView.swift": PAGE_CONTAINER,
     "Network/PoolStatsHubView.swift": PAGE_CONTAINER,
     "Network/CKPoolLookupView.swift": PAGE_CONTAINER,
-    "Backup/FleetBackupView.swift": PAGE_CONTAINER,
+    "Backup/FleetBackupView+Page.swift": PAGE_CONTAINER,
     "Energy/FleetEnergyView.swift": SETTINGS_FORM,
     "Reports/FleetReportView.swift": SETTINGS_LIST,
     "Achievements/MiningAchievementsView.swift": PAGE_CONTAINER,

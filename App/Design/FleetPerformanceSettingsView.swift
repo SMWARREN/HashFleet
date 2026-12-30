@@ -160,8 +160,10 @@ public struct FleetPerformanceSettingsView: View {
         var id: Self { self }
     }
 
-    @ViewBuilder private func callbackMetric(_ metric: CallbackMetric,
-        metrics: FleetPerformanceMonitor.DisplayMetrics?) -> some View {
+    @ViewBuilder private func callbackMetric(
+        _ metric: CallbackMetric,
+        metrics: FleetPerformanceMonitor.DisplayMetrics?
+    ) -> some View {
         switch metric {
         case .fps: metricTile("Callback FPS", value: metrics.map { decimal($0.callbackFPS) }, prominent: true)
         case .p95: metricTile("p95 interval", value: metrics.map { decimal($0.p95GapMs) }, unit: "ms")

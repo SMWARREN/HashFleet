@@ -80,7 +80,8 @@ struct DesktopGuidedViewport<Content: View>: View {
         self.content = content()
     }
 
-    func children<Backend: BaseAppBackend>(backend: Backend,
+    func children<Backend: BaseAppBackend>(
+        backend: Backend,
         snapshots: [ViewGraphSnapshotter.NodeSnapshot]?, environment: EnvironmentValues
     ) -> any ViewGraphNodeChildren {
         let anchor = DesktopGuidedAnchor()
@@ -89,16 +90,17 @@ struct DesktopGuidedViewport<Content: View>: View {
     }
 
     func asWidget<Backend: BaseAppBackend>(_ children: any ViewGraphNodeChildren, backend: Backend) -> Backend.Widget {
-        let child = children as! DesktopGuidedChildren<Content>
+        let child = children.requiring(DesktopGuidedChildren<Content>.self)
         let nativePage: GuidedNativeView = child.node.widget.into()
         let host = DesktopGuidedNativeHost(page: nativePage)
         return AnyWidget(host).concreteWidget(for: Backend.self)
     }
 
-    func computeLayout<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func computeLayout<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         proposedSize: ProposedViewSize, environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let child = children as! DesktopGuidedChildren<Content>
+        let child = children.requiring(DesktopGuidedChildren<Content>.self)
         let viewport = ViewSize(Self.length(proposedSize.width), Self.length(proposedSize.height))
         let result = child.node.computeLayout(with: content, proposedSize: ProposedViewSize(viewport),
                                              environment: restricted(environment, anchor: child.anchor))
@@ -110,10 +112,11 @@ struct DesktopGuidedViewport<Content: View>: View {
         return max(0, value)
     }
 
-    func commit<Backend: BaseAppBackend>(_ widget: Backend.Widget, children: any ViewGraphNodeChildren,
+    func commit<Backend: BaseAppBackend>(
+        _ widget: Backend.Widget, children: any ViewGraphNodeChildren,
         layout: ViewLayoutResult, environment: EnvironmentValues, backend: Backend
     ) {
-        let child = children as! DesktopGuidedChildren<Content>
+        let child = children.requiring(DesktopGuidedChildren<Content>.self)
         child.anchor.reset()
         _ = child.node.commit()
         backend.setSize(of: widget, to: layout.size.vector)

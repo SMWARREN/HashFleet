@@ -36,7 +36,7 @@ extension MinerTuningSessionView {
     var configuredVoltage: Double? { info.flatMap(MinerTuningPreviewDraft.configuredVoltage(from:)) }
     #if !HASHFLEET_DESKTOP_ADAPTER
     private var actualFrequency: Double? { MinerTuningSessionMath.validFrequency(info?.raw["actualFrequency"]?.doubleValue) }
-    private var measuredVoltage: Double? { MinerTuningSessionMath.validMeasuredVoltage(diagnostics.electrical.actualCoreVoltageMV) }
+    var measuredVoltage: Double? { MinerTuningSessionMath.validMeasuredVoltage(diagnostics.electrical.actualCoreVoltageMV) }
 
     var chipCount: Int {
         max(1, MinerTuningSessionMath.chipCount(reference: reference, info: info) ?? 1)

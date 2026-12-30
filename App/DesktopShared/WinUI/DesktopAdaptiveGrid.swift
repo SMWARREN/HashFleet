@@ -56,7 +56,7 @@ struct DesktopAdaptiveGrid<Item: Identifiable, Cell: View>: View {
     ) -> Backend.Widget {
         let container = backend.createContainer()
         #if os(Windows)
-        let storage = children as! DesktopGridChildren<Item.ID, Cell>
+        let storage = children.requiring(DesktopGridChildren<Item.ID, Cell>.self)
         if minimumWidth != nil {
             let scale = $reportedTextScale
             storage.textScaleObserver = DesktopTextScaleObserver { value in
@@ -74,7 +74,7 @@ struct DesktopAdaptiveGrid<Item: Identifiable, Cell: View>: View {
         environment: EnvironmentValues,
         backend: Backend
     ) -> ViewLayoutResult {
-        let storage = children as! DesktopGridChildren<Item.ID, Cell>
+        let storage = children.requiring(DesktopGridChildren<Item.ID, Cell>.self)
         storage.positions = []
         guard !items.isEmpty else { return ViewLayoutResult(size: .zero, childResults: []) }
         let width = proposedSize.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? (minimumWidth ?? 0)
@@ -130,7 +130,7 @@ struct DesktopAdaptiveGrid<Item: Identifiable, Cell: View>: View {
         environment: EnvironmentValues,
         backend: Backend
     ) {
-        let storage = children as! DesktopGridChildren<Item.ID, Cell>
+        let storage = children.requiring(DesktopGridChildren<Item.ID, Cell>.self)
         let ids = Set(storage.positions.map(\.id))
         for index in storage.mounted.indices.reversed() where !ids.contains(storage.mounted[index]) {
             backend.remove(childAt: index, from: widget)

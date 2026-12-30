@@ -26,12 +26,13 @@ def load_guard(name, filename):
 NAVIGATION = load_guard("navigation_guard_under_test", "check-native-navigation.py")
 SHELLS = load_guard("page_shell_guard_under_test", "check-shared-page-shells.py")
 SIDEBAR = "App/DesktopShared/FleetSidebarView.swift"
-DASHBOARD = "App/Features/Dashboard/DashboardView.swift"
+DASHBOARD = "App/Features/Dashboard/DashboardView+Toolbar.swift"
+DASHBOARD_HOST = "App/Features/Dashboard/DashboardView.swift"
 BRANDING = "App/Design/FleetDesktopBranding.swift"
 WORDMARK = "App/Design/FleetHeaderTitle.swift"
-MINER_DETAIL = "App/Features/Miner/MinerDetailView.swift"
+MINER_DETAIL = "App/Features/Miner/MinerDetailView+Mobile.swift"
 MINER_ACTIONS = "App/Features/Miner/MinerDetailView+QuickActions.swift"
-NAVIGATION_FILES = (SIDEBAR, DASHBOARD, BRANDING, WORDMARK, MINER_DETAIL, MINER_ACTIONS)
+NAVIGATION_FILES = (SIDEBAR, DASHBOARD, DASHBOARD_HOST, BRANDING, WORDMARK, MINER_DETAIL, MINER_ACTIONS)
 
 
 class NativeNavigationGuardTests(unittest.TestCase):

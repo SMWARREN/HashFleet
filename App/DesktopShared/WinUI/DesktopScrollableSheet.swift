@@ -8,9 +8,9 @@ struct DesktopScrollableSheet<Content: View>: View {
     let id: String
     let height: Double
     var doneAlignment: Alignment = .trailing
-    var scrollLabel: String? = nil
+    var scrollLabel: String?
     var expandsToFitText = false
-    var fixedHeader: AnyView? = nil
+    var fixedHeader: AnyView?
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fleetGuidedDemo) private var isGuided

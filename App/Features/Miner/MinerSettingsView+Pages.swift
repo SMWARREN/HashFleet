@@ -23,7 +23,7 @@ struct MinerDisplayReadings {
     var isComplete: Bool { rotation != nil && inverted != nil && timeout != nil }
 }
 
-private enum MinerDisplayField: String, CaseIterable, Identifiable {
+enum MinerDisplayField: String, CaseIterable, Identifiable {
     case rotation, inversion, timeout
 
     var id: Self { self }
@@ -52,7 +52,7 @@ private enum MinerDisplayField: String, CaseIterable, Identifiable {
 }
 
 /// The original grid, card chrome and copy. Only the fields and their actions depend on the backend.
-private struct MinerDisplaySettingsFields<Fields: View, Save: View>: View {
+struct MinerDisplaySettingsFields<Fields: View, Save: View>: View {
     let readOnly: Bool
     @ViewBuilder let fields: (MinerDisplayField) -> Fields
     @ViewBuilder let save: (MinerDisplayField) -> Save
@@ -90,7 +90,7 @@ private struct MinerDisplaySettingsFields<Fields: View, Save: View>: View {
 }
 
 /// The original General cards. The backend supplies the fields and save controls, not another page.
-private struct MinerGeneralSettingsFields<Hostname: View, Interval: View, NameAction: View, IntervalAction: View>: View {
+struct MinerGeneralSettingsFields<Hostname: View, Interval: View, NameAction: View, IntervalAction: View>: View {
     let statsFrequency: Int?
     var readOnly = false
     @ViewBuilder let hostname: () -> Hostname
@@ -109,8 +109,7 @@ private struct MinerGeneralSettingsFields<Hostname: View, Interval: View, NameAc
 
     var body: some View {
         #if HASHFLEET_DESKTOP_ADAPTER
-        DesktopAdaptiveGrid(Field.allCases, minimumWidth: 340, columnSpacing: 14, rowSpacing: 14, maximumColumns: 2) {
-            field in
+        DesktopAdaptiveGrid(Field.allCases, minimumWidth: 340, columnSpacing: 14, rowSpacing: 14, maximumColumns: 2) { field in
             switch field {
             case .hostname: hostnameCard
             case .history: historyCard
@@ -143,8 +142,13 @@ private struct MinerGeneralSettingsFields<Hostname: View, Interval: View, NameAc
         }
     }
 
-    private func card<Content: View, Action: View>(_ title: String, subtitle: String, symbol: String,
-        @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) -> some View {
+    private func card<Content: View, Action: View>(
+        _ title: String,
+        subtitle: String,
+        symbol: String,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder action: () -> Action
+    ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             MinerControlsHeader(title: title, subtitle: subtitle, symbol: symbol)
             content()
@@ -195,7 +199,7 @@ private struct MinerGeneralSettingsFields<Hostname: View, Interval: View, NameAc
     }
 }
 
-private struct MinerGeneralHistoryHelp: View {
+struct MinerGeneralHistoryHelp: View {
     private let title = "About on-device history"
 
     var body: some View {
@@ -484,460 +488,4 @@ struct MinerGeneralSettingsReadingsPage: View {
     }
 }
 #else
-extension MinerSettingsView {
-    /// The pushed editor owns its draft and save alerts on both settings hub routes.
-    var generalSettingsDestination: some View {
-        MinerSettingsView(device: device, store: store, insights: insights, initialCategory: .general)
-    }
-
-    var generalPage: some View {
-        settingsEditorPage("General") {
-            settingsMasthead(
-                "General",
-                symbol: "gearshape",
-                titleID: "settings.general.title",
-                editingNote: "Save applies each edit to this miner."
-            )
-        } content: {
-            MinerGeneralSettingsFields(statsFrequency: statsFrequency) {
-                generalHostnameField
-            } interval: {
-                generalIntervalField
-            } saveHostname: {
-                generalSaveButton("Save name", id: "settings.general.saveHostname", hasEdits: hostname != (info?.hostname ?? "")) {
-                    guard !hostname.isEmpty, hostname.range(of: "^[a-zA-Z0-9-]+$", options: .regularExpression) != nil else {
-                        error = "Hostname may contain only letters, digits and hyphens."
-                        return
-                    }
-                    submit(.settings, object: ["hostname": hostname])
-                }
-            } saveInterval: {
-                let intervalChanges = statsFrequency != nil && statsFrequency.map(Double.init) != info?.raw["statsFrequency"]?.doubleValue
-                generalSaveButton("Save interval", id: "settings.general.saveInterval", hasEdits: intervalChanges) {
-                    do { submit(.settings, json: try MinerTuningDraft.statsFrequencyPayload(statsFrequency)) } catch {
-                        self.error = error.localizedDescription
-                    }
-                }
-            }
-        } footer: {
-            MinerGeneralHistoryHelp()
-        }
-    }
-
-    private var generalHostnameField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            fieldLabel("Network hostname")
-                .accessibilityHidden(true)
-            settingsInputSurface(
-                TextField("Network hostname", text: $hostname)
-                    .textFieldStyle(.plain)
-                    .fleetFont(.body, design: .monospaced)
-                    .foregroundStyle(FleetTheme.ink)
-                    .focused(editingFocus, equals: .hostname)
-                    .submitLabel(.done)
-                    .onSubmit { editingFocus.wrappedValue = nil }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("settings.general.hostname"),
-                focused: editingFocus.wrappedValue == .hostname
-            )
-            .id(EditingField.hostname)
-            Text("Use letters, numbers and hyphens.")
-                .fleetFont(.caption)
-                .foregroundStyle(FleetTheme.secondary)
-            fieldNote("hostname", label: "the device name")
-        }
-    }
-
-    private var generalIntervalField: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                fieldLabel("Statistics interval").accessibilityHidden(true)
-                generalIntervalPicker
-            }
-            fieldNote("statsFrequency", label: "the statistics interval")
-        }
-    }
-
-    private var generalIntervalPicker: some View {
-        let selected = statsFrequency.map(MinerTuningDraft.statsFrequencyLabel) ?? "Choose an interval"
-        return Menu {
-            Picker("Statistics interval", selection: $statsFrequency) {
-                Text("Choose an interval").tag(Optional<Int>.none)
-                ForEach(MinerTuningDraft.statsFrequencyOptions(reported: reportedFields?["statsFrequency"]), id: \.self) { seconds in
-                    Text(MinerTuningDraft.statsFrequencyLabel(seconds)).tag(Optional(seconds))
-                }
-            }
-        } label: {
-            settingsInputSurface(
-                HStack(spacing: 8) {
-                    Text(selected).fleetFont(.body, weight: .semibold)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .fleetFont(.caption, weight: .semibold)
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(FleetTheme.accent)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fleetDesignedMenu()
-        .onChange(of: statsFrequency) { FleetHaptics.selection() }
-        .accessibilityLabel("Statistics interval")
-        .accessibilityValue(selected)
-        .accessibilityIdentifier("settings.general.interval")
-    }
-
-    func settingsInputSurface<Content: View>(_ field: Content, focused: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
-        return field
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(FleetTheme.canvas, in: shape)
-            .overlay {
-                shape.strokeBorder(focused ? FleetTheme.accent : FleetTheme.separator)
-                    .allowsHitTesting(false)
-            }
-    }
-
-    private func generalSaveButton(_ title: String, id: String, hasEdits: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(FleetPrimaryButtonStyle(tone: hasEdits ? .accent : .secondary, size: .compact, fullWidth: true))
-            .disabled(isSaving)
-            .accessibilityIdentifier(id)
-    }
-
-    var coolingPage: AnyView {
-        if usesCoolingPreview {
-            if NumberFirstPreview.usesLivePhoneLayouts && !store.isDemo {
-                let destination = MinerCoolingPreview.LiveDestination(
-                    target: "\(device.name) (\(device.address))", save: saveLiveCooling
-                )
-                return AnyView(MinerCoolingPreview(
-                    mode: store.preferences.dashboardMode, info: info, canEdit: canWriteLiveCooling,
-                    minerName: device.name, live: destination
-                ).id(device))
-            }
-            let canEdit = info.map { NumberFirstPreview.minerAvailability($0).cooling } == true
-            return AnyView(MinerCoolingPreview(
-                mode: store.preferences.dashboardMode, info: info, canEdit: canEdit, minerName: device.name
-            ))
-        }
-        return AnyView(reviewedCoolingPage)
-    }
-
-    private var canWriteLiveCooling: Bool {
-        guard NumberFirstPreview.usesLivePhoneLayouts, usesCoolingPreview, !store.isDemo,
-              device.kind != .xmrig, store.visibleDevices.contains(where: {
-                  $0.id == device.id && $0.address == device.address && $0.kind == device.kind
-              }), let info, NumberFirstPreview.minerAvailability(info, device: device, store: store).cooling
-        else { return false }
-        return MinerWriteAvailability.allows(
-            store.snapshot(for: device.id), device: device, currentDevices: store.visibleDevices, isDemo: store.isDemo
-        )
-    }
-
-    private func saveLiveCooling(
-        from baseline: MinerCoolingPreviewDraft, to requested: MinerCoolingPreviewDraft
-    ) async throws -> MinerCoolingPreviewDraft {
-        guard canWriteLiveCooling, MinerCoolingPreviewDraft(info: info) == baseline,
-              let identity = info.flatMap(MinerInlineActionState.identity(from:)) else {
-            throw MinerToolError.message("Cooling access or settings changed. Refresh before applying. No request was sent.")
-        }
-        let changes = try requested.liveChanges(from: baseline)
-        guard !changes.isEmpty else { throw MinerToolError.message("No cooling changes to apply.") }
-        let operation = MinerOperationModel(session: store.session)
-        await operation.execute(
-            device: device, endpoint: .settings, body: try JSONEncoder().encode(JSONValue.object(changes)),
-            query: [], isDemo: store.isDemo,
-            validatePreflight: { fresh in
-                guard MinerInlineActionState.identity(from: fresh) == identity,
-                      MinerCoolingPreviewDraft(info: fresh) == baseline else {
-                    throw MinerToolError.message("Cooling settings changed on the miner. Refresh and review again. No write was sent.")
-                }
-            },
-            writeAuthorized: {
-                canWriteLiveCooling && MinerCoolingPreviewDraft(info: info) == baseline
-                    && info.flatMap(MinerInlineActionState.identity(from:)) == identity
-            }
-        )
-        if let error = operation.error { throw MinerToolError.message("Cooling change not verified: \(error)") }
-        guard await store.refreshAfterWrite(for: device), let refreshed = info else {
-            throw MinerToolError.message("Request accepted, but a fresh reading was unavailable. Refresh before trying again.")
-        }
-        // Avalon reports no fan mode or setpoint to read back (only the live FanR duty), so the
-        // accepted cgminer reply is the confirmation and the chosen mode stays selected.
-        if !requested.reportsMode { return requested }
-        let readback = MinerCoolingPreviewDraft(info: refreshed)
-        guard readback.automatic == requested.automatic,
-              requested.activeFields.allSatisfy({ readback[$0] == requested[$0] }) else {
-            throw MinerToolError.message("Request accepted, but the miner did not report the requested cooling settings. Check the miner before trying again.")
-        }
-        return readback
-    }
-
-    private var reviewedCoolingPage: some View {
-        settingsEditorPage("Cooling") {
-            MinerCoolingOverview(
-                info: info, minerName: device.name, isDemo: store.isDemo, isCurrent: !offlineReadOnly,
-                animatesArtwork: true
-            )
-        } content: {
-            settingsHubCard {
-                settingsHubHeader("Fan control", subtitle: "Automatic fan, speed and temperature.", symbol: "fan")
-                Divider().overlay(FleetTheme.separator)
-                HStack {
-                    Text("Automatic fan control").foregroundStyle(FleetTheme.ink)
-                    Spacer()
-                    Toggle("Automatic fan control", isOn: $autoFan).labelsHidden().tint(FleetTheme.positive)
-                        .onChange(of: autoFan) { FleetHaptics.light() }
-                }
-                .fleetFont(.subheadline)
-                .padding(.vertical, 7)
-                .overlay(alignment: .bottom) { Divider().overlay(FleetTheme.separator) }
-                fieldNote("autofanspeed", label: "automatic fan control")
-
-                if autoFan {
-                    HStack {
-                        Text("Temperature target").foregroundStyle(FleetTheme.ink)
-                        Spacer()
-                        TextField("Temperature target (°C)", text: $temperatureTarget)
-                            .focused(editingFocus, equals: .temperature)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numberPad)
-                            .frame(width: regularNumericFieldWidth)
-                            .id(EditingField.temperature)
-                        Text("°C").foregroundStyle(FleetTheme.secondary)
-                    }
-                    .fleetFont(.subheadline)
-                    .padding(.vertical, 7)
-                    fieldNote("temptarget", label: "the temperature target")
-                } else {
-                    HStack {
-                        Text("Manual fan speed").foregroundStyle(FleetTheme.ink)
-                        Spacer()
-                        TextField("Manual fan speed (%)", text: $fanSpeed)
-                            .focused(editingFocus, equals: .fanSpeed)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numberPad)
-                            .frame(width: compactNumericFieldWidth)
-                            .id(EditingField.fanSpeed)
-                        Text("%").foregroundStyle(FleetTheme.secondary)
-                    }
-                    .fleetFont(.subheadline)
-                    .padding(.vertical, 7)
-                    fieldNote("manualFanSpeed", label: "the manual fan speed")
-                }
-
-                Text(
-                    ("Current audited firmware accepts a 35–66 °C target and 0–100% manual fan input. "
-                    + "These are API constraints, not a safety recommendation. Older firmware differs. "
-                        + "Low fan speed or a high target can cause overheating. "
-                            + "Existing thermal protection settings are left untouched.")
-                )
-                .fleetFont(.caption).foregroundStyle(FleetTheme.warning)
-                proposalReviewButton("Review cooling change") {
-                    do {
-                        show(
-                            .settings,
-                            json: try MinerTuningDraft.coolingPayload(
-                                automatic: autoFan,
-                                manualSpeed: fanSpeed,
-                                target: temperatureTarget
-                            )
-                        )
-                    } catch { self.error = error.localizedDescription }
-                }
-                Text("Review and confirm before sending to your miner.")
-                    .fleetFont(.caption).foregroundStyle(FleetTheme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-            .fleetStaggeredEntrance(index: 1, reduceMotion: reduceMotion)
-
-            if autoFan {
-                settingsHubCard {
-                    settingsHubHeader(
-                        "Minimum fan speed",
-                        subtitle: "Lowest speed automatic control may request.",
-                        symbol: "wind"
-                    )
-                    Divider().overlay(FleetTheme.separator)
-                    HStack {
-                        Text("Minimum fan speed").foregroundStyle(FleetTheme.ink)
-                        Spacer()
-                        TextField("Minimum fan speed (%)", text: $minFanSpeed)
-                            .focused(editingFocus, equals: .minFanSpeed)
-                            .id(EditingField.minFanSpeed)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numberPad)
-                            .frame(width: compactNumericFieldWidth)
-                        Text("%").foregroundStyle(FleetTheme.secondary)
-                    }
-                    .fleetFont(.subheadline)
-                    .padding(.vertical, 7)
-                    fieldNote("minFanSpeed", label: "the minimum fan speed")
-                    Text(
-                        ("Automatic control only. Audited firmware accepts 0–99% and uses this as the lowest speed "
-                        + "its temperature controller may request while automatic control is on. "
-                            + "Overheat, paused, no-pool and startup states use their own fixed speeds instead. "
-                            + "0 permits a fully stopped fan. "
-                                + "This is a firmware input bound, not a safe airflow recommendation for your board.")
-                    )
-                    .fleetFont(.caption).foregroundStyle(FleetTheme.warning)
-                    proposalReviewButton("Review minimum fan speed") {
-                        do { show(.settings, json: try MinerTuningDraft.minimumFanSpeedPayload(minFanSpeed)) } catch {
-                            self.error = error.localizedDescription
-                        }
-                    }
-                }
-                .fleetStaggeredEntrance(index: 2, reduceMotion: reduceMotion)
-            }
-        }
-    }
-
-    /// The pushed editor owns its draft and save alerts on both settings hub routes.
-    var displaySettingsDestination: some View {
-        MinerSettingsView(device: device, store: store, insights: insights, initialCategory: .display)
-    }
-
-    var displayPage: some View {
-        settingsEditorPage("Display", showsSaveFeedback: !showsDisplayFeedbackByButton) {
-            settingsMasthead(
-                "Display",
-                titleID: "settings.display.title",
-                editingNote: "Display changes take effect after a miner restart."
-            ) {
-                displayPreview
-            }
-        } content: {
-            MinerDisplaySettingsFields(readOnly: false) { field in
-                switch field {
-                case .rotation:
-                    displayRotationPicker
-                    fieldNote("rotation", label: "screen rotation")
-                case .inversion:
-                    displayColorsField
-                case .timeout:
-                    displayTimeoutField
-                }
-            } save: { field in
-                switch field {
-                case .rotation:
-                    displaySaveButton("Save rotation", setting: .rotation) {
-                        try MinerTuningDraft.rotationPayload(screenRotation)
-                    }
-                case .inversion:
-                    displaySaveButton("Save screen colors", setting: .colors) {
-                        MinerTuningDraft.inversionPayload(screenInverted)
-                    }
-                case .timeout:
-                    displaySaveButton("Save display timeout", setting: .timeout) {
-                        try MinerTuningDraft.displayTimeoutPayload(displayTimeout)
-                    }
-                }
-            }
-        }
-    }
-
-    private var displayPreview: some View {
-        let pixels: Color = screenInverted ? .black : .white
-        let background: Color = screenInverted ? .white : .black
-        return VStack(spacing: 2) {
-            VStack(alignment: .leading, spacing: 4) {
-                RoundedRectangle(cornerRadius: 1.5).frame(width: 22, height: 3)
-                RoundedRectangle(cornerRadius: 1.5).frame(width: 34, height: 3)
-                RoundedRectangle(cornerRadius: 1.5).frame(width: 15, height: 3)
-            }
-            .foregroundStyle(pixels)
-            .frame(width: 61, height: 35)
-            .background(background, in: RoundedRectangle(cornerRadius: 5))
-            .padding(4)
-            .background(FleetTheme.charcoal, in: RoundedRectangle(cornerRadius: 9))
-            .overlay {
-                RoundedRectangle(cornerRadius: 9)
-                    .strokeBorder(FleetTheme.accent.opacity(0.48))
-            }
-            .rotationEffect(.degrees(Double(screenRotation ?? 0)))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: screenRotation)
-            .frame(width: 82, height: 72)
-            Text("Preview")
-                .fleetFont(.caption2, weight: .medium)
-                .foregroundStyle(FleetTheme.secondary)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var displayRotationPicker: some View {
-        let selected = screenRotation.map { "\($0)°" } ?? "Choose rotation"
-        return Menu {
-            Picker("Screen rotation", selection: $screenRotation) {
-                Text("Choose rotation").tag(Optional<Int>.none)
-                ForEach(MinerTuningDraft.displayAngles, id: \.self) { angle in
-                    Text("\(angle)°").tag(Optional(angle))
-                }
-            }
-        } label: {
-            settingsInputSurface(
-                HStack(spacing: 8) {
-                    Text(selected).fleetFont(.body, weight: .semibold)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .fleetFont(.caption, weight: .semibold)
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(FleetTheme.accent)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fleetDesignedMenu()
-        .disabled(isSaving || isRestartingDisplay)
-        .onChange(of: screenRotation) { FleetHaptics.selection() }
-        .accessibilityLabel("Screen rotation")
-        .accessibilityValue(selected)
-        .accessibilityIdentifier("settings.display.rotation")
-    }
-
-    @ViewBuilder private var displayColorsField: some View {
-        settingsInputSurface(
-            Toggle("Invert screen colors", isOn: $screenInverted)
-                .toggleStyle(.switch)
-                .fleetFont(.subheadline)
-                .tint(FleetTheme.accent)
-                .disabled(isSaving || isRestartingDisplay)
-                .accessibilityIdentifier("settings.display.inversion")
-                .onChange(of: screenInverted) { FleetHaptics.light() }
-        )
-        fieldNote("invertscreen", label: "inverted screen colors")
-    }
-
-    @ViewBuilder private var displayTimeoutField: some View {
-        settingsInputSurface(
-            HStack(spacing: 8) {
-                TextField("Display timeout (minutes)", text: $displayTimeout)
-                    .textFieldStyle(.plain)
-                    .fleetFont(.body, weight: .semibold, design: .monospaced)
-                    .foregroundStyle(FleetTheme.ink)
-                    .focused(editingFocus, equals: .displayTimeout)
-                    .submitLabel(.done)
-                    .onSubmit { editingFocus.wrappedValue = nil }
-                    .accessibilityIdentifier("settings.display.timeout")
-                    .keyboardType(.numbersAndPunctuation)
-                    .disabled(isSaving || isRestartingDisplay)
-                Text("min")
-                    .fleetFont(.subheadline)
-                    .foregroundStyle(FleetTheme.secondary)
-                    .accessibilityHidden(true)
-            },
-            focused: editingFocus.wrappedValue == .displayTimeout
-        )
-        .id(EditingField.displayTimeout)
-        Text("−1 keeps the display on. 0 turns it off.")
-            .fleetFont(.caption)
-            .foregroundStyle(FleetTheme.secondary)
-        fieldNote("displayTimeout", label: "the display timeout")
-    }
-}
 #endif

@@ -41,7 +41,7 @@ struct DesktopSplitContainer<Sidebar: View, Detail: View>: View {
         _ children: any ViewGraphNodeChildren,
         backend: Backend
     ) -> Backend.Widget {
-        let children = children as! SplitChildren<Sidebar, Detail>
+        let children = children.requiring(SplitChildren<Sidebar, Detail>.self)
         #if os(Windows)
         let root: WinUI.Canvas = children.root.into()
         let handle = DesktopSplitResizeHandle(relativeTo: root)
@@ -58,7 +58,7 @@ struct DesktopSplitContainer<Sidebar: View, Detail: View>: View {
         environment: EnvironmentValues,
         backend: Backend
     ) -> ViewLayoutResult {
-        let children = children as! SplitChildren<Sidebar, Detail>
+        let children = children.requiring(SplitChildren<Sidebar, Detail>.self)
         let proposedWidth = proposedSize.width.flatMap { $0.isFinite ? max(0, $0) : nil }
         let proposedHeight = proposedSize.height.flatMap { $0.isFinite ? max(0, $0) : nil }
         let preferred = Self.clampedSidebarWidth(sidebarWidth)
@@ -106,7 +106,7 @@ struct DesktopSplitContainer<Sidebar: View, Detail: View>: View {
         environment: EnvironmentValues,
         backend: Backend
     ) {
-        let children = children as! SplitChildren<Sidebar, Detail>
+        let children = children.requiring(SplitChildren<Sidebar, Detail>.self)
         let size = layout.size.vector
         let width = isSidebarVisible ? Int(children.sidebar.lastProposedSize.width ?? 0) : 0
         let detailX = isSidebarVisible ? width + 1 : 0

@@ -54,8 +54,7 @@ struct FleetEnergyView: View {
 
     var body: some View {
         #if HASHFLEET_DESKTOP_ADAPTER
-        let _ = refreshMoment
-        energyForm(FleetEnergyEstimate.capture(store: store))
+        energyForm(FleetEnergyEstimate.capture(store: store, at: refreshMoment))
             .background(FleetTheme.canvas)
             .task {
                 while !Task.isCancelled {

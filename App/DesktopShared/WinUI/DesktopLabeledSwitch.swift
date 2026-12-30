@@ -11,7 +11,7 @@ import AppKit
 struct DesktopLabeledSwitch: View {
     let title: String
     let id: String
-    var help: String? = nil
+    var help: String?
     let isOn: SwiftCrossUI.Binding<Bool>
     let body = EmptyView()
 

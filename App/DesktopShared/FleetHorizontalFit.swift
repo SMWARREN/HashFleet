@@ -37,7 +37,7 @@ struct FleetHorizontalFit<Preferred: View, Fallback: View>: View {
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, proposedSize: ProposedViewSize,
         environment: EnvironmentValues, backend: Backend
     ) -> ViewLayoutResult {
-        let storage = children as! HorizontalFitChildren<Preferred, Fallback>
+        let storage = children.requiring(HorizontalFitChildren<Preferred, Fallback>.self)
         let ideal = storage.preferred.computeLayout(
             with: preferred, proposedSize: ProposedViewSize(nil, proposedSize.height), environment: environment
         )
@@ -57,7 +57,7 @@ struct FleetHorizontalFit<Preferred: View, Fallback: View>: View {
         _ widget: Backend.Widget, children: any ViewGraphNodeChildren, layout: ViewLayoutResult,
         environment: EnvironmentValues, backend: Backend
     ) {
-        let storage = children as! HorizontalFitChildren<Preferred, Fallback>
+        let storage = children.requiring(HorizontalFitChildren<Preferred, Fallback>.self)
         if storage.mountedPreferred != storage.usePreferred {
             if storage.mountedPreferred != nil { backend.remove(childAt: 0, from: widget) }
             let next = storage.usePreferred ? storage.preferred.widget : storage.fallback.widget

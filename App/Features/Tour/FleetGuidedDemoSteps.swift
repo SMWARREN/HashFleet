@@ -22,7 +22,8 @@ struct FleetGuidedDemoStep: Identifiable, Sendable {
         case "pools": "Essentials shows your primary connection and its backup. Pool editing is not available on Windows yet."
         case "openAlerts": "Open this lesson to see where notification delivery is checked. Windows notifications are not available yet. The demo won’t ask for permission or send alerts."
         case "alerts": "This is a read-only preview of the original test entry. It does not request permission, send a test notification, or change saved choices."
-        case "complete": "You’ve practiced checking fleet readings, finding appearance options, choosing displayed coins, estimating costs, and previewing a report. Select Done to return to App settings."
+        case "complete":
+            "You’ve practiced checking fleet readings, finding appearance options, choosing displayed coins, estimating costs, and previewing a report. Select Done to return to App settings."
         default: instruction
         }
     }

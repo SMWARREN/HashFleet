@@ -401,8 +401,9 @@ struct FleetHeroCard: View {
         } icon: {
             Image(systemName: symbol).accessibilityHidden(true)
         }
-        if let spoken { label.accessibilityLabel(spoken).accessibilityIdentifier(id) }
-        else { label.accessibilityIdentifier(id) }
+        if let spoken { label.accessibilityLabel(spoken).accessibilityIdentifier(id) } else {
+            label.accessibilityIdentifier(id)
+        }
         #endif
     }
 }

@@ -1,9 +1,10 @@
 #if HASHFLEET_DESKTOP_ADAPTER
 #if os(Windows)
-@_spi(Backends) import SwiftCrossUI
-import class WinUI.Window
-#else
+@_spi(Backends)
+#endif
 import SwiftCrossUI
+#if os(Windows)
+import class WinUI.Window
 #endif
 #else
 import SwiftUI
@@ -300,57 +301,6 @@ struct AddMinerView: View {
                 localNetwork.cancel()
             }
         }
-    }
-
-    var discoveryCard: some View {
-        discoveryCard(stretchesVertically: false)
-    }
-
-    func discoveryCard(stretchesVertically: Bool, compactAccess: Bool = false) -> some View {
-        let presentsAccess = !localNetwork.isGranted && !discovery.isScanning
-        let centersDescription = stretchesVertically && discovery.state == .idle
-        return VStack(alignment: .leading, spacing: 14) {
-            if presentsAccess {
-                localNetworkAccessContent(stretchesVertically: centersDescription, compact: compactAccess)
-            } else {
-                sectionHeading("Find miners on Wi-Fi", symbol: "wifi")
-            }
-            if !presentsAccess && discovery.state == .idle {
-                if centersDescription { Spacer(minLength: 0) }
-                nearbyMinerScanDescription
-                    .multilineTextAlignment(centersDescription ? .center : .leading)
-                    .frame(maxWidth: centersDescription ? 310 : .infinity, alignment: centersDescription ? .center : .leading)
-                    .frame(maxWidth: .infinity, alignment: centersDescription ? .center : .leading)
-                if centersDescription { Spacer(minLength: 0) }
-            }
-
-            if case let .scanning(hostCount) = discovery.state {
-                scanProgress(hostCount: hostCount)
-            } else if localNetwork.isGranted && discovery.state == .idle {
-                Button(action: startDiscovery) {
-                    Label("Scan nearby miners", systemImage: "wifi")
-                }
-                .buttonStyle(FleetPrimaryButtonStyle(tone: .secondary, size: .compact, fullWidth: true))
-                .accessibilityIdentifier("addMiner.discoveryStart")
-            }
-
-            discoveryContent
-            if let discoveryAddError {
-                Label(discoveryAddError, systemImage: "exclamationmark.circle.fill")
-                    .fleetFont(.footnote)
-                    .foregroundStyle(FleetTheme.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("addMiner.bulkError")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: stretchesVertically ? .infinity : nil, alignment: .topLeading)
-        .fleetCard(padding: compactAccess ? 12 : 16,
-                   border: presentsAccess ? FleetTheme.accent.opacity(0.28) : FleetTheme.ink.opacity(0.10),
-                   cornerRadius: 20)
-        // Keep the card itself discoverable without allowing its identifier to replace the
-        // identifiers of the scan button, cancel button, and result rows in the AX tree.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("addMiner.discoveryCard")
     }
 
     #endif
