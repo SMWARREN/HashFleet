@@ -1,0 +1,53 @@
+name: Isolated ports
+on:
+  pull_request:
+    paths:
+      - 'Android/**'
+      - 'Ports/**'
+      - '.github/workflows/ports.yml'
+permissions:
+  contents: read
+jobs:
+  boundary:
+    name: Apple input isolation and offline discovery
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare actual PR head to the merge base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TESTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED"
+          command -v xcodegen || brew install xcodegen
+          python3 -B Ports/Checks/test_boundary.py
+          python3 -B Ports/Checks/boundary.py "$BASE" "$TESTED"
+          python3 -B Ports/Checks/Discovery/check.py
+      - name: Exercise pinned report core, CLI and Windows planner fixtures
+        run: |
+          set -euo pipefail
+          python3 -B Ports/Windows/stage.py "$RUNNER_TEMP/report-stage"
+          cd "$RUNNER_TEMP/report-stage"
+          swift test
+          swift run hashfleet-report --demo
+          echo '{}' | swift run hashfleet-report --stdin | grep -F 'Power: Not reported'
+  android:
+    name: Android Java and offline fixtures (unsigned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          bash Android/compile-java.sh --sonar
+          python3 -B Android/virtual_settings_test.py
