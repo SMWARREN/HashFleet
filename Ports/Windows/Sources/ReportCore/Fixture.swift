@@ -5,7 +5,11 @@ import Foundation
 public enum ReportFixture {
     public static let sample = MinerInfo(raw: [
         "hashRate": .number(1218), "power": .number(19.2), "temp": .number(53),
-        "fanrpm": .number(4200), "uptimeSeconds": .number(245820)
+        "fanrpm": .number(4200), "uptimeSeconds": .number(245820),
+        "vrTemp": .number(61), "fanspeed": .number(65), "voltage": .number(5200),
+        "frequency": .number(575), "coreVoltage": .number(1150), "temptarget": .number(55),
+        "sharesAccepted": .number(12486), "sharesRejected": .number(3),
+        "version": .string("Demo fixture"), "wifiRSSI": .number(-48)
     ])
 
     public static func summary(_ reading: MinerInfo) -> String {

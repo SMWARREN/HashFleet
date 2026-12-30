@@ -43,18 +43,19 @@ public enum Alignment { case leading, topLeading }
 public enum Heading { case isHeader }
 public enum Grouping { case contain, combine }
 public enum FontSize: Double { case headline = 20, subheadline = 15, caption = 13, caption2 = 12 }
-public enum Weight: UInt16 { case regular = 400, semibold = 600 }
+public enum Weight: UInt16 { case regular = 400, medium = 500, semibold = 600 }
 public struct RoundedRectangle {
     let radius: Double
     public init(cornerRadius: Double) { radius = cornerRadius }
 }
 
 public enum FleetTheme {
-    case surface, secondary, warning
+    case surface, secondary, warning, ink
 
     var brush: SolidColorBrush {
         let rgb: UInt32
         switch self {
+        case .ink: rgb = 0x141A20
         case .surface: rgb = 0xF6F6F7
         case .secondary: rgb = 0x475569
         case .warning: rgb = 0x924000

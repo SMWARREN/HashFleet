@@ -11,6 +11,22 @@ final class VirtualMinerTests: XCTestCase {
         """.utf8)
     }
 
+    func testDiagnosticProjectionDoesNotExposeSensitiveFields() throws {
+        var raw = try JSONDecoder().decode(MinerInfo.self, from: Self.fixture(55)).raw
+        for key in ["ssid", "resetReason", "stratumPassword", "stratumUser", "fallbackStratumURL"] {
+            raw[key] = .string("sensitive-fixture")
+        }
+        let snapshot = try LabSnapshot(JSONEncoder().encode(raw))
+        let model = MinerDiagnosticsModel(info: snapshot.info)
+        XCTAssertNil(model.system.wifiSSID)
+        XCTAssertNil(model.system.resetReason)
+        XCTAssertNil(model.pool.fallbackURL)
+        XCTAssertEqual(model.pool.primaryPort, 3333)
+        XCTAssertEqual(model.system.firmwareVersion, "settings-lab-1")
+        XCTAssertNil(snapshot.info.raw["pools"])
+        XCTAssertNil(snapshot.info.raw["stratumPassword"])
+    }
+
     func testBoundsAndSimulatorIdentity() throws {
         for value in [35, 66] { XCTAssertNoThrow(try LabChange.cooling(value).request) }
         for value in [34, 67] { XCTAssertThrowsError(try LabChange.cooling(value).request) }

@@ -42,7 +42,20 @@ public struct LabSnapshot: Sendable {
               let host = slot["stratumURL"]?.stringValue, let pool = LabPool(rawValue: host) else {
             throw LabError.invalid
         }
-        info = reading
+        // The lab payload is untrusted even on loopback. Keep additional text fields,
+        // SSIDs, server-provided rejection strings and credentials out of the UI model.
+        var safe = raw.filter { _, value in
+            switch value {
+            case .integer, .unsignedInteger, .number, .bool: return true
+            default: return false
+            }
+        }
+        safe["version"] = .string("settings-lab-1")
+        safe["boardVersion"] = .string("virtual-gamma")
+        safe["stratumURL"] = .string(pool.rawValue)
+        safe["stratumPort"] = .integer(3333)
+        safe["stratumProtocol"] = .string("SV1")
+        info = MinerInfo(raw: safe)
         target = Int(degrees)
         self.pool = pool
     }
