@@ -7,6 +7,16 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 final class Pages {
+    static String version(MainActivity a) {
+        try {
+            String version = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+            if (version != null && !version.isEmpty()) return version;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            // Package metadata is not available in every preview host.
+        }
+        return "Preview";
+    }
+
     static final String[] routes = {"Manage miners", "Network insights", "Energy & efficiency", "Activity",
         "Achievements", "Reports & export", "Backup & restore", "App settings", "Alerts", "Guided demo", "About & support"};
 
@@ -122,7 +132,7 @@ final class Pages {
         if (a.step>0) a.action(a.body,"Previous",false,() -> { a.step--; a.showPage("Guided demo"); });
     }
     static void about(MainActivity a) {
-        title(a,"Hash Fleet", "Android 0.3.0  ·  Your hash. Your hardware.");
+        title(a,"Hash Fleet", "Android " + version(a) + "  ·  Your hash. Your hardware.");
         a.text(a.card(),"For AxeOS miners, use a private IPv4 address on trusted Wi-Fi. If no reading appears, check the address, port, power and network isolation. Never forward a miner port to the internet.",16,a.ink,false);
         a.text(a.card(),"Addresses and saved telemetry stay on this device. HTTP readings are not encrypted. Public network data is requested only when you ask. Reports omit addresses. Backups include addresses and names.",16,a.ink,false);
         for (String file : new String[]{"HashFleet", "Swift", "AndroidNDK"}) a.action(a.body,file + " license",false,() -> {
