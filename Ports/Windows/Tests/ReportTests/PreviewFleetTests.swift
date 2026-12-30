@@ -44,6 +44,25 @@ final class PreviewFleetTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(detail.maximum), try XCTUnwrap(minute.minimum))
     }
 
+    func testSensorFiltersPreserveGapsAndDoNotChangeHashingHours() throws {
+        let fleet = PreviewFleet()
+        let watts = try XCTUnwrap(fleet.history(for: nil, window: "1h", metric: .power))
+        XCTAssertEqual(watts.count, 1)
+        XCTAssertEqual(watts.mean, fleet.watts)
+        let temp = try XCTUnwrap(fleet.history(for: fleet.miners[1], window: "1m", metric: .temperature))
+        XCTAssertEqual(temp.mean, 56)
+        XCTAssertEqual(temp.hours.count, 24)
+        XCTAssertEqual(temp.hours.filter { $0 == nil }.count, 4)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var lab = SimulatorHistory()
+        lab.record(MinerInfo(raw: ["temp": .number(0), "power": .number(0)]), observedAt: now)
+        lab.record(MinerInfo(raw: ["temp": .number(48), "power": .number(20)]), observedAt: now.addingTimeInterval(5))
+        let end = now.addingTimeInterval(10)
+        XCTAssertEqual(lab.history(window: "1m", now: end, metric: .power)?.mean, 10)
+        XCTAssertEqual(lab.history(window: "1m", now: end, metric: .temperature)?.mean, 48)
+        XCTAssertEqual(lab.history(window: "1m", now: end)?.count, 0)
+    }
+
     func testSimulatorDoesNotBorrowDemoOrTurnMissingIntoZero() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         var lab = SimulatorHistory()

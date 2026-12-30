@@ -80,7 +80,8 @@ final class MinerDashboard {
         start(name, message ?? (snapshot == nil ? "Offline preview · Read only" : "Local simulator · No hardware"))
         if selected != nil && snapshot == nil { installNavigator() }
         let observed = snapshot?.observedAt ?? selected.map { _ in fleet.capturedAt }
-        let miner = reportRow(id: selected?.id ?? 1, info: reading, observed: observed,
+        let reportID = snapshot == nil ? (selected?.id ?? 1) : 1
+        let miner = reportRow(id: reportID, info: reading, observed: observed,
                               captured: snapshot == nil ? fleet.capturedAt : Date())
         page.children.append(FleetReportMinerPreview(miner: miner).native)
         action("Miner diagnostics", "diagnostics") { $0.diagnostics() }

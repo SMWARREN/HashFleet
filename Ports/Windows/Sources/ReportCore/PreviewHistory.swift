@@ -1,6 +1,31 @@
 import Foundation
 import HashFleetCore
 
+public enum TrendMetric: String, CaseIterable {
+    case hashrate = "Hashrate"
+    case power = "Power"
+    case temperature = "Temperature"
+
+    public func format(_ value: Double?) -> String {
+        guard let value else { return "Not reported" }
+        switch self {
+        case .hashrate: return FleetFormat.hashrateWithUnit(value)
+        case .power: return FleetFormat.measurement(value, unit: "W", decimals: 1)
+        case .temperature: return FleetFormat.measurement(value, unit: "°C", decimals: 1)
+        }
+    }
+
+    func reading(_ info: MinerInfo) -> Double? {
+        switch self {
+        case .hashrate: return FleetMetricTotal.reading(info, keys: FleetTotals.hashrateKeys)
+        case .power: return FleetMetricTotal.reading(info, keys: FleetTotals.powerKeys)
+        case .temperature:
+            guard let value = FleetFormat.sensor(info, keys: "temp"), value > 0, value <= 200 else { return nil }
+            return value
+        }
+    }
+}
+
 public struct PreviewHistory {
     public static var windows: [String] { FleetRecentRange.allCases.map(\.rawValue) }
     public let title: String
@@ -12,7 +37,7 @@ public struct PreviewHistory {
     public let hours: [Double?]
     public let activity: String
 
-    init(points: [HashratePoint], range: FleetRecentRange, now: Date) {
+    init(points: [HashratePoint], hashrates: [HashratePoint], range: FleetRecentRange, now: Date) {
         let end = now
         let start = end.addingTimeInterval(-range.interval)
         let readings = FleetHistoryPresentation.boundedPoints(points, since: start, until: end)
@@ -31,7 +56,7 @@ public struct PreviewHistory {
             bins[index].append(point.value)
         }
         columns = bins.map { $0.isEmpty ? nil : $0.reduce(0, +) / Double($0.count) }
-        let buckets = MinerUptimeHeatmapModel.buckets(readings: points.filter { $0.date <= end }, now: end)
+        let buckets = MinerUptimeHeatmapModel.buckets(readings: hashrates.filter { $0.date <= end }, now: end)
         hours = buckets.map(\.average)
         activity = MinerUptimeHeatmapModel.summary(buckets)
     }
@@ -40,19 +65,27 @@ public struct PreviewHistory {
 /// Kept separate from the demo, in memory only. Each successful simulator
 /// read contributes at most one real sample, including an explicit zero.
 public struct SimulatorHistory {
-    private var points: [HashratePoint] = []
+    private var series: [TrendMetric: [HashratePoint]] = [:]
+    private var lastObservation: Date?
 
     public init() {}
 
     public mutating func record(_ info: MinerInfo, observedAt: Date) {
-        guard let rate = FleetMetricTotal.reading(info, keys: FleetTotals.hashrateKeys),
-              points.last.map({ $0.date < observedAt }) ?? true else { return }
-        points.append(HashratePoint(date: observedAt, value: rate))
-        points.removeAll { observedAt.timeIntervalSince($0.date) > 86_400 }
+        guard observedAt.timeIntervalSince1970.isFinite,
+              lastObservation.map({ $0 < observedAt }) ?? true else { return }
+        var recorded = false
+        for metric in TrendMetric.allCases {
+            series[metric]?.removeAll { observedAt.timeIntervalSince($0.date) > 86_400 }
+            if let value = metric.reading(info) {
+                series[metric, default: []].append(HashratePoint(date: observedAt, value: value))
+                recorded = true
+            }
+        }
+        if recorded { lastObservation = observedAt }
     }
 
-    public func history(window: String, now: Date) -> PreviewHistory? {
+    public func history(window: String, now: Date, metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard let range = FleetRecentRange(rawValue: window) else { return nil }
-        return PreviewHistory(points: points, range: range, now: now)
+        return PreviewHistory(points: series[metric] ?? [], hashrates: series[.hashrate] ?? [], range: range, now: now)
     }
 }

@@ -5,29 +5,40 @@ import UWP
 import WinUI
 
 extension MinerDashboard {
-    func history(aggregate: Bool, window: String = "15m") {
+    func history(aggregate: Bool, window: String = "15m", metric: TrendMetric = .hashrate) {
         let values: PreviewHistory?
         if snapshot != nil {
-            values = simulatorHistory.history(window: window, now: Date())
+            values = simulatorHistory.history(window: window, now: Date(), metric: metric)
         } else {
-            values = fleet.history(for: aggregate ? nil : selected, window: window)
+            values = fleet.history(for: aggregate ? nil : selected, window: window, metric: metric)
         }
         guard let values else { return }
         let scope = aggregate ? "Demo fleet" : name
-        start("Hashrate trend", "\(scope) · \(values.title) · \(values.count) samples")
+        let count = values.count == 1 ? "1 sample" : "\(values.count) samples"
+        start(metric.rawValue + " trend", "\(scope) · \(values.title) · \(count)")
         action("Back to dashboard", "back") { $0.overview() }
         let controls = StackPanel()
         controls.spacing = 6
+        for option in TrendMetric.allCases where option != .temperature || !aggregate {
+            controls.children.append(control(option.rawValue, "metric.\(option.rawValue)", primary: option == metric) {
+                $0.history(aggregate: aggregate, window: window, metric: option)
+            })
+        }
+        controls.children.append(Divider().native)
         for key in PreviewHistory.windows {
             controls.children.append(control(key, "history.\(key)", primary: key == window) {
-                $0.history(aggregate: aggregate, window: key)
+                $0.history(aggregate: aggregate, window: key, metric: metric)
             })
         }
         let plot = StackPanel()
         plot.spacing = 10
         if values.count > 0 {
-            plot.children.append(Self.bars(values.columns, hourly: false))
-            let format = FleetReportSnapshot.formattedHashrate
+            if values.count == 1 {
+                plot.children.append(Text("One observation, not a trend.").fleetFont(.caption).native)
+            } else {
+                plot.children.append(Self.bars(values.columns, hourly: false, metric: metric))
+            }
+            let format = metric.format
             let average = "Average \(format(values.mean))"
             let bounds = "Low \(format(values.minimum)) · High \(format(values.maximum))"
             plot.children.append(Text(average + "\n" + bounds).fleetFont(.subheadline).monospacedDigit().native)
@@ -44,7 +55,7 @@ extension MinerDashboard {
         page.children.append(readingLayout(controls, plot, sidebar: true))
     }
 
-    private static func bars(_ values: [Double?], hourly: Bool) -> Grid {
+    private static func bars(_ values: [Double?], hourly: Bool, metric: TrendMetric = .hashrate) -> Grid {
         let grid = Grid()
         grid.columnSpacing = 2
         grid.height = hourly ? 28 : 120
@@ -66,7 +77,7 @@ extension MinerDashboard {
             cell.verticalAlignment = .bottom
             Grid.setColumn(cell, Int32(index))
             grid.children.append(cell)
-            let value = reading.map { FleetFormat.hashrateWithUnit($0) } ?? "missing"
+            let value = reading == nil ? "missing" : metric.format(reading)
             descriptions.append("\(index + 1): \(value)")
         }
         AutomationProperties.setAutomationId(grid, hourly ? "activity.hours" : "history.plot")

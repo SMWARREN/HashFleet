@@ -84,10 +84,21 @@ public struct PreviewFleet {
                                        duration: Double(days) * 86_400)?.probabilityAtLeastOne
     }
 
-    public func history(for miner: Miner?, window: String) -> PreviewHistory? {
+    public func history(for miner: Miner?, window: String, metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard let range = FleetRecentRange(rawValue: window) else { return nil }
         let series = miner.map { [$0.series] } ?? miners.map(\.series)
         let segments = FleetHistoryAggregation.segments(histories: series, expectedIDs: series.map(\.id))
-        return PreviewHistory(points: segments.flatMap(\.points), range: range, now: capturedAt)
+        let hashrates = segments.flatMap(\.points)
+        let points: [HashratePoint]
+        switch metric {
+        case .hashrate:
+            points = hashrates
+        case .temperature, .power:
+            // DemoFleet has one current power and temperature observation, not
+            // 24 hours of measurements. Never backfill them into the rate trace.
+            let observation = miner.map { metric.reading($0.info) } ?? (metric == .power ? watts : nil)
+            points = observation.map { [HashratePoint(date: capturedAt, value: $0)] } ?? []
+        }
+        return PreviewHistory(points: points, hashrates: hashrates, range: range, now: capturedAt)
     }
 }
