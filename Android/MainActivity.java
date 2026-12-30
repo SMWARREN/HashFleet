@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     JSONArray samples;
     ScrollView scroll;
     LinearLayout body;
+    final FleetOverview dashboard = new FleetOverview();
     boolean demo, active, narrow;
     int selected = -1, generation, pending;
     int bg, ink, quiet, surface, accent, border;
@@ -52,6 +53,7 @@ public final class MainActivity extends Activity {
             samples = Fleet.demo();
         } catch (IOException | JSONException e) { throw new IllegalStateException("Fleet initialization failed", e); }
         demo = prefs.getBoolean("demo", hosts.isEmpty());
+        if (state != null) dashboard.restore(state);
         if (state != null) selected = state.getInt("detail", -1);
         if (state != null) page = state.getString("page", "fleet");
         String shortcut = getIntent().getStringExtra("shortcut");
@@ -75,7 +77,7 @@ public final class MainActivity extends Activity {
     @Override public void onStart() { super.onStart(); Checks.window.activityStarted(); active = true; latest.clear(); refresh(); }
     @Override public void onStop() { Checks.window.activityStopped(); lifecycle++; Discovery.stop(this); active = false; cancel(); super.onStop(); }
     @Override public void onDestroy() { workers.shutdownNow(); super.onDestroy(); }
-    @Override public void onSaveInstanceState(Bundle b) { b.putInt("detail", selected); b.putString("page",page); super.onSaveInstanceState(b); }
+    @Override public void onSaveInstanceState(Bundle b) { dashboard.save(b); b.putInt("detail", selected); b.putString("page",page); super.onSaveInstanceState(b); }
     @Override public void onBackPressed() {
         if (!page.equals("fleet")) showPage("fleet");
         else if (selected >= 0) open(-1); else super.onBackPressed();
@@ -92,6 +94,7 @@ public final class MainActivity extends Activity {
         page = "fleet";
         history.keySet().retainAll(hosts);
         Checks.disable(this);
+        dashboard.reset();
         demo = simulate;
         selected = -1;
         prefs.edit().putString("hosts", new JSONArray(hosts).toString()).putBoolean("demo", demo).apply();
@@ -282,7 +285,8 @@ public final class MainActivity extends Activity {
         ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.icon);
         top.addView(icon, dp(32), dp(32));
         text(top, "  Hash Fleet", 18, ink, true);
-        flex(top, new View(this));
+        if (narrow) top = row(body);
+        else flex(top, new View(this));
         action(top, "Menu", false, () -> Pages.menu(this));
         top.addView(new View(this),dp(6),dp(1));
         action(top, "+ Add", true, this::add);
@@ -305,9 +309,8 @@ public final class MainActivity extends Activity {
             pair(hero, "Power", stats.getString("power"));
             pair(hero, "Efficiency", stats.getString("efficiency"));
             if (!demo) text(hero, stats.getString("coverage"), 13, quiet, false);
-            TextView title = text(body, "Miners (" + fleet.length() + ")", 20, ink, true);
-            title.setPadding(0, dp(18), 0, 0); title.setAccessibilityHeading(true);
-            for (int i = 0; i < fleet.length(); i++) {
+            List<Integer> visible = dashboard.minerHeader(this, fleet);
+            for (int i : visible) {
                 JSONObject item = fleet.getJSONObject(i), m = item.optJSONObject("metrics");
                 String name = demo ? item.getString("name") : hosts.get(i);
                 LinearLayout box = card(), heading = row(box), left = column(); flex(heading, left);
@@ -327,8 +330,9 @@ public final class MainActivity extends Activity {
         }
         if (!demo && !hosts.isEmpty()) action(body, "Refresh now", true, this::refresh);
         action(body, demo ? "Exit demo" : "Explore demo", false, () -> changeFleet(!demo));
+        if (fleet.length() != 0) dashboard.trend(this, fleet);
         if (!prefs.getBoolean("simple", false)) Pages.quickLinks(this);
-        TextView footer = text(body, "Hash Fleet for Android  ·  0.3.0", 13, quiet, false);
+        TextView footer = text(body, "Hash Fleet for Android  ·  " + Pages.version(this), 13, quiet, false);
         footer.setGravity(Gravity.CENTER); footer.setPadding(0, dp(12), 0, 0);
     }
     // Keep the formatted reading intact for TalkBack and localized separators.
@@ -414,6 +418,7 @@ public final class MainActivity extends Activity {
                     Journal.forget(this, name); prefs.edit().remove("name:" + name).remove("cpu:"+name).apply(); hosts.remove(name); history.remove(name); changeFleet(false);
                 }).show());
         }
+        Journal.activityStrip(this, selected);
     }
     final class Trend extends View {
         final JSONArray data;
