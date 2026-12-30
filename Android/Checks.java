@@ -17,6 +17,25 @@ public final class Checks extends JobService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicReference<Thread> worker = new AtomicReference<>();
 
+    /** A check may only publish in the same uninterrupted background interval it started in. */
+    static final class CheckWindow {
+        private int visible;
+        private Object interval = new Object();
+
+        synchronized void activityStarted() {
+            visible++;
+            interval = null;
+        }
+
+        synchronized void activityStopped() {
+            if (--visible == 0) interval = new Object();
+        }
+
+        synchronized Object current() {
+            return interval;
+        }
+    }
+
     static void disable(MainActivity a) {
         a.prefs.edit().remove(TOKEN).remove(PINS).apply();
         a.getSystemService(JobScheduler.class).cancel(ID);

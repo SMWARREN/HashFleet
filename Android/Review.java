@@ -81,6 +81,15 @@ final class Review {
             } catch(Exception e) { owner.toast("Check all fields. No changes sent."); }
         });
     }
+    private void confirmCurrentReview() throws IOException, InterruptedException,
+            java.util.concurrent.ExecutionException, java.util.concurrent.TimeoutException {
+        java.util.concurrent.FutureTask<Boolean> check = new java.util.concurrent.FutureTask<>(this::current);
+        owner.runOnUiThread(check);
+        if (!check.get(2, java.util.concurrent.TimeUnit.SECONDS) || Thread.currentThread().isInterrupted()) {
+            throw new IOException();
+        }
+    }
+
     private void apply(String verb,String path,String payload) {
         if(!current()||used||owner.checking) {owner.toast("Review expired. Nothing sent.");return;}
         used=true; owner.checking=true;
@@ -88,11 +97,7 @@ final class Review {
             String message="Could not reverify the same device and settings. No change sent.";
             try {
                 if(!identity.equals(verify())) throw new IOException();
-                java.util.concurrent.FutureTask<Boolean> check=new java.util.concurrent.FutureTask<>(this::current);
-                owner.runOnUiThread(check);
-                if (!check.get(2, java.util.concurrent.TimeUnit.SECONDS) || Thread.currentThread().isInterrupted()) {
-                    throw new IOException();
-                }
+                confirmCurrentReview();
                 URL url=new URL(Fleet.endpoint(host),path);
                 HttpURLConnection c = Fleet.open(url);
                 try {
