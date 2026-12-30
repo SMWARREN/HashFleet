@@ -12,6 +12,7 @@ output = Path(sys.argv[1]).resolve()
 # transport or storage. Hash the whole source first, then retain original bytes.
 models = {
     'MinerAPIClient.swift': (b'public enum MinerAPIError:',),
+    'FleetScheduledCheck.swift': (b'public struct FleetScheduledCheckTarget:',),
     'MinerSnapshot.swift': (b'struct HashratePoint:', b'struct MinerSnapshot:'),
     'SoloPoolPreset.swift': (b'enum SoloPoolPreset:', b'struct SoloPoolPresetFields:'),
     'MinerUptimeHeatmap.swift': (b'enum MinerUptimeHeatmapModel {',),
