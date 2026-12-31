@@ -28,6 +28,7 @@ final class MinerDashboard {
     var destination: DesktopRoute?
     var workspace: DesktopWorkspace?
     var preferredColumns = 0
+    var dashboardWindow = "1m"
     var hideSidebar = false
     private let missing = CommandLine.arguments.contains("--missing")
 
@@ -49,7 +50,13 @@ final class MinerDashboard {
         scroll.horizontalContentAlignment = .stretch
         scroll.background = SolidColorBrush(UWP.Color(a: 255, r: 255, g: 255, b: 255))
         AutomationProperties.setAutomationId(scroll, "workspace.detail")
-        let heading = Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native
+        let heading: FrameworkElement
+        if destination == .dashboard {
+            scroll.background = sidebarStyle.brush(sidebarStyle.dark ? 0x060B0E : 0xFFFFFF)
+            heading = dashboardHeading(title, subtitle)
+        } else {
+            heading = Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native
+        }
         if destination != nil {
             let shell = DesktopWorkspace(owner: self, content: scroll, heading: heading)
             workspace = shell
@@ -58,7 +65,7 @@ final class MinerDashboard {
             window.content = scroll
             page.children.append(heading)
         }
-        add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning))
+        if destination != .dashboard { add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning)) }
     }
 
     func add<V: View>(_ element: V) { page.children.append(element.native) }

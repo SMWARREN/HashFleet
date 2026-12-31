@@ -99,6 +99,7 @@ final class DesktopWorkspace {
         AutomationProperties.setAutomationId(toggle, visible ? "" : "workspace.toggle")
         AutomationProperties.setAutomationId(close, compact ? "workspace.close" : visible ? "workspace.toggle" : "")
         owner.sidebarStyle.tool(close, compact ? "\u{E711}" : "\u{E90C}", title: compact ? "Back to content" : "Hide sidebar")
-        SidebarStyle(dark: false).tool(toggle, compact ? "\u{E700}" : "\u{E90C}", title: compact ? "Fleet menu" : "Show sidebar")
+        let style = owner.destination == .dashboard ? owner.sidebarStyle : SidebarStyle(dark: false)
+        style.tool(toggle, compact ? "\u{E700}" : "\u{E90C}", title: compact ? "Fleet menu" : "Show sidebar")
     }
 }

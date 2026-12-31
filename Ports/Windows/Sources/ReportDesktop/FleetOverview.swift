@@ -8,44 +8,39 @@ extension MinerDashboard {
     func dashboard() {
         guard snapshot == nil, selected != nil || saved != nil else { return overview() }
         returnToFleet = true
-        start("Overview", saved == nil ? "Demo fleet · Sample readings" : "My miners · Last verified readings", route: .dashboard)
-        let rate = FleetReportSnapshot.formattedHashrate(estimate.hashrate)
-        let power = FleetFormat.measurement(estimate.watts, unit: "W", decimals: 1)
-        add(Text("\(rate)   ·   \(power)").fleetFont(.headline, weight: .semibold).monospacedDigit())
-        let panels: [FrameworkElement]
+        start(saved == nil ? "Demo fleet" : "My miners", saved == nil ? "Simulated readings" : "Last verified readings · Manual refresh", route: .dashboard)
+        let now = Date()
+        let rows = dashboardRows()
+        guard !rows.isEmpty else {
+            page.children.append(sidebarStyle.copyText("No saved miners. Add a miner by address to begin."))
+            action("Add miner", "dashboard.add", primary: true) { $0.editLocal(nil) }
+            return
+        }
+        page.children.append(hero(rows))
+        let trend: DashboardTrend?
         if let saved {
-            let report = localReport(saved)
-            panels = zip(saved.roster.entries, report.miners).map { entry, miner in
-                minerPanel(entry.name, miner) { owner in
-                    owner.saved?.selectedID = entry.id
-                    owner.overview()
-                }
-            }
+            let members = saved.roster.entries.map { ($0.id, saved.histories[$0.id] ?? SimulatorHistory()) }
+            trend = SimulatorHistory.trend(members, window: dashboardWindow, now: now)
         } else {
-            panels = fleet.miners.map { item in
-                let row = reportRow(id: item.id, info: item.info, observed: fleet.capturedAt, captured: fleet.capturedAt)
-                return minerPanel(item.name, row) { owner in
-                    owner.selected = item
-                    owner.overview()
-                }
-            }
+            trend = fleet.trend(window: dashboardWindow)
         }
-        if panels.isEmpty {
-            add(Text("No saved miners. Add one by address from the fleet menu."))
-        } else {
-            cards(panels)
-        }
+        page.children.append(trendCard(trend))
+        page.children.append(minersToolbar())
+        cards(rows.map(minerPanel))
+        let shares = DashboardShare.slices(rows.map { ($0.identity, $0.name, $0.rate) })
+        if shares.count > 1 { page.children.append(distribution(shares)) }
     }
 
-    private func minerPanel(_ name: String, _ row: FleetReportSnapshot.Miner,
-                            open: @escaping (MinerDashboard) -> Void) -> FrameworkElement {
-        let box = StackPanel()
-        box.spacing = 6
-        let button = control(name + "  ›", "dashboard.card.\(row.id)", open)
-        AutomationProperties.setName(button, "Open " + name)
-        box.children.append(button)
-        box.children.append(FleetReportMinerPreview(miner: row).native)
-        return box
+    func changeOrder() {
+        let choices = PreviewFleet.Sort.allCases
+        order = choices[((choices.firstIndex(of: order) ?? 0) + 1) % choices.count]
+    }
+
+    func exitSavedFleet() {
+        saved = nil
+        search = ""
+        order = .original
+        dashboard()
     }
 
     func backToDashboard() {

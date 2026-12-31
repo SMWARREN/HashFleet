@@ -53,9 +53,8 @@ extension MinerDashboard {
         tools.children.append(add)
         let title = "Sort: " + order.rawValue
         let sort = control(title, "fleet.sort") { [weak rows] owner in
-            let choices = PreviewFleet.Sort.allCases
-            let index = choices.firstIndex(of: owner.order) ?? 0
-            owner.order = choices[(index + 1) % choices.count]
+            owner.changeOrder()
+            if owner.destination == .dashboard { return owner.dashboard() }
             if let rows { owner.refreshList(rows) }
         }
         style.tool(sort, "\u{E8CB}", title: title, color: style.accent)

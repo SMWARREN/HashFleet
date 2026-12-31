@@ -53,10 +53,7 @@ extension MinerDashboard {
             sidebar.children.append(shortcut("Connect Virtual Gamma", "fleet.simulator", "\u{E839}") { $0.load() })
         } else {
             sidebar.children.append(shortcut("Back to demo", "roster.demo", "\u{E72B}") { owner in
-                owner.saved = nil
-                owner.search = ""
-                owner.order = .original
-                owner.dashboard()
+                owner.exitSavedFleet()
             })
         }
         return sidebar
