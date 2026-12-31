@@ -11,6 +11,9 @@ output = Path(sys.argv[1]).resolve()
 # Only complete model declarations are needed from files containing Apple UI,
 # transport or storage. Hash the whole source first, then retain original bytes.
 models = {
+    'FleetSidebarControls.swift': (b'enum FleetSidebarDestination:',),
+    'FleetSidebarIconTile.swift': (b'enum FleetSidebarTileTint:', b'struct FleetSidebarIconStyle:',
+                                   b'extension FleetSidebarDestination {'),
     'MinerAPIClient.swift': (b'public enum MinerAPIError:',),
     'FleetScheduledCheck.swift': (b'public struct FleetScheduledCheckTarget:',),
     'MinerTuningDraft.swift': (b'struct MinerTuningDraft:', b'enum MinerTuningError:'),
@@ -39,7 +42,8 @@ inputs = {}
 for row in (port / 'inputs.sha256').read_text().splitlines():
     expected, path = row.split('  ')
     source = (root / path).resolve()
-    if source not in (root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift') and source.parent not in (
+    if source not in (root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift',
+                      root / 'App/Design/FleetSidebarIconTile.swift') and source.parent not in (
             root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner',
             root / 'App/Store', root / 'App/Features/Dashboard'):
         raise SystemExit('Not a portable source: ' + path)
@@ -49,7 +53,8 @@ for row in (port / 'inputs.sha256').read_text().splitlines():
     if source.name == 'FleetAdaptiveLayout.swift':
         # Keep complete Mac layout declarations, not the Apple UI/platform probes.
         # Pin the containing source above and retain each declaration verbatim.
-        members = []
+        icon = data.index(b'    static var sidebarIconWidth:')
+        members = [data[icon:data.index(b'\n', icon) + 1]]
         for marker in (b'static var sidebarMinimumWidth', b'static var sidebarIdealWidth',
                        b'static var sidebarMaximumWidth', b'static let macTwoColumnThreshold',
                        b'static let macThreeColumnThreshold', b'static let macDetailTwoColumnThreshold',

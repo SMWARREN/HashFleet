@@ -17,6 +17,7 @@ public struct PreviewFleet {
     public struct Miner: Identifiable {
         public let id: Int
         public let name: String
+        public let sampleHost: String
         public let info: MinerInfo
         fileprivate let series: MinerHistorySeries
 
@@ -53,7 +54,10 @@ public struct PreviewFleet {
         let roster: [Miner] = devices.enumerated().compactMap { index, device in
             guard let snapshot = snapshots[device.id], let info = snapshot.info else { return nil }
             let history = MinerHistorySeries(id: device.id, name: device.name, points: snapshot.history)
-            return Miner(id: index + 1, name: device.name, info: Self.filtered(info), series: history)
+            // Only the reserved demo domain can appear as the secondary label.
+            let host = try? device.validatedURL().host
+            let sampleHost = host.flatMap { $0.hasSuffix(".invalid") ? $0 : nil } ?? "Demo miner"
+            return Miner(id: index + 1, name: device.name, sampleHost: sampleHost, info: Self.filtered(info), series: history)
         }
         miners = roster
         // Align and sum the immutable capture once. Repeating the shared model's
@@ -77,7 +81,9 @@ public struct PreviewFleet {
 
     public func visible(search: String, order: Sort) -> [Miner] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = miners.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        let matches = miners.filter {
+            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.sampleHost.localizedCaseInsensitiveContains(query)
+        }
         switch order {
         case .original: return matches
         case .name: return matches.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
