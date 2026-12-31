@@ -75,6 +75,32 @@ public struct LocalRoster {
         entries = miners
     }
 
+    // One local recovery point beside this roster, never in Documents or the
+    // report export. Fixtures and normal installs cannot see each other's file.
+    private var backupFile: URL { file.appendingPathExtension("backup") }
+
+    public func backupEntries() throws -> [Entry] {
+        let previous = try Self.load(backupFile)
+        try validate(previous)
+        return previous
+    }
+
+    public func createBackup(replacing reviewed: [Entry]) throws {
+        guard !entries.isEmpty, try Self.load(file) == entries, try backupEntries() == reviewed else { throw RosterError.storage }
+        let data = try JSONEncoder().encode(entries)
+        try data.write(to: backupFile, options: reviewed.isEmpty ? .withoutOverwriting : .atomic)
+    }
+
+    // Restore missing devices only. Existing names, pins and addresses always
+    // win. Reject a conflicting identity instead of partially merging a file.
+    public mutating func restoreMissing(from reviewed: [Entry]) throws {
+        guard !reviewed.isEmpty, try backupEntries() == reviewed else { throw RosterError.storage }
+        let additions = reviewed.filter { candidate in
+            !entries.contains { $0.expectedMAC == candidate.expectedMAC && $0.baseURL == candidate.baseURL }
+        }
+        try save(entries + additions)
+    }
+
     public static func label(_ value: String) throws -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed == Entry.safeName(trimmed) else { throw RosterError.name }

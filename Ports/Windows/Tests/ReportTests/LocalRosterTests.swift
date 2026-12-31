@@ -21,6 +21,43 @@ final class LocalRosterTests: XCTestCase {
         return try LocalReading(bytes, baseURL: RosterScope.privateLAN.baseURL(host), expected: pin)
     }
 
+    func testLocalRecoveryIsReviewedAddOnlyAndKeepsNames() throws {
+        var roster = try LocalRoster(file: file, scope: .privateLAN)
+        XCTAssertThrowsError(try roster.createBackup(replacing: []))
+        let first = try roster.add(reading(), name: "First")
+        let last = try roster.add(reading("10.23.5.0", mac: "02:11:22:33:44:56"), name: "Other")
+        try roster.createBackup(replacing: [])
+        let review = try roster.backupEntries()
+        XCTAssertEqual(review, [first, last])
+        let stored = try Data(contentsOf: file.appendingPathExtension("backup"))
+        XCTAssertFalse(try XCTUnwrap(String(data: stored, encoding: .utf8)).contains("secret-fixture"))
+        try roster.remove(last.id)
+        try roster.rename(first.id, to: "Current")
+        XCTAssertThrowsError(try roster.createBackup(replacing: []))
+        XCTAssertThrowsError(try roster.restoreMissing(from: [first]))
+        XCTAssertEqual(roster.entries.map(\.name), ["Current"])
+        try roster.restoreMissing(from: review)
+        let reopened = try LocalRoster(file: file, scope: .privateLAN)
+        XCTAssertEqual(reopened.entries.map(\.name), ["Current", "Other"])
+        XCTAssertEqual(reopened.entries.last, last)
+        try reopened.createBackup(replacing: review)
+        XCTAssertThrowsError(try roster.restoreMissing(from: review))
+    }
+
+    func testLocalRecoveryRejectsConflictAndMalformedBackup() throws {
+        var roster = try LocalRoster(file: file, scope: .privateLAN)
+        let first = try roster.add(reading(), name: "First")
+        try roster.createBackup(replacing: [])
+        let review = try roster.backupEntries()
+        try roster.remove(first.id)
+        let other = try roster.add(reading(mac: "02:11:22:33:44:56"), name: "Other")
+        XCTAssertThrowsError(try roster.restoreMissing(from: review))
+        try Data("corrupt".utf8).write(to: file.appendingPathExtension("backup"))
+        XCTAssertThrowsError(try roster.backupEntries())
+        XCTAssertThrowsError(try roster.createBackup(replacing: review))
+        XCTAssertEqual(try LocalRoster(file: file, scope: .privateLAN).entries, [other])
+    }
+
     func testManualPrivateAddressesDoNotAssumePrefixOrResolveDNS() throws {
         let lan = RosterScope.privateLAN
         for valid in ["10.23.4.255", "10.23.5.0", "172.16.0.1:8080", "172.31.0.1", "https://192.168.0.1/"] {
