@@ -87,9 +87,7 @@ public struct PreviewFleet {
     }
 
     public func probability(difficulty: Double, days: Int) -> Double? {
-        guard let hashrate, days > 0 else { return nil }
-        return SoloMiningMath.estimate(hashrateHPS: hashrate * 1e9, difficulty: difficulty,
-                                       duration: Double(days) * 86_400)?.probabilityAtLeastOne
+        FleetEstimate(miners.map { $0.info }).probability(difficulty: difficulty, days: days)
     }
 
     public func history(for miner: Miner?, window: String, metric: TrendMetric = .hashrate) -> PreviewHistory? {

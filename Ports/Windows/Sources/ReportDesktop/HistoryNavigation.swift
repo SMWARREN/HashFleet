@@ -7,15 +7,21 @@ import WinUI
 extension MinerDashboard {
     func history(aggregate: Bool, window: String = "15m", metric: TrendMetric = .hashrate) {
         let values: PreviewHistory?
-        if let saved, let id = saved.selection?.id {
-            values = saved.histories[id]?.history(window: window, now: Date(), metric: metric)
+        if let saved {
+            if aggregate {
+                let members = saved.roster.entries.map { ($0.id, saved.histories[$0.id] ?? SimulatorHistory()) }
+                values = SimulatorHistory.fleet(members, window: window, now: Date(), metric: metric)
+            } else {
+                let history = saved.selection.flatMap { saved.histories[$0.id] } ?? SimulatorHistory()
+                values = history.history(window: window, now: Date(), metric: metric)
+            }
         } else if snapshot != nil {
             values = simulatorHistory.history(window: window, now: Date(), metric: metric)
         } else {
             values = fleet.history(for: aggregate ? nil : selected, window: window, metric: metric)
         }
         guard let values else { return }
-        let scope = aggregate ? "Demo fleet" : name
+        let scope = aggregate ? (saved == nil ? "Demo fleet" : "My miners") : name
         let count = values.count == 1 ? "1 sample" : "\(values.count) samples"
         start(metric.rawValue + " trend", "\(scope) · \(values.title) · \(count)")
         action("Back to dashboard", "back") { $0.overview() }
@@ -34,6 +40,10 @@ extension MinerDashboard {
         }
         let plot = StackPanel()
         plot.spacing = 10
+        if aggregate && saved != nil {
+            plot.children.append(Text("Session totals require readings from every saved miner within 30 seconds.")
+                .fleetFont(.caption).foregroundStyle(.secondary).native)
+        }
         if values.count > 0 {
             if values.count == 1 {
                 plot.children.append(Text("One observation, not a trend.").fleetFont(.caption).native)

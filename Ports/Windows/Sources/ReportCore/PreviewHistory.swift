@@ -84,6 +84,22 @@ public struct SimulatorHistory {
         if recorded { lastObservation = observedAt }
     }
 
+    // Use roster order (not search results) as the reference, preserving empty members.
+    public static func fleet(_ members: [(UUID, SimulatorHistory)], window: String, now: Date,
+                             metric: TrendMetric = .hashrate) -> PreviewHistory? {
+        guard metric != .temperature, let range = FleetRecentRange(rawValue: window) else { return nil }
+        func totals(_ kind: TrendMetric) -> [HashratePoint] {
+            let histories = members.map { id, history in
+                let samples = (history.series[kind] ?? []).filter { $0.date <= now }
+                return MinerHistorySeries(id: id, name: "", points: samples)
+            }
+            return FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
+                .flatMap(\.points)
+        }
+        let rates = totals(.hashrate)
+        return PreviewHistory(points: metric == .hashrate ? rates : totals(metric), hashrates: rates, range: range, now: now)
+    }
+
     public func history(window: String, now: Date, metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard let range = FleetRecentRange(rawValue: window) else { return nil }
         return PreviewHistory(points: series[metric] ?? [], hashrates: series[.hashrate] ?? [], range: range, now: now)

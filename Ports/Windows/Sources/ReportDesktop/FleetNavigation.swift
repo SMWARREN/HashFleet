@@ -13,6 +13,12 @@ extension MinerDashboard {
         if let saved {
             sidebar.children.append(Text("My miners · \(saved.roster.entries.count) saved").fleetFont(.subheadline, weight: .semibold)
                 .accessibilityAddTraits(.isHeader).native)
+            if !saved.roster.entries.isEmpty {
+                let totals = estimate
+                let rate = FleetReportSnapshot.formattedHashrate(totals.hashrate)
+                let power = FleetFormat.measurement(totals.watts, unit: "W", decimals: 1)
+                sidebar.children.append(Text("\(rate) · \(power)").fleetFont(.headline).monospacedDigit().native)
+            }
             sidebar.children.append(control("Add miner", "roster.add", primary: true) { $0.editLocal(nil) })
             sidebar.children.append(control("Back to demo", "roster.demo") { owner in
                 owner.saved = nil
@@ -59,12 +65,10 @@ extension MinerDashboard {
         refreshList(rows)
         sidebar.children.append(rows)
         sidebar.children.append(Divider().native)
-        if saved == nil {
+        if saved?.roster.entries.isEmpty != true {
             sidebar.children.append(control("Fleet history", "fleet.history") { $0.history(aggregate: true) })
             sidebar.children.append(control("Energy & efficiency", "fleet.energy") { $0.energy() })
             sidebar.children.append(control("Solo odds", "fleet.odds") { $0.odds() })
-        }
-        if saved?.roster.entries.isEmpty != true {
             sidebar.children.append(control("Reports & export", "fleet.reports") { $0.reports() })
         }
         let detail = StackPanel()
@@ -136,32 +140,4 @@ extension MinerDashboard {
         for row in report.miners { page.children.append(FleetReportMinerPreview(miner: row).native) }
     }
 
-    private func energy() {
-        start("Energy & efficiency", "Demo fleet · Current power held constant for 24 hours")
-        action("Back to dashboard", "back") { $0.overview() }
-        let readings = [("Power", fleet.watts, "W"), ("Efficiency", fleet.efficiency, "J/TH"),
-                        ("Est. daily energy", fleet.kWhPerDay, "kWh/day")]
-        for (title, value, unit) in readings {
-            add(Text(title + ": " + FleetFormat.measurement(value, unit: unit, decimals: 2))
-                .fleetFont(.headline).monospacedDigit().padding(14).background(.surface, in: RoundedRectangle(cornerRadius: 14)))
-        }
-        add(Text("Miner-reported DC estimates only. Not a wall meter, utility bill or electrical safety assessment.")
-            .fleetFont(.caption).foregroundStyle(.secondary))
-    }
-
-    private func odds(days: Int = 30) {
-        start("Solo odds", "Demo fleet · \(days) days · Illustrative difficulty of 100 trillion")
-        action("Back to dashboard", "back") { $0.overview() }
-        if let probability = fleet.probability(difficulty: 1e14, days: days) {
-            add(Text(FleetFormat.number(probability * 100, decimals: 8) + "% chance of at least one block")
-                .fleetFont(.headline).monospacedDigit().padding(14).background(.surface, in: RoundedRectangle(cornerRadius: 14)))
-        } else {
-            add(Text("Unavailable without reported hashrate."))
-        }
-        add(Text("Constant difficulty and hashrate. No live chain data, pool rewards or payout prediction.")
-            .fleetFont(.caption).foregroundStyle(.secondary))
-        for span in [1, 30, 365] {
-            action(span == 1 ? "1 day" : "\(span) days", "odds.\(span)", primary: span == days) { $0.odds(days: span) }
-        }
-    }
 }

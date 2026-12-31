@@ -1,0 +1,94 @@
+import Foundation
+import HashFleetCore
+import ReportCore
+import SwiftUI
+import WinUI
+
+final class EstimateInputs {
+    var rate: Double?
+    var difficulty: Double?
+
+    init(rate: Double? = nil, difficulty: Double? = nil) {
+        self.rate = rate
+        self.difficulty = difficulty
+    }
+}
+
+extension MinerDashboard {
+    private var inputs: EstimateInputs { saved == nil ? demoInputs : localInputs }
+    private var estimateScope: String {
+        saved == nil ? "Demo fleet · Illustrative inputs" : "My miners · Requires fresh readings from all miners (2 min)"
+    }
+
+    var estimate: FleetEstimate {
+        guard let saved else { return FleetEstimate(fleet.miners.map { $0.info }) }
+        let rows = localReport(saved).miners
+        return FleetEstimate(zip(saved.roster.entries, rows).map { entry, row in
+            row.isCurrent ? saved.readings[entry.id]?.info : nil
+        })
+    }
+
+    private func estimateField(_ label: String, id: String, value: Double?, range: ClosedRange<Double>,
+                               apply: @escaping (MinerDashboard, Double?) -> Void) {
+        let box = field(label, id, initial: value.map { String($0) } ?? "")
+        navigationControls.append(box)
+        action("Apply for this session", id + ".apply", primary: true) { [weak box] owner in
+            guard let box else { return }
+            let text = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return apply(owner, nil) }
+            guard let input = Double(text.replacingOccurrences(of: ",", with: ".")), input.isFinite,
+                  range.contains(input) else {
+                box.header = label + " · Invalid value"
+                return
+            }
+            apply(owner, input)
+        }
+    }
+
+    func energy() {
+        start("Energy & efficiency", estimateScope)
+        action("Back to dashboard", "back") { $0.overview() }
+        let totals = estimate
+        let readings = [("Power", totals.watts, "W"), ("Efficiency", totals.efficiency, "J/TH"),
+                        ("Est. daily energy", totals.dailyEnergy, "kWh/day")]
+        for (title, value, unit) in readings {
+            add(Text(title + ": " + FleetFormat.measurement(value, unit: unit, decimals: 2))
+                .fleetFont(.headline).monospacedDigit().padding(14).background(.surface, in: RoundedRectangle(cornerRadius: 14)))
+        }
+        estimateField("Price per kWh (USD, 0 to 100000)", id: "energy.price", value: inputs.rate, range: 0...100_000) { owner, rate in
+            owner.inputs.rate = rate
+            owner.energy()
+        }
+        if let rate = inputs.rate {
+            for days in [1, 30, 365] {
+                guard let cost = totals.cost(rate: rate, days: days) else { continue }
+                let period = days == 1 ? "Daily cost" : "\(days) days"
+                add(Text(period + ": " + FleetFormat.measurement(cost, unit: "USD", decimals: 2)).monospacedDigit())
+            }
+        }
+        add(Text("Constant miner-reported DC power. Not a wall meter, utility bill or electrical safety assessment.")
+            .fleetFont(.caption).foregroundStyle(.secondary))
+    }
+
+    func odds(days: Int = 30) {
+        start("Solo odds", estimateScope + " · \(days) days")
+        action("Back to dashboard", "back") { $0.overview() }
+        let totals = estimate
+        add(Text("Hashrate: " + FleetReportSnapshot.formattedHashrate(totals.hashrate)).fleetFont(.headline))
+        estimateField("Network difficulty (1 to 1e30)", id: "odds.difficulty", value: inputs.difficulty, range: 1...1e30) { owner, value in
+            owner.inputs.difficulty = value
+            owner.odds(days: days)
+        }
+        if let difficulty = inputs.difficulty, let probability = totals.probability(difficulty: difficulty, days: days) {
+            add(Text(FleetFormat.number(probability * 100, decimals: 8) + "% chance of at least one block")
+                .fleetFont(.headline).monospacedDigit().padding(14).background(.surface, in: RoundedRectangle(cornerRadius: 14)))
+        } else {
+            add(Text("Enter difficulty and refresh the fleet to calculate solo odds."))
+        }
+        add(Text("Constant difficulty and hashrate. No live chain data, pool rewards or payout prediction.")
+            .fleetFont(.caption).foregroundStyle(.secondary))
+        for span in [1, 30, 365] {
+            action(span == 1 ? "1 day" : "\(span) days", "odds.\(span)", primary: span == days) { $0.odds(days: span) }
+        }
+    }
+}

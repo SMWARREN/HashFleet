@@ -21,6 +21,8 @@ final class MinerDashboard {
     var simulatorHistory = SimulatorHistory()
     private(set) var snapshot: LabSnapshot?
     var saved: RosterWorkspace?
+    let demoInputs = EstimateInputs(rate: 0.15, difficulty: 1e14)
+    let localInputs = EstimateInputs()
     private(set) var generation = 0
     private let missing = CommandLine.arguments.contains("--missing")
 

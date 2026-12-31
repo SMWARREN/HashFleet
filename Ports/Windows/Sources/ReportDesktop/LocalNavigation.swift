@@ -73,7 +73,7 @@ extension MinerDashboard {
         action("Remove from fleet", "roster.remove") { $0.confirmRemoval(entry) }
     }
 
-    private func field(_ label: String, _ id: String, initial: String = "") -> TextBox {
+    func field(_ label: String, _ id: String, initial: String = "") -> TextBox {
         let box = TextBox()
         box.header = label
         box.text = initial
