@@ -15,8 +15,7 @@ import org.json.JSONArray;
 
 /** Native, read-only history controls. Selection belongs to the displayed snapshot, not a global or saved miner. */
 final class HistoryPanel {
-    private static final String[] WINDOWS = {"Last minute", "Last 15 minutes", "Last hour", "Last 5 hours", "Last 24 hours"};
-    private static final int[] MINUTES = {1, 15, 60, 300, 1440};
+    static final String[] WINDOWS = {"Last minute", "Last 15 minutes", "Last hour", "Last 5 hours", "Last 24 hours"};
     private static final String[] METRICS = {"Hashrate", "Power", "Temperature"};
     private static final String[] KEYS = {"rate", "watts", "temp"};
     private final MainActivity a;
@@ -68,7 +67,7 @@ final class HistoryPanel {
             a.text(plot, "No sample history for this metric. Choose Hashrate to see the sample trend.", 15, a.quiet, false);
             return;
         }
-        long start = end - MINUTES[window] * 60_000L;
+        long start = end - FleetTrendMath.window(window) * 60_000L;
         HistorySeries series = new HistorySeries(points, KEYS[metric], start, end);
         if (series.count == 0) {
             a.text(plot, "No readings for this metric in this window.", 15, a.quiet, false);

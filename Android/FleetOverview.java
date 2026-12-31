@@ -13,14 +13,15 @@ import org.json.JSONException;
 /** Presentation state only. Changing a control never saves a roster or starts a refresh. */
 final class FleetOverview {
     private String query = "";
-    private int sort;
+    private int sort, window = 1;
     private boolean descending, power;
-    private FleetOverviewTrend cached;
+    private FleetTrendMath cached;
 
-    void reset() { query = ""; sort = 0; descending = false; power = false; cached = null; }
+    void reset() { query = ""; sort = 0; window = 1; descending = false; power = false; cached = null; }
     void save(Bundle state) {
         state.putString("fleet.query", query);
         state.putInt("fleet.sort", sort);
+        state.putInt("fleet.window", window);
         state.putBoolean("fleet.descending", descending);
         state.putBoolean("fleet.power", power);
     }
@@ -28,6 +29,8 @@ final class FleetOverview {
         query = state.getString("fleet.query", "");
         sort = state.getInt("fleet.sort");
         if (sort < 0 || sort >= FleetOverviewOrder.OPTIONS.length) sort = 0;
+        window = state.getInt("fleet.window", 1);
+        if (window < 0 || window >= HistoryPanel.WINDOWS.length) window = 1;
         descending = state.getBoolean("fleet.descending");
         power = state.getBoolean("fleet.power");
     }
@@ -99,32 +102,38 @@ final class FleetOverview {
 
     void trend(MainActivity a, JSONArray fleet) throws JSONException {
         long now = System.currentTimeMillis();
+        int minutes = FleetTrendMath.window(window);
         // During parallel polls keep the last chart until all callbacks have finished writing the journal.
-        if (cached == null || cached.start != FleetOverviewTrend.start(now) || (!a.demo && a.pending == 0)) {
-            cached = FleetOverviewTrend.load(a, fleet, now);
+        if (cached == null || cached.minutes != minutes || a.demo || a.pending == 0) {
+            cached = FleetOverviewTrend.load(a, fleet, now, minutes);
         }
         LinearLayout card = a.card();
         a.text(card, "Fleet trend", 20, a.ink, true).setAccessibilityHeading(true);
-        a.text(card, (a.demo ? "Offline sample" : "Saved ASIC readings") + " · Last 15 clock minutes", 14, a.quiet, false);
+        a.text(card, (a.demo ? "Offline sample" : "Saved ASIC readings") + " · " + HistoryPanel.WINDOWS[window], 14, a.quiet, false);
         if (cached.asics == 0) {
             a.text(card, "No ASIC miners. CPU hashrate is tracked separately.", 15, a.ink, false);
             return;
         }
         String metric = power ? "Power" : "Hashrate", key = power ? "watts" : "rate";
+        a.action(card, "Time window: " + HistoryPanel.WINDOWS[window], false, () -> new AlertDialog.Builder(a).setTitle("Time window")
+            .setSingleChoiceItems(HistoryPanel.WINDOWS, window, (d, i) -> {
+                window = i; cached = null; d.dismiss(); a.render();
+            }).setNegativeButton("Cancel", null).show());
         a.action(card, "Metric: " + metric, false, () -> new AlertDialog.Builder(a).setTitle("Fleet metric")
             .setSingleChoiceItems(new String[]{"Hashrate", "Power"}, power ? 1 : 0, (d, i) -> {
                 power = i == 1; d.dismiss(); a.render();
             }).setNegativeButton("Cancel", null).show());
         HistorySeries series = new HistorySeries(cached.points, key, cached.start, cached.end);
+        int buckets = cached.points.length();
         if (series.count > 0) {
             Spark chart = new Spark(a, series.points, key, cached.start, cached.end);
-            String summary = series.count + " of 15 minutes with all ASICs reporting. Latest total: " + value(series.latest);
-            chart.setContentDescription(metric + " trend. " + summary + ". Minimum " + value(series.low) + ", maximum " + value(series.high));
+            String summary = series.count + " of " + buckets + " buckets with all ASICs reporting. Latest total: " + value(series.latest);
+            chart.setContentDescription(metric + " trend. " + HistoryPanel.WINDOWS[window] + ". " + summary + ". Minimum " + value(series.low) + ", maximum " + value(series.high));
             card.addView(chart, -1, a.dp(a.narrow ? 76 : 100));
             a.text(card, summary, 15, a.ink, false);
-        } else a.text(card, "No complete fleet readings for this metric in the last 15 minutes.", 15, a.quiet, false);
+        } else a.text(card, "No complete fleet readings for this metric in " + HistoryPanel.WINDOWS[window].toLowerCase(java.util.Locale.ROOT) + ".", 15, a.quiet, false);
         a.text(card, a.demo && power ? "The demo supplies one power snapshot, not a power history."
-            : "Sum of the latest reading per ASIC in each minute. Incomplete minutes are blank.", 13, a.quiet, false);
+            : "Latest readings per bucket must cover every ASIC within 30 seconds. Gaps are blank.", 13, a.quiet, false);
         a.pair(card, "Best reported ASIC share", FleetOverviewOrder.best(fleet));
     }
 
