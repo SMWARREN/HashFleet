@@ -85,9 +85,21 @@ extension MinerDashboard {
         return FleetReportSnapshot.Miner(
             id: id, connection: observed == nil ? .unknown : .online,
             freshness: .classify(observedAt: observed, capturedAt: captured, isCached: false),
-            observedAt: observed, hashrateGHs: value("hashRate"), powerWatts: value("power"),
+            observedAt: observed, hashrateGHs: value("hashRate"), powerWatts: FleetReportSnapshot.isFreshPowerObservation(
+                observedAt: observed, capturedAt: captured
+            ) ? value("power") : nil,
             temperatureCelsius: value("temp"), fanRPM: value("fanrpm"), uptimeSeconds: value("uptimeSeconds")
         )
+    }
+
+    private static func reportPDF(_ report: FleetReportSnapshot) throws -> Data {
+        let rows = report.miners.map { row in
+            AnonymousPDF.Content.Miner(id: row.id, connection: row.connection.rawValue, freshness: row.freshness.rawValue,
+                                      observedAt: row.observedAt, hashrateGHs: row.hashrateGHs, powerWatts: row.powerWatts,
+                                      temperatureCelsius: row.temperatureCelsius, fanRPM: row.fanRPM, uptimeSeconds: row.uptimeSeconds,
+                                      includedInSubtotals: row.isCurrent)
+        }
+        return try AnonymousPDF.encode(.init(capturedAt: report.capturedAt, isDemo: report.isDemo, miners: rows))
     }
 
     private func reports(_ outcome: String? = nil) {
@@ -98,16 +110,20 @@ extension MinerDashboard {
             reportRow(id: $0.id, info: $0.info, observed: fleet.capturedAt, captured: fleet.capturedAt)
         })
         add(Text(FleetReportSnapshot.privacyNote).fleetFont(.caption).foregroundStyle(.secondary))
-        action("Save anonymous CSV to Documents", "report.save", primary: true) { owner in
-            do {
-                let folder = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
-                                                         appropriateFor: nil, create: true)
-                let prefix = report.isDemo ? "HashFleet-demo-" : "HashFleet-report-"
-                let file = folder.appendingPathComponent(prefix + UUID().uuidString + ".csv")
-                try FleetReportCSV.encode(report).write(to: file, options: .withoutOverwriting)
-                owner.reports("Saved: " + file.path)
-            } catch {
-                owner.reports("Could not save the report. Check access to Documents.")
+        for format in ["csv", "pdf"] {
+            let id = format == "csv" ? "report.save" : "report.pdf"
+            action("Save anonymous \(format.uppercased()) to Documents", id, primary: format == "csv") { owner in
+                do {
+                    let folder = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                             appropriateFor: nil, create: true)
+                    let prefix = report.isDemo ? "HashFleet-demo-" : "HashFleet-report-"
+                    let file = folder.appendingPathComponent(prefix + UUID().uuidString).appendingPathExtension(format)
+                    let data = try format == "csv" ? FleetReportCSV.encode(report) : Self.reportPDF(report)
+                    try data.write(to: file, options: .withoutOverwriting)
+                    owner.reports("Saved: " + file.path)
+                } catch {
+                    owner.reports("Could not save the report. Check access to Documents.")
+                }
             }
         }
         cards(report.miners.map { FleetReportMinerPreview(miner: $0).native })
