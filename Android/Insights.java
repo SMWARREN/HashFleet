@@ -60,20 +60,7 @@ final class Insights {
                 a.pair(forecast,days==1?"Daily cost":days+" days",format("%.2f ",kwh*days*Double.parseDouble(price))+currency);
             a.text(forecast,"Projection at constant power, not a utility bill. Missing miners are excluded.",14,a.quiet,false);
         }
-        LinearLayout measured=a.card();
-        a.text(measured,a.demo?"Simulated energy":"Recorded energy",19,a.ink,true);
-        for(int i=0;i<a.readings().length();i++) {
-            JSONArray series=Journal.samples(a,i);
-            double wh=0; long span=0;
-            for(int j=1;j<series.length();j++) {
-                JSONObject x=series.getJSONObject(j-1),y=series.getJSONObject(j);
-                long ms=y.optLong("observed")-x.optLong("observed");
-                if(ms<=0||ms>120000||!x.has("watts")||!y.has("watts")) continue;
-                wh+=(x.getDouble("watts")+y.getDouble("watts"))*ms/7200000; span+=ms;
-            }
-            a.pair(measured,a.nameAt(i),span>0 ? format("%.2f Wh",wh) : "Awaiting samples");
-        }
-        a.text(measured,"Between saved samples. Gaps longer than two minutes are excluded.",13,a.quiet,false);
+        EnergyHistory.show(a, price, currency);
     }
     static void network(MainActivity a) throws IOException, JSONException {
         String[] coins={"BTC","BCH","XEC","DGB"};
@@ -90,7 +77,7 @@ final class Insights {
         a.text(data,a.prefs.getString(key+".source",a.demo?"Simulated difficulty":"Manual input"),14,a.quiet,false);
         a.action(a.body,"Enter difficulty",false,() -> numeric(a,"Network difficulty",key,0.000001,1e25));
         if(!a.demo) a.action(a.body,"Fetch public difficulty",false,() -> fetch(a,coin,key));
-        if(!difficulty.isEmpty() && Double.isFinite(rate)) {
+        if(!difficulty.isEmpty() && Double.isFinite(rate) && rate > 0) {
             String input=new JSONArray().put(rate).put(Double.parseDouble(difficulty)).toString();
             JSONArray odds=new JSONArray(Fleet.swift(5,input.getBytes(StandardCharsets.UTF_8)));
             LinearLayout panel=a.card();
@@ -101,7 +88,23 @@ final class Insights {
                 a.pair(panel,days==1?"24 hours":days+" days",p>0 && p<0.0001?format("%.3g%%",p):format("%.4f%%",p));
             }
             a.text(panel,"Assumes constant difficulty and reported hashrate. This is not a payout prediction.",14,a.quiet,false);
-        } else a.text(a.card(),"Enter difficulty and connect a miner to calculate solo odds.",15,a.quiet,false);
+        } else a.text(a.card(), rate == 0 ? "0% at the reported zero hashrate." : "Enter difficulty and connect a miner to calculate solo odds.",15,a.quiet,false);
+        if (!difficulty.isEmpty()) {
+            LinearLayout perMiner = a.card();
+            a.text(perMiner, "24-hour chance by miner", 18, a.ink, true).setAccessibilityHeading(true);
+            JSONArray readings = a.readings();
+            for (int index = 0; index < readings.length(); index++) {
+                if (a.isCPU(index)) continue;
+                double gh = readings.getJSONObject(index).optDouble("rate", Double.NaN);
+                String chance = "Not reported";
+                if (Double.isFinite(gh) && gh > 0) {
+                    String input = new JSONArray().put(gh).put(Double.parseDouble(difficulty)).toString();
+                    double p = new JSONArray(Fleet.swift(5, input.getBytes(StandardCharsets.UTF_8))).getDouble(0) * 100;
+                    chance = format(p > 0 && p < 0.0001 ? "%.3g%%" : "%.4f%%", p);
+                } else if (gh == 0) chance = "0%";
+                a.pair(perMiner, a.nameAt(index), chance);
+            }
+        }
         Pools.controls(a);
     }
     static void fetch(MainActivity a,String coin,String key) {

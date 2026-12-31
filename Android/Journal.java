@@ -47,6 +47,7 @@ public final class Journal {
         JSONObject sample = sample(item, now);
         if (sample != null) {
             Archive.save(activity,host,sample);
+            if (!item.optBoolean("cpu")) EnergyHistory.record(activity, host, sample);
             miner.hours.add(sample, System.currentTimeMillis());
             miner.samples.add(sample);
             while (miner.samples.size() > SAMPLE_LIMIT) miner.samples.remove(0);
@@ -67,6 +68,7 @@ public final class Journal {
         Store store = Store.load(activity);
         store.miners.remove(host);
         Archive.erase(activity,host);
+        EnergyHistory.erase(activity, host);
         dropHost(store.activity, host);
         dropHost(store.achievements, host);
         store.save(activity);
