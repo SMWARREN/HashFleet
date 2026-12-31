@@ -5,44 +5,97 @@ import SwiftUI
 import UWP
 import WinUI
 
-// The dashboard uses the pinned report card and three native diagnostic sections.
-// Only the local simulator gets review controls. Sample and missing modes are read-only.
+// Native window navigation hosts the pinned report card and diagnostic sections.
+// Saved miners and the loopback simulator have separate reviews. Samples never accept changes.
 final class MinerDashboard {
     private let window: Window
     private let client = VirtualMiner()
-    private var page = StackPanel()
-    private var snapshot: LabSnapshot?
-    private var generation = 0
+    var page = StackPanel()
+    var fleet = PreviewFleet()
+    var selected: PreviewFleet.Miner?
+    var order = PreviewFleet.Sort.original
+    var search = ""
+    // The XAML visual tree owns COM objects, not the Swift projections captured
+    // weakly by event handlers. Keep those projections alive only on this page.
+    var navigationControls: [FrameworkElement] = []
+    var simulatorHistory = SimulatorHistory()
+    private(set) var snapshot: LabSnapshot?
+    var saved: RosterWorkspace?
+    let demoInputs = EstimateInputs(rate: 0.15, difficulty: 1e14)
+    let localInputs = EstimateInputs()
+    private(set) var generation = 0
+    var returnToFleet = true
+    var destination: DesktopRoute?
+    var workspace: DesktopWorkspace?
+    var preferredColumns = 0
+    var refreshJob: Task<Void, Never>?
+    var displayNotice: String?
+    var appearance = 0
+    var essentials = false
+    var dashboardWindow = "1m"
+    var hideSidebar = false
     private let missing = CommandLine.arguments.contains("--missing")
 
-    init(window: Window) { self.window = window }
+    init(window: Window) {
+        self.window = window
+        if !missing {
+            selected = fleet.miners.first
+            restoreDisplay()
+        }
+    }
 
-    private func start(_ title: String, _ subtitle: String) {
+    func start(_ title: String, _ subtitle: String, route: DesktopRoute? = nil) {
+        refreshJob?.cancel()
+        refreshJob = nil
+        destination = missing ? nil : route
+        workspace = nil
         generation += 1
+        navigationControls.removeAll()
         page = StackPanel()
+        if appearance != 0 { page.requestedTheme = appearance == 2 ? .dark : .light }
+        FleetTheme.dark = appearance == 2 || (appearance == 0 && page.actualTheme == .dark)
         page.spacing = 12
         page.margin = .init(left: 20, top: 18, right: 20, bottom: 20)
         let scroll = ScrollViewer()
         scroll.content = page
         scroll.horizontalContentAlignment = .stretch
-        scroll.background = SolidColorBrush(UWP.Color(a: 255, r: 255, g: 255, b: 255))
-        window.content = scroll
-        add(Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader))
-        add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning))
+        scroll.background = sidebarStyle.brush(sidebarStyle.dark ? 0x060B0E : 0xFFFFFF)
+        scroll.requestedTheme = FleetTheme.dark ? .dark : .light
+        AutomationProperties.setAutomationId(scroll, "workspace.detail")
+        let heading: FrameworkElement
+        if destination == .dashboard {
+            heading = dashboardHeading(title, subtitle)
+        } else {
+            heading = Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native
+        }
+        if destination != nil {
+            let shell = DesktopWorkspace(owner: self, content: scroll, heading: heading)
+            workspace = shell
+            shell.grid.requestedTheme = scroll.requestedTheme
+            window.content = shell.grid
+        } else {
+            window.content = scroll
+            page.children.append(heading)
+        }
+        if destination != .dashboard { add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning)) }
     }
 
-    private func add(_ element: Element) { page.children.append(element.native) }
+    func add<V: View>(_ element: V) { page.children.append(element.native) }
 
-    private func action(_ title: String, _ id: String, primary: Bool = false,
-                        _ work: @escaping (MinerDashboard) -> Void) {
+    func action(_ title: String, _ id: String, primary: Bool = false,
+                _ work: @escaping (MinerDashboard) -> Void) {
+        page.children.append(control(title, id, primary: primary, work))
+    }
+
+    func control(_ title: String, _ id: String, primary: Bool = false,
+                 _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
         let button = WinUI.Button()
         button.content = Text(title).fleetFont(.subheadline, weight: .semibold).native
         button.horizontalAlignment = .stretch
         button.horizontalContentAlignment = .left
         button.minHeight = 44
         button.cornerRadius = .init(topLeft: 12, topRight: 12, bottomRight: 12, bottomLeft: 12)
-        let color = primary ? UWP.Color(a: 255, r: 255, g: 182, b: 46) : UWP.Color(a: 255, r: 246, g: 246, b: 248)
-        button.background = SolidColorBrush(color)
+        button.background = primary ? sidebarStyle.brush(sidebarStyle.dark ? 0x774909 : 0xFFB62E) : FleetTheme.surface.brush
         AutomationProperties.setName(button, title)
         AutomationProperties.setAutomationId(button, id)
         let expected = generation
@@ -50,48 +103,69 @@ final class MinerDashboard {
             guard let self, self.generation == expected else { return }
             work(self)
         }
-        page.children.append(button)
+        return button
     }
 
     private var reading: MinerInfo {
-        snapshot?.info ?? (missing ? MinerInfo(raw: [:]) : ReportFixture.sample)
+        if let saved { return saved.current?.info ?? MinerInfo(raw: [:]) }
+        return snapshot?.info ?? selected?.info ?? MinerInfo(raw: [:])
     }
 
-    private var name: String { snapshot == nil ? "Sample miner" : "Virtual Gamma" }
+    var name: String {
+        if let saved { return saved.selection?.name ?? "My miners" }
+        return snapshot == nil ? (selected?.name ?? "Sample miner") : "Virtual Gamma"
+    }
 
     func overview(_ message: String? = nil) {
-        start(name, message ?? (snapshot == nil ? "Offline preview · Read only" : "Local simulator · No hardware"))
-        let sample = reading
-        let unknown = missing && snapshot == nil
-        let miner = FleetReportSnapshot.Miner(
-            id: 1, connection: unknown ? .unknown : .online, freshness: unknown ? .unknown : .fresh,
-            observedAt: unknown ? nil : snapshot?.observedAt ?? Date(), hashrateGHs: sample["hashRate"]?.doubleValue,
-            powerWatts: sample["power"]?.doubleValue, temperatureCelsius: sample["temp"]?.doubleValue,
-            fanRPM: sample["fanrpm"]?.doubleValue, uptimeSeconds: sample["uptimeSeconds"]?.doubleValue
-        )
-        page.children.append(FleetReportMinerPreview(miner: miner).native)
-        action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
-        if let snapshot {
-            add(Text("Automatic cooling: \(snapshot.target) °C   ·   Pool 0: \(snapshot.pool.rawValue)"))
-            action("Edit automatic cooling", "cooling") { $0.cooling(snapshot) }
-            action("Edit pool slot 0", "pool") { $0.pool(snapshot) }
-            action("Refresh readings", "refresh") { $0.load() }
-            action("Disconnect simulator", "disconnect") { owner in
-                owner.snapshot = nil
-                owner.overview()
+        returnToFleet = false
+        if let saved { return showRoster(saved, message: message) }
+        start(name, message ?? (snapshot == nil ? "Demo fleet · Sample readings" : "Local simulator · No hardware"), route: .miner)
+        let observed = snapshot?.observedAt ?? selected.map { _ in fleet.capturedAt }
+        let reportID = snapshot == nil ? (selected?.id ?? 1) : 1
+        let miner = reportRow(id: reportID, info: reading, observed: observed,
+                              captured: snapshot == nil ? fleet.capturedAt : Date())
+        var panels: [FrameworkElement] = [FleetReportMinerPreview(miner: miner).native, detailPanel {
+            action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
+            if snapshot != nil || selected != nil {
+                action("History & mining activity", "history") { $0.history(aggregate: false) }
             }
-        } else {
-            action("Connect Virtual Gamma", "connect", primary: true) { $0.load() }
-            add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
-                .fleetFont(.caption).foregroundStyle(.secondary))
+        }]
+        if let snapshot {
+            panels.append(detailPanel { simulatorControls(snapshot) })
+        } else if selected != nil {
+            panels.append(detailPanel {
+                add(Text("Virtual miner").fleetFont(.headline, weight: .semibold))
+                action("Connect Virtual Gamma", "connect", primary: true) { $0.load() }
+                add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
+                    .fleetFont(.caption).foregroundStyle(.secondary))
+            })
+        }
+        if let snapshot {
+            let model = simulatorHistory.detail(info: snapshot.info, observed: snapshot.observedAt)
+            panels += DetailCards(model, owner: self).elements(style: sidebarStyle)
+        } else if let selected {
+            panels += DetailCards(selected.detail(observed: fleet.capturedAt), owner: self).elements(style: sidebarStyle)
+        }
+        cards(panels, detail: true)
+    }
+
+    private func simulatorControls(_ snapshot: LabSnapshot) {
+        add(Text("Automatic cooling: \(snapshot.target) °C   ·   Pool 0: \(snapshot.pool.rawValue)"))
+        action("Edit automatic cooling", "cooling") { $0.cooling(snapshot) }
+        action("Edit pool slot 0", "pool") { $0.pool(snapshot) }
+        action("Refresh readings", "refresh") { $0.load() }
+        action("Disconnect simulator", "disconnect") { owner in
+            owner.snapshot = nil
+            owner.simulatorHistory = SimulatorHistory()
+            owner.overview()
         }
     }
 
-    private func diagnostics() {
-        start("Miner diagnostics", name)
+    func diagnostics() {
+        start("Miner diagnostics", name, route: .miner)
         action("Back to dashboard", "back") { $0.overview() }
         let sections = MinerDiagnosticsView(model: MinerDiagnosticsModel(info: reading))
-        page.children.append(sections.readings())
+        page.children.append(sections.readings(controls: &navigationControls))
         if let snapshot {
             add(Text("Firmware: settings-lab-1   ·   Pool 0: \(snapshot.pool.rawValue)"))
         }
@@ -106,7 +180,7 @@ final class MinerDashboard {
         page.children.append(field)
         let error = TextBlock()
         error.textWrapping = .wrap
-        error.foreground = SolidColorBrush(UWP.Color(a: 255, r: 145, g: 45, b: 10))
+        error.foreground = FleetTheme.warning.brush
         page.children.append(error)
         action("Review cooling change", "review", primary: true) { owner in
             guard let value = Int(field.text), (35...66).contains(value), current.target != value else {
@@ -138,7 +212,7 @@ final class MinerDashboard {
         action("Cancel", "cancel") { $0.overview("Cancelled. Nothing sent.") }
     }
 
-    private func load(_ change: LabChange? = nil, _ current: LabSnapshot? = nil) {
+    func load(_ change: LabChange? = nil, _ current: LabSnapshot? = nil) {
         start("Virtual Gamma", change == nil ? "Reading settings…" : "Checking device, applying once and verifying…")
         guard let dispatcher = page.dispatcherQueue else { return }
         let expected = generation
@@ -163,6 +237,11 @@ final class MinerDashboard {
             }
             _ = try? dispatcher.tryEnqueue { [weak self] in
                 guard let self, self.generation == expected else { return }
+                if let result {
+                    self.simulatorHistory.record(result.info, observedAt: result.observedAt)
+                } else {
+                    self.simulatorHistory = SimulatorHistory()
+                }
                 self.snapshot = result
                 self.overview(message)
             }

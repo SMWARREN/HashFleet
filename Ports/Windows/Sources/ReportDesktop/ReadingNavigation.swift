@@ -4,7 +4,7 @@ import WinUI
 
 extension MinerDiagnosticsView {
     // WinUI hosts three sections from the original extension and two pinned declarations.
-    func readings() -> Grid {
+    func readings(controls retained: inout [FrameworkElement]) -> Grid {
         let sidebar = StackPanel()
         sidebar.spacing = 8
         sidebar.children.append(Text("Readings").fleetFont(.subheadline, weight: .semibold)
@@ -27,6 +27,8 @@ extension MinerDiagnosticsView {
             sidebar.children.append(button)
             return button
         }
+        // Keep Swift projections alive for this page, not in the button handler itself.
+        retained.append(contentsOf: buttons)
         // Event handlers must not retain the buttons that own them.
         let controls = buttons.map { button in { [weak button] in button } }
         func select(_ index: Int) {
@@ -38,8 +40,7 @@ extension MinerDiagnosticsView {
                 AutomationProperties.setName(button, selected ? title + ", selected" : title)
                 let label = Text(title).fleetFont(.subheadline, weight: .semibold)
                 button.content = selected ? label.foregroundStyle(.warning).native : label.native
-                button.background = SolidColorBrush(selected ? UWP.Color(a: 255, r: 245, g: 232, b: 211)
-                    : UWP.Color(a: 0, r: 0, g: 0, b: 0))
+                button.background = SidebarStyle(dark: FleetTheme.dark).brush(FleetTheme.dark ? 0x593F16 : 0xF5E8D3, alpha: selected ? 255 : 0)
             }
         }
         select(0)
@@ -62,7 +63,7 @@ extension MinerDiagnosticsView {
     private func card() -> Border {
         let panel = Border()
         panel.padding = .init(left: 14, top: 14, right: 14, bottom: 14)
-        panel.background = SolidColorBrush(UWP.Color(a: 255, r: 246, g: 246, b: 248))
+        panel.background = FleetTheme.surface.brush
         panel.cornerRadius = .init(topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 15)
         return panel
     }

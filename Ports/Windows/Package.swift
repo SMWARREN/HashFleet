@@ -23,6 +23,11 @@ let native: [Target.Dependency] = ["WinUI", "UWP", "WindowsFoundation", "WinAppS
     .product(name: $0, package: "swift-winui")
 }
 package.targets.append(.target(name: "SwiftUI", dependencies: native))
-package.targets.append(.executableTarget(name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore", "HashFleetCore"]))
+// Use a GUI subsystem with Swift's normal C entry point. Only the CLI should own a console.
+package.targets.append(.executableTarget(
+    name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore", "HashFleetCore"],
+    resources: [.copy("FleetClusterArt.png")],
+    linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"])]
+))
 package.products.append(.executable(name: "hashfleet-windows", targets: ["ReportDesktop"]))
 #endif
