@@ -84,17 +84,24 @@ public struct SimulatorHistory {
         if recorded { lastObservation = observedAt }
     }
 
+    private static func segments(_ members: [(UUID, SimulatorHistory)], now: Date, metric: TrendMetric) -> [FleetHistorySegment] {
+        let histories = members.map { id, history in
+            let samples = (history.series[metric] ?? []).filter { $0.date <= now }
+            return MinerHistorySeries(id: id, name: "", points: samples)
+        }
+        return FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
+    }
+
+    public static func trend(_ members: [(UUID, SimulatorHistory)], window: String, now: Date) -> DashboardTrend? {
+        DashboardTrend(segments: segments(members, now: now, metric: .hashrate), window: window, now: now)
+    }
+
     // Use roster order (not search results) as the reference, preserving empty members.
     public static func fleet(_ members: [(UUID, SimulatorHistory)], window: String, now: Date,
                              metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard metric != .temperature, let range = FleetRecentRange(rawValue: window) else { return nil }
         func totals(_ kind: TrendMetric) -> [HashratePoint] {
-            let histories = members.map { id, history in
-                let samples = (history.series[kind] ?? []).filter { $0.date <= now }
-                return MinerHistorySeries(id: id, name: "", points: samples)
-            }
-            return FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
-                .flatMap(\.points)
+            segments(members, now: now, metric: kind).flatMap(\.points)
         }
         let rates = totals(.hashrate)
         return PreviewHistory(points: metric == .hashrate ? rates : totals(metric), hashrates: rates, range: range, now: now)

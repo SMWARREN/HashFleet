@@ -23,6 +23,7 @@ let native: [Target.Dependency] = ["WinUI", "UWP", "WindowsFoundation", "WinAppS
     .product(name: $0, package: "swift-winui")
 }
 package.targets.append(.target(name: "SwiftUI", dependencies: native))
-package.targets.append(.executableTarget(name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore", "HashFleetCore"]))
+package.targets.append(.executableTarget(name: "ReportDesktop", dependencies: native + ["SwiftUI", "ReportCore", "HashFleetCore"],
+                                         resources: [.copy("FleetClusterArt.png")]))
 package.products.append(.executable(name: "hashfleet-windows", targets: ["ReportDesktop"]))
 #endif

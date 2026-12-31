@@ -21,6 +21,7 @@ public struct PreviewFleet {
         public let info: MinerInfo
         fileprivate let series: MinerHistorySeries
 
+        public var deviceID: UUID { series.id }
         public var rate: Double? { FleetMetricTotal.reading(info, keys: FleetTotals.hashrateKeys) }
         public var shares: [(String, String)] {
             MinerShareSummary(info: info).metrics.map { ($0.title, $0.value) }
@@ -34,7 +35,7 @@ public struct PreviewFleet {
         case temperature = "Temperature"
     }
 
-    private let fleetHashrates: [HashratePoint]
+    private let fleetSegments: [FleetHistorySegment]
     public let miners: [Miner]
     public let capturedAt: Date
     public let hashrate: Double?
@@ -64,8 +65,7 @@ public struct PreviewFleet {
         // dictionary reduction per window can change the last bit of the same
         // reading when Swift chooses a different iteration order.
         let histories = roster.map(\.series)
-        fleetHashrates = FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
-            .flatMap(\.points)
+        fleetSegments = FleetHistoryAggregation.segments(histories: histories, expectedIDs: histories.map(\.id))
     }
 
     // Do not expose addresses, configuration dictionaries, worker identifiers
@@ -96,9 +96,13 @@ public struct PreviewFleet {
         FleetEstimate(miners.map { $0.info }).probability(difficulty: difficulty, days: days)
     }
 
+    public func trend(window: String) -> DashboardTrend? {
+        DashboardTrend(segments: fleetSegments, window: window, now: capturedAt)
+    }
+
     public func history(for miner: Miner?, window: String, metric: TrendMetric = .hashrate) -> PreviewHistory? {
         guard let range = FleetRecentRange(rawValue: window) else { return nil }
-        let hashrates = miner?.series.points ?? fleetHashrates
+        let hashrates = miner?.series.points ?? fleetSegments.flatMap(\.points)
         let points: [HashratePoint]
         switch metric {
         case .hashrate:

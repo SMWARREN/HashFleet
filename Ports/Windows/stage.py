@@ -11,6 +11,7 @@ output = Path(sys.argv[1]).resolve()
 # Only complete model declarations are needed from files containing Apple UI,
 # transport or storage. Hash the whole source first, then retain original bytes.
 models = {
+    'FleetHashrateShareCard.swift': (b'enum FleetHashrateShare {',),
     'FleetSidebarControls.swift': (b'enum FleetSidebarDestination:',),
     'FleetSidebarIconTile.swift': (b'enum FleetSidebarTileTint:', b'struct FleetSidebarIconStyle:',
                                    b'extension FleetSidebarDestination {'),
@@ -38,11 +39,12 @@ def declarations(data, markers, shared):
     return result
 
 
+cluster_art = root / 'App/Resources/Assets.xcassets/FleetClusterArt.imageset/FleetClusterArt.png'
 inputs = {}
 for row in (port / 'inputs.sha256').read_text().splitlines():
     expected, path = row.split('  ')
     source = (root / path).resolve()
-    if source not in (root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift',
+    if source not in (cluster_art, root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift',
                       root / 'App/Design/FleetSidebarIconTile.swift') and source.parent not in (
             root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner',
             root / 'App/Store', root / 'App/Features/Dashboard'):
@@ -50,6 +52,9 @@ for row in (port / 'inputs.sha256').read_text().splitlines():
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
         raise SystemExit('Unreviewed source change: ' + path)
+    if source == cluster_art:
+        inputs[Path('Sources/ReportDesktop/FleetClusterArt.png')] = data
+        continue
     if source.name == 'FleetAdaptiveLayout.swift':
         # Keep complete Mac layout declarations, not the Apple UI/platform probes.
         # Pin the containing source above and retain each declaration verbatim.
