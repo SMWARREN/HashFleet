@@ -43,7 +43,7 @@ extension MinerDashboard {
     }
 
     func showRoster(_ workspace: RosterWorkspace, message: String?) {
-        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Read only · Manual refresh")
+        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Manual refresh")
         installNavigator()
         guard let entry = workspace.selection, let index = workspace.roster.entries.firstIndex(where: { $0.id == entry.id }) else {
             add(Text("No saved miners").fleetFont(.headline, weight: .semibold))
@@ -59,9 +59,10 @@ extension MinerDashboard {
         action("Refresh readings", "roster.refresh", primary: true) {
             $0.readLocal(address: entry.baseURL.absoluteString, name: entry.name, entry: entry)
         }
-        if workspace.current != nil {
+        if let reading = workspace.current {
             page.children.append(FleetReportMinerPreview(miner: capture.miners[index]).native)
             action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
+            settingsActions(entry, reading: reading)
         } else {
             add(Text("No verified reading. Refresh to check this miner.").fleetFont(.subheadline))
         }
@@ -85,7 +86,7 @@ extension MinerDashboard {
 
     func editLocal(_ entry: LocalRoster.Entry?) {
         guard let workspace = saved else { return }
-        start(entry == nil ? "Add miner" : "Rename miner", workspace.scopeLabel + " · Read only")
+        start(entry == nil ? "Add miner" : "Rename miner", workspace.scopeLabel + " · No miner changes")
         let label = field("Local name", "roster.name", initial: entry?.name ?? "")
         let address = entry == nil ? field("Miner address", "roster.address") : nil
         if entry == nil {
@@ -156,7 +157,7 @@ extension MinerDashboard {
                     let target = try entry ?? workspace.roster.add(reading, name: name)
                     workspace.record(reading, for: target)
                     if entry == nil { self.search = "" }
-                    self.overview(entry == nil ? "Saved on this PC. Read only." : "Hardware identity verified. Read only.")
+                    self.overview(entry == nil ? "Saved on this PC." : "Hardware identity verified.")
                 } catch {
                     if let entry { workspace.readings[entry.id] = nil }
                     self.overview(Self.localError(error))

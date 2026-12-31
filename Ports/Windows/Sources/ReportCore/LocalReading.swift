@@ -4,14 +4,16 @@ import FoundationNetworking
 #endif
 import HashFleetCore
 
-/// A display-only projection of a user-requested ESP-Miner reading. This type
-/// cannot be used as a simulator review, session credential, or write request.
+/// Only sanitized measurements leave the roster. Review capabilities are
+/// session-only and are never included in reports or the roster file.
 public struct LocalReading: Sendable {
     static let maximumBytes = 131_072
     public let baseURL: URL
     public let info: MinerInfo
     public let observedAt: Date
     let identity: String
+    let settings: EditableSettings
+    let captured = ContinuousClock.now
 
     public static func read(address: String, scope: RosterScope, expected: LocalRoster.Entry?) async throws -> Self {
         let base = try scope.baseURL(address)
@@ -35,6 +37,7 @@ public struct LocalReading: Sendable {
         let filtered = Self.sanitized(raw)
         guard filtered["boardVersion"] != nil || filtered["ASICModel"] != nil,
               TrendMetric.allCases.contains(where: { $0.reading(filtered) != nil }) else { throw RosterError.unavailable }
+        settings = EditableSettings(raw, sanitized: filtered)
         identity = pin
         info = filtered
         self.baseURL = baseURL
@@ -69,20 +72,30 @@ public struct LocalReading: Sendable {
     }
 }
 
-// One GET per explicit action. The session's serial delegate queue owns the
+// Each exchange uses its own ephemeral session. The serial delegate queue owns the
 // buffer. Bound it while receiving, including when Content-Length is absent.
-private final class InfoRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class InfoRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let url: URL
+    private let writing: Bool
     private let completion: CheckedContinuation<Data, Error>
     private var bytes = Data()
     private var accepted = false
 
-    private init(_ url: URL, _ completion: CheckedContinuation<Data, Error>) {
+    private init(_ url: URL, writing: Bool, _ completion: CheckedContinuation<Data, Error>) {
         self.url = url
+        self.writing = writing
         self.completion = completion
     }
 
     static func fetch(_ url: URL) async throws -> Data {
+        try await exchange(url, change: nil)
+    }
+
+    static func send(_ change: SettingsPacket) async throws {
+        _ = try await exchange(change.url, change: change)
+    }
+
+    private static func exchange(_ url: URL, change: SettingsPacket?) async throws -> Data {
         try Task.checkCancellation()
         return try await withCheckedThrowingContinuation { continuation in
             let configuration = URLSessionConfiguration.ephemeral
@@ -93,9 +106,14 @@ private final class InfoRequest: NSObject, URLSessionDataDelegate, @unchecked Se
             configuration.urlCredentialStorage = nil
             configuration.timeoutIntervalForRequest = 5
             configuration.timeoutIntervalForResource = 8
-            let session = URLSession(configuration: configuration, delegate: InfoRequest(url, continuation), delegateQueue: nil)
+            let handler = InfoRequest(url, writing: change != nil, continuation)
+            let session = URLSession(configuration: configuration, delegate: handler, delegateQueue: nil)
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
-            request.httpMethod = "GET"
+            request.httpMethod = change?.method ?? "GET"
+            if let change {
+                request.httpBody = change.body
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             session.dataTask(with: request).resume()
         }
@@ -108,7 +126,8 @@ private final class InfoRequest: NSObject, URLSessionDataDelegate, @unchecked Se
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
-        accepted = (response as? HTTPURLResponse)?.statusCode == 200 && response.url == url
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        accepted = (writing ? (200...299).contains(status) : status == 200) && response.url == url
             && response.expectedContentLength <= Int64(LocalReading.maximumBytes)
         completionHandler(accepted ? .allow : .cancel)
     }

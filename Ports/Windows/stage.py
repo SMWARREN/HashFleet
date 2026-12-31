@@ -13,6 +13,8 @@ output = Path(sys.argv[1]).resolve()
 models = {
     'MinerAPIClient.swift': (b'public enum MinerAPIError:',),
     'FleetScheduledCheck.swift': (b'public struct FleetScheduledCheckTarget:',),
+    'MinerTuningDraft.swift': (b'struct MinerTuningDraft:', b'enum MinerTuningError:'),
+    'MinerTuningPoolDraft.swift': (b'struct MinerTuningPoolDraft:',),
     'MinerSnapshot.swift': (b'struct HashratePoint:', b'struct MinerSnapshot:'),
     'SoloPoolPreset.swift': (b'enum SoloPoolPreset:', b'struct SoloPoolPresetFields:'),
     'MinerUptimeHeatmap.swift': (b'enum MinerUptimeHeatmapModel {',),

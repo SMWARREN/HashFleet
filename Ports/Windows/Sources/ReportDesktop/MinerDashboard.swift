@@ -6,7 +6,7 @@ import UWP
 import WinUI
 
 // Native window navigation hosts the pinned report card and diagnostic sections.
-// Only the local simulator gets review controls. Sample and missing modes are read-only.
+// Saved miners and the loopback simulator have separate reviews. Samples never accept changes.
 final class MinerDashboard {
     private let window: Window
     private let client = VirtualMiner()
