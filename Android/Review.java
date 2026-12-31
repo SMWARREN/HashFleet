@@ -29,10 +29,14 @@ final class Review {
     static void start(MainActivity a, boolean pool) {
         if(a.demo || !a.active || a.checking || a.selected<0 || a.selected>=a.hosts.size() || a.isCPU(a.selected)) return;
         Review r=new Review(a,pool);
+        JSONObject displayed = a.latest.get(r.host);
+        String expected = displayed == null ? "" : displayed.optString("pin");
+        if (expected.isEmpty()) { a.toast("Refresh this miner to verify its identity first."); return; }
         a.checking=true;
         a.workers.submit(()->{
             try {
                 r.before=Settings.read(r.host, pool);
+                if (!r.before.identity.startsWith(expected + "/")) throw new IOException();
                 String warning=pool?Fleet.swift(10,new byte[0]):"Enables automatic fan control and sets the target temperature. Check cooling and hardware limits first.";
                 a.runOnUiThread(()->{a.checking=false; if(r.current()) r.editor(warning);});
             } catch(Exception e) { a.runOnUiThread(()->{a.checking=false; if(r.current()) a.toast("No verified device identity or supported settings. Nothing sent.");}); }
@@ -55,10 +59,14 @@ final class Review {
             byte[] info = Fleet.get(Fleet.endpoint(host));
             Fleet.swift(1, info);
             JSONObject data = new JSONObject(new String(info, StandardCharsets.UTF_8));
-            String mac = data.getString("macAddr").replace(":", "").replace("-", "");
+            String mac = Fleet.swift(11, info);
+            for (String alias : new String[]{"macAddress", "mac"}) {
+                if (data.has(alias) && !mac.equalsIgnoreCase(data.getString(alias).replace(":", "").replace("-", ""))) {
+                    throw new IOException();
+                }
+            }
             String board = data.getString("boardVersion"), version = data.getString("version");
-            if (!mac.matches("[a-fA-F0-9]{12}") || mac.matches("0+|[fF]+")
-                    || !board.matches("[A-Za-z0-9._-]{1,32}") || version.isEmpty()) throw new IOException();
+            if (!board.matches("[A-Za-z0-9._-]{1,32}") || version.isEmpty()) throw new IOException();
             String state = pool ? data.getJSONArray("pools").toString()
                     : data.getString(AUTO_FAN) + ":" + data.getString(TARGET);
             return new Settings(data, mac + "/" + board + "/" + version, state);
@@ -121,6 +129,10 @@ final class Review {
                 for(int i=0;i<keys.length;i++) choices.put(keys[i],inputs[i].getText().toString().trim());
                 String payload=Fleet.swift(9,choices.toString().getBytes(StandardCharsets.UTF_8));
                 int slot = pool ? choices.getInt("slot") : -1;
+                if (before.matches(before, slot, new JSONObject(payload))) {
+                    owner.toast("These settings are already in use. Nothing sent.");
+                    return;
+                }
                 String path=pool?"/api/system/pools/"+slot:"/api/system";
                 String verb=pool?"PUT":"PATCH";
                 sheet.dismiss();
