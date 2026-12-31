@@ -21,6 +21,10 @@ public struct PreviewFleet {
         public let info: MinerInfo
         fileprivate let series: MinerHistorySeries
 
+        public func detail(observed: Date) -> DetailPresentation {
+            DetailPresentation(info: info, observed: observed, history: series.points)
+        }
+
         public var deviceID: UUID { series.id }
         public var rate: Double? { FleetMetricTotal.reading(info, keys: FleetTotals.hashrateKeys) }
         public var shares: [(String, String)] {

@@ -132,7 +132,7 @@ extension MinerDashboard {
     }
 }
 
-private extension SidebarStyle {
+extension SidebarStyle {
     // One path per aligned segment, with no baseline between gaps. An isolated
     // reading is a dot at its own timestamp, never a horizontal extrapolation.
     func draw(_ series: [DashboardTrend.Mark], in graph: Canvas) {

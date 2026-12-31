@@ -4,7 +4,7 @@ import HashFleetCore
 /// XAML coordinates only. Windowing, gaps, downsampling and the focused scale
 /// all come from the same history presentation declarations used on Mac.
 public struct DashboardTrend {
-    public struct Mark {
+    public struct Mark: Equatable, Sendable {
         public let x: Double
         public let y: Double
     }

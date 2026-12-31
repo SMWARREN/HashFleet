@@ -78,16 +78,6 @@ extension MinerDashboard {
         return button
     }
 
-    func showShares(_ miner: PreviewFleet.Miner) {
-        add(Text("Shares").fleetFont(.headline).accessibilityAddTraits(.isHeader))
-        for (label, value) in miner.shares {
-            add(Text("\(label): \(value)").fleetFont(.subheadline).monospacedDigit())
-        }
-        add(Text("Best share: \(miner.info.bestDiff)   ·   Session: \(miner.info.bestSessionDiff)")
-            .fleetFont(.subheadline, weight: .semibold).padding(12)
-            .background(.surface, in: RoundedRectangle(cornerRadius: 12)))
-    }
-
     func reportRow(id: Int, info: MinerInfo, observed: Date?, captured: Date) -> FleetReportSnapshot.Miner {
         func value(_ key: String) -> Double? { FleetReportSnapshot.usable(info[key]?.doubleValue) }
         return FleetReportSnapshot.Miner(

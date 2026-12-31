@@ -61,6 +61,11 @@ extension MinerDashboard {
             action("Rename miner", "roster.rename") { $0.editLocal(entry) }
             action("Remove from fleet", "roster.remove") { $0.confirmRemoval(entry) }
         })
+        if let reading = workspace.current {
+            let history = workspace.histories[entry.id] ?? SimulatorHistory()
+            let model = history.detail(info: reading.info, observed: reading.observedAt)
+            panels += DetailCards(model, owner: self).elements(style: sidebarStyle)
+        }
         cards(panels, detail: true)
     }
 

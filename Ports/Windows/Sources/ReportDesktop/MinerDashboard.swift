@@ -118,7 +118,6 @@ final class MinerDashboard {
             if snapshot != nil || selected != nil {
                 action("History & mining activity", "history") { $0.history(aggregate: false) }
             }
-            if snapshot == nil, let selected { showShares(selected) }
         }]
         if let snapshot {
             panels.append(detailPanel { simulatorControls(snapshot) })
@@ -129,6 +128,12 @@ final class MinerDashboard {
                 add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
                     .fleetFont(.caption).foregroundStyle(.secondary))
             })
+        }
+        if let snapshot {
+            let model = simulatorHistory.detail(info: snapshot.info, observed: snapshot.observedAt)
+            panels += DetailCards(model, owner: self).elements(style: sidebarStyle)
+        } else if let selected {
+            panels += DetailCards(selected.detail(observed: fleet.capturedAt), owner: self).elements(style: sidebarStyle)
         }
         cards(panels, detail: true)
     }

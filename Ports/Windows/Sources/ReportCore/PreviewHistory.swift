@@ -70,6 +70,10 @@ public struct SimulatorHistory {
 
     public init() {}
 
+    public func detail(info: MinerInfo, observed: Date) -> DetailPresentation {
+        DetailPresentation(info: info, observed: observed, history: series[.hashrate] ?? [])
+    }
+
     public mutating func record(_ info: MinerInfo, observedAt: Date) {
         guard observedAt.timeIntervalSince1970.isFinite,
               lastObservation.map({ $0 < observedAt }) ?? true else { return }
