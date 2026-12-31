@@ -66,6 +66,7 @@ public struct PreviewHistory {
 /// read contributes at most one real sample, including an explicit zero.
 public struct SimulatorHistory {
     private var series: [TrendMetric: [HashratePoint]] = [:]
+    var powerPoints: [HashratePoint] { series[.power] ?? [] }
     private var lastObservation: Date?
 
     public init() {}

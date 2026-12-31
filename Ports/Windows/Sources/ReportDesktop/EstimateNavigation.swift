@@ -21,11 +21,7 @@ extension MinerDashboard {
     }
 
     var estimate: FleetEstimate {
-        guard let saved else { return FleetEstimate(fleet.miners.map { $0.info }) }
-        let rows = localReport(saved).miners
-        return FleetEstimate(zip(saved.roster.entries, rows).map { entry, row in
-            row.isCurrent ? saved.readings[entry.id]?.info : nil
-        })
+        FleetEstimate(insightRows(fresh: true).map { $0.1 })
     }
 
     private func estimateField(_ label: String, id: String, value: Double?, range: ClosedRange<Double>,
@@ -66,8 +62,38 @@ extension MinerDashboard {
                 add(Text(period + ": " + FleetFormat.measurement(cost, unit: "USD", decimals: 2)).monospacedDigit())
             }
         }
+        energyComparison()
         add(Text("Constant miner-reported DC power. Not a wall meter, utility bill or electrical safety assessment.")
             .fleetFont(.caption).foregroundStyle(.secondary))
+    }
+
+    private func energyComparison() {
+        let rows = insightRows(fresh: true)
+        add(Text("Efficiency by miner").fleetFont(.headline, weight: .semibold))
+        insightCards(rows.map { $0.0 }, FleetInsights(rows.map { $0.1 })) { row in
+            let item = row.estimate
+            var fields = [("Power", FleetFormat.measurement(item.watts, unit: "W", decimals: 1)),
+                          ("Efficiency", FleetFormat.measurement(item.efficiency, unit: "J/TH", decimals: 2)),
+                          ("Daily estimate", FleetFormat.measurement(item.dailyEnergy, unit: "kWh", decimals: 3))]
+            if let rate = inputs.rate {
+                fields.append(("Daily cost", FleetFormat.measurement(item.cost(rate: rate, days: 1), unit: "USD", decimals: 2)))
+            }
+            return fields
+        }
+        guard let saved else {
+            add(Text("One sample power snapshot. No recorded energy is inferred.").fleetFont(.caption))
+            return
+        }
+        let histories = saved.roster.entries.map { saved.histories[$0.id] ?? SimulatorHistory() }
+        let observed = ObservedEnergy(histories: histories, now: Date())
+        add(Text("Today · Observed this session").fleetFont(.headline, weight: .semibold))
+        add(Text("\(observed.covered) of \(observed.expected) completed miner-minutes · Missing minutes excluded"))
+        if let energy = observed.kWh {
+            add(Text("Recorded energy: " + FleetFormat.measurement(energy, unit: "kWh", decimals: 5)))
+            if let rate = inputs.rate { add(Text("Recorded cost: " + FleetFormat.measurement(energy * rate, unit: "USD", decimals: 4))) }
+        } else {
+            add(Text("No completed minutes with power readings yet."))
+        }
     }
 
     func odds(days: Int = 30) {
@@ -84,6 +110,15 @@ extension MinerDashboard {
                 .fleetFont(.headline).monospacedDigit().padding(14).background(.surface, in: RoundedRectangle(cornerRadius: 14)))
         } else {
             add(Text("Enter difficulty and refresh the fleet to calculate solo odds."))
+        }
+        if let difficulty = inputs.difficulty {
+            let rows = insightRows(fresh: true)
+            add(Text("Odds by miner").fleetFont(.headline, weight: .semibold))
+            insightCards(rows.map { $0.0 }, FleetInsights(rows.map { $0.1 })) { row in
+                let chance = row.estimate.probability(difficulty: difficulty, days: days)
+                return [("Hashrate", FleetReportSnapshot.formattedHashrate(row.estimate.hashrate)),
+                        ("At least one block", chance.map { FleetFormat.number($0 * 100, decimals: 8) + "%" } ?? "Not reported")]
+            }
         }
         add(Text("Constant difficulty and hashrate. No live chain data, pool rewards or payout prediction.")
             .fleetFont(.caption).foregroundStyle(.secondary))
