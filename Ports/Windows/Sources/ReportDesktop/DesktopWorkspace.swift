@@ -11,6 +11,11 @@ enum DesktopRoute: String {
     case odds = "fleet.odds"
     case reports = "fleet.reports"
     case preferences = "fleet.settings"
+    case network = "fleet.network"
+    case achievements = "fleet.achievements"
+    case backup = "fleet.backup"
+    case about = "fleet.about"
+    case support = "fleet.support"
 }
 
 /// The window retains the XAML objects, not their Swift projections. Keep the
@@ -18,6 +23,7 @@ enum DesktopRoute: String {
 final class DesktopWorkspace {
     let grid = Grid()
     private let rail = ColumnDefinition()
+    private let navigation = Grid()
     private let sidebar = ScrollViewer()
     private let detail: ScrollViewer
     private let toggle: WinUI.Button
@@ -31,17 +37,24 @@ final class DesktopWorkspace {
         detail = content
         toggle = owner.control("Show sidebar", "workspace.toggle") { $0.workspace?.toggleSidebar() }
         close = owner.control("Back to content", "workspace.close") { $0.workspace?.toggleSidebar() }
-        let links = owner.makeNavigator()
-        links.children.insertAt(0, close)
-        sidebar.content = links
+        let style = owner.sidebarStyle
+        sidebar.content = owner.makeNavigator(close: close)
         sidebar.horizontalContentAlignment = .stretch
-        sidebar.background = SolidColorBrush(UWP.Color(a: 255, r: 239, g: 243, b: 248))
+        navigation.background = style.brush(style.surface)
+        let footerHeight = RowDefinition()
+        footerHeight.height = .init(value: 1, gridUnitType: .auto)
+        navigation.rowDefinitions.append(RowDefinition())
+        navigation.rowDefinitions.append(footerHeight)
+        navigation.children.append(sidebar)
+        let footer = owner.sidebarFooter()
+        Grid.setRow(footer, 1)
+        navigation.children.append(footer)
         AutomationProperties.setAutomationId(sidebar, "workspace.sidebar")
         AutomationProperties.setName(sidebar, "Fleet navigation")
         grid.columnDefinitions.append(rail)
         grid.columnDefinitions.append(ColumnDefinition())
         Grid.setColumn(detail, 1)
-        grid.children.append(sidebar)
+        grid.children.append(navigation)
         grid.children.append(detail)
         let top = Grid()
         top.columnSpacing = 10
@@ -78,11 +91,14 @@ final class DesktopWorkspace {
         if !compact { menuOpen = false }
         let visible = compact ? menuOpen : !owner.hideSidebar
         rail.width = .init(value: visible ? (fittingWidth ?? width) : 0, gridUnitType: .pixel)
-        sidebar.visibility = visible ? .visible : .collapsed
-        close.visibility = compact ? .visible : .collapsed
+        navigation.visibility = visible ? .visible : .collapsed
         detail.visibility = menuOpen ? .collapsed : .visible
-        let label = compact ? "Fleet menu" : visible ? "Hide sidebar" : "Show sidebar"
-        toggle.content = Text(label).fleetFont(.subheadline, weight: .semibold).native
-        AutomationProperties.setName(toggle, label)
+        toggle.visibility = visible ? .collapsed : .visible
+        // Only the visible side owns the toggle ID. In compact mode the menu
+        // takes over the window and has a distinct return-to-content action.
+        AutomationProperties.setAutomationId(toggle, visible ? "" : "workspace.toggle")
+        AutomationProperties.setAutomationId(close, compact ? "workspace.close" : visible ? "workspace.toggle" : "")
+        owner.sidebarStyle.tool(close, compact ? "\u{E711}" : "\u{E90C}", title: compact ? "Back to content" : "Hide sidebar")
+        SidebarStyle(dark: false).tool(toggle, compact ? "\u{E700}" : "\u{E90C}", title: compact ? "Fleet menu" : "Show sidebar")
     }
 }

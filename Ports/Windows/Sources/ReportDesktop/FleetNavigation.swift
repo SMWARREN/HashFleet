@@ -5,73 +5,54 @@ import SwiftUI
 import WinUI
 
 extension MinerDashboard {
-    // Navigation shell only. The selected miner and report list are rendered by
-    // FleetReportMinerPreview from the unchanged Mac app, not a second card UI.
-    func makeNavigator() -> StackPanel {
+    var sidebarStyle: SidebarStyle { SidebarStyle(dark: page.actualTheme == .dark) }
+
+    func makeNavigator(close: WinUI.Button) -> StackPanel {
         let sidebar = StackPanel()
-        sidebar.margin = .init(left: 14, top: 16, right: 14, bottom: 20)
-        sidebar.spacing = 6
-        sidebar.children.append(Text("Hash Fleet").fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native)
-        if snapshot != nil {
-            sidebar.children.append(sectionLabel("Simulator only"))
-            sidebar.children.append(control("Virtual Gamma", "lab.overview", primary: true) { $0.overview() })
-            sidebar.children.append(control("Miner diagnostics", "lab.diagnostics") { $0.diagnostics() })
-            sidebar.children.append(control("History & mining activity", "lab.history") { $0.history(aggregate: false) })
+        let style = sidebarStyle
+        sidebar.margin = .init(left: 12, top: 6, right: 12, bottom: 16)
+        sidebar.spacing = 3
+        let rows = StackPanel()
+        rows.spacing = 3
+        let tools = StackPanel()
+        tools.orientation = .horizontal
+        tools.spacing = 4
+        if snapshot == nil { tools.children.append(minerSearch(rows)) }
+        tools.children.append(close)
+        sidebar.children.append(style.row(style.heading("Fleet", gap: 4), trailing: tools))
+        if let snapshot {
+            sidebar.children.append(style.heading("Simulator only"))
+            sidebar.children.append(minerLink(("Virtual Gamma", "127.0.0.1:18388"), "lab.overview",
+                                             SidebarReading(simulator: snapshot), active: destination == .miner) { $0.overview() })
+            sidebar.children.append(shortcut("Miner diagnostics", "lab.diagnostics", "\u{E9D9}") { $0.diagnostics() })
+            sidebar.children.append(shortcut("History & mining activity", "lab.history", "\u{E9D2}") { $0.history(aggregate: false) })
             return sidebar
         }
-        sidebar.children.append(Text(saved == nil ? "Demo fleet" : "My miners · " + (saved?.scopeLabel ?? ""))
-            .fleetFont(.caption).foregroundStyle(.secondary).native)
-        sidebar.children.append(navigationLink("Overview", .dashboard) { $0.dashboard() })
         let count = saved?.roster.entries.count ?? fleet.miners.count
-        sidebar.children.append(sectionLabel("Miners (\(count))"))
-        if saved != nil {
-            sidebar.children.append(control("Add miner", "roster.add") { $0.editLocal(nil) })
-        } else {
-            sidebar.children.append(control("My miners", "roster.open") { $0.openRoster() })
-        }
-        let filter = TextBox()
-        filter.placeholderText = "Find a miner"
-        filter.text = search
-        AutomationProperties.setName(filter, "Find a miner")
-        AutomationProperties.setAutomationId(filter, "fleet.search")
-        sidebar.children.append(filter)
-        let rows = StackPanel()
-        rows.spacing = 6
-        let sort = control("Sort: " + order.rawValue, "fleet.sort") { [weak rows] owner in
-            let choices = PreviewFleet.Sort.allCases
-            let index = choices.firstIndex(of: owner.order) ?? 0
-            owner.order = choices[(index + 1) % choices.count]
-            if let rows { owner.refreshList(rows) }
-        }
-        // Preserve the edit cursor and keyboard focus. Only rebuild the results.
-        _ = sort.click.addHandler { [weak self, weak sort] _, _ in
-            guard let self, let sort else { return }
-            let title = "Sort: " + self.order.rawValue
-            sort.content = Text(title).fleetFont(.subheadline, weight: .semibold).native
-            AutomationProperties.setName(sort, title)
-        }
-        _ = filter.textChanged.addHandler { [weak self, weak rows, weak filter] _, _ in
-            guard let self, let rows, let filter else { return }
-            self.search = filter.text
-            self.refreshList(rows)
-        }
-        navigationControls.append(contentsOf: [sort, rows, filter])
-        sidebar.children.append(sort)
+        sidebar.children.append(navigationLink("Overview", .dashboard, .overview) { $0.dashboard() })
+        sidebar.children.append(minerHeading(count, rows))
         refreshList(rows)
         sidebar.children.append(rows)
+        sidebar.children.append(style.heading("Analytics & Insights"))
+        sidebar.children.append(navigationLink("Network insights", .network, .network) { $0.networkInsights() })
+        sidebar.children.append(navigationLink("Energy & Efficiency", .energy, .energy) { $0.energy() })
+        sidebar.children.append(navigationLink("Achievements", .achievements, .achievements) { $0.achievements() })
+        sidebar.children.append(navigationLink("Reports & Export", .reports, .reports) { $0.reports() })
+        sidebar.children.append(style.heading("Management"))
+        sidebar.children.append(navigationLink("Backup & Restore", .backup, .backup) { $0.backup() })
+        sidebar.children.append(navigationLink("App settings", .preferences, .settings) { $0.preferences() })
+        sidebar.children.append(navigationLink("About Hash Fleet", .about, .about) { $0.about() })
+        sidebar.children.append(navigationLink("Support Hash Fleet", .support, .support) { $0.support() })
+        sidebar.children.append(style.heading("More tools"))
         if count > 0 {
-            sidebar.children.append(sectionLabel("Analytics & Insights"))
-            sidebar.children.append(navigationLink("Fleet history", .history) { $0.history(aggregate: true) })
-            sidebar.children.append(navigationLink("Energy & efficiency", .energy) { $0.energy() })
-            sidebar.children.append(navigationLink("Solo odds", .odds) { $0.odds() })
-            sidebar.children.append(navigationLink("Reports & export", .reports) { $0.reports() })
+            sidebar.children.append(shortcut("Fleet history", "fleet.history", "\u{E9D2}") { $0.history(aggregate: true) })
+            sidebar.children.append(shortcut("Solo odds", "fleet.odds", "\u{E8EF}") { $0.odds() })
         }
-        sidebar.children.append(sectionLabel("Management"))
-        sidebar.children.append(navigationLink("App settings", .preferences) { $0.preferences() })
         if saved == nil {
-            sidebar.children.append(control("Connect Virtual Gamma", "fleet.simulator") { $0.load() })
+            sidebar.children.append(shortcut("My miners", "roster.open", "\u{E772}") { $0.openRoster() })
+            sidebar.children.append(shortcut("Connect Virtual Gamma", "fleet.simulator", "\u{E839}") { $0.load() })
         } else {
-            sidebar.children.append(control("Back to demo", "roster.demo") { owner in
+            sidebar.children.append(shortcut("Back to demo", "roster.demo", "\u{E72B}") { owner in
                 owner.saved = nil
                 owner.search = ""
                 owner.order = .original
@@ -81,35 +62,23 @@ extension MinerDashboard {
         return sidebar
     }
 
-    private func sectionLabel(_ title: String) -> FrameworkElement {
-        Text(title).fleetFont(.caption, weight: .semibold).foregroundStyle(.secondary)
-            .padding(.top, 12).accessibilityAddTraits(.isHeader).native
-    }
-
-    private func navigationLink(_ name: String, _ route: DesktopRoute, _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
-        let button = control(name, route.rawValue, primary: destination == route, work)
-        if destination == route { AutomationProperties.setName(button, name + ", selected") }
+    private func shortcut(_ name: String, _ id: String, _ symbol: String, _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
+        let style = sidebarStyle
+        let button = control(name, id, work)
+        let row = style.row(style.label(name), leading: style.glyph(symbol, tint: style.muted))
+        style.flat(button, content: row, active: destination?.rawValue == id)
         return button
     }
 
-    private func refreshList(_ rows: StackPanel) {
-        rows.children.clear()
-        if let saved { return refreshLocalList(saved, rows: rows) }
-        let visible = fleet.visible(search: search, order: order)
-        if visible.isEmpty {
-            rows.children.append(Text("No matching miners").fleetFont(.caption).native)
-        }
-        for miner in visible {
-            let rate = FleetReportSnapshot.formattedHashrate(miner.rate)
-            let title = "\(miner.name)\n\(rate)"
-            let active = destination == .miner && miner.id == selected?.id
-            let button = control(title, "fleet.miner.\(miner.id)", primary: active) { owner in
-                owner.selected = miner
-                owner.overview()
-            }
-            if active { AutomationProperties.setName(button, title + ", selected") }
-            rows.children.append(button)
-        }
+    private func navigationLink(_ name: String, _ route: DesktopRoute, _ tile: SidebarTile,
+                                _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
+        let style = sidebarStyle
+        let rate = route == .dashboard ? sidebarRate : nil
+        let title = name + (rate.map { ", " + $0 } ?? "") + (destination == route ? ", selected" : "")
+        let button = control(title, route.rawValue, work)
+        let row = style.row(style.label(name), leading: style.tile(tile), trailing: rate.map { style.summary($0) })
+        style.flat(button, content: row, active: destination == route)
+        return button
     }
 
     func showShares(_ miner: PreviewFleet.Miner) {

@@ -4,13 +4,13 @@ import SwiftUI
 import WinUI
 
 extension MinerDashboard {
-    func openRoster() {
+    func openRoster(adding: Bool = false) {
         guard snapshot == nil else { return }
         do {
             saved = try RosterWorkspace()
             search = ""
             order = .original
-            overview()
+            if adding { editLocal(nil) } else { overview() }
         } catch {
             overview("Cannot open the local roster. Your saved file was not changed.")
         }
@@ -23,23 +23,6 @@ extension MinerDashboard {
             return reportRow(id: index + 1, info: reading?.info ?? MinerInfo(raw: [:]), observed: reading?.observedAt, captured: now)
         }
         return FleetReportSnapshot(capturedAt: now, isDemo: false, miners: rows)
-    }
-
-    func refreshLocalList(_ workspace: RosterWorkspace, rows: StackPanel) {
-        let visible = workspace.visible(search: search, order: order)
-        if visible.isEmpty && !workspace.roster.entries.isEmpty {
-            rows.children.append(Text("No matching miners").fleetFont(.caption).native)
-        }
-        for entry in visible {
-            let active = destination == .miner && workspace.selectedID == entry.id
-            let title = entry.name + "\n" + entry.baseURL.absoluteString
-            let button = control(title, "roster.miner." + entry.id.uuidString, primary: active) { owner in
-                owner.saved?.selectedID = entry.id
-                owner.overview()
-            }
-            if active { AutomationProperties.setName(button, title + ", selected") }
-            rows.children.append(button)
-        }
     }
 
     func showRoster(_ workspace: RosterWorkspace, message: String?) {
@@ -146,7 +129,7 @@ extension MinerDashboard {
         }
     }
 
-    private func readLocal(address: String, name: String, entry: LocalRoster.Entry?) {
+    func readLocal(address: String, name: String, entry: LocalRoster.Entry?) {
         guard let scope = saved?.roster.scope else { return }
         start(name, "Reading one miner · No settings changes")
         action("Cancel", "roster.cancel") { $0.overview("Result discarded. No changes saved.") }

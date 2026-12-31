@@ -11,7 +11,7 @@ final class MinerDashboard {
     private let window: Window
     private let client = VirtualMiner()
     var page = StackPanel()
-    let fleet = PreviewFleet()
+    var fleet = PreviewFleet()
     var selected: PreviewFleet.Miner?
     var order = PreviewFleet.Sort.original
     var search = ""
