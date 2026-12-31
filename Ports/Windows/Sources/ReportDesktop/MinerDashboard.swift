@@ -29,6 +29,7 @@ final class MinerDashboard {
     var workspace: DesktopWorkspace?
     var preferredColumns = 0
     var refreshJob: Task<Void, Never>?
+    var displayNotice: String?
     var appearance = 0
     var essentials = false
     var dashboardWindow = "1m"
@@ -37,7 +38,10 @@ final class MinerDashboard {
 
     init(window: Window) {
         self.window = window
-        if !missing { selected = fleet.miners.first }
+        if !missing {
+            selected = fleet.miners.first
+            restoreDisplay()
+        }
     }
 
     func start(_ title: String, _ subtitle: String, route: DesktopRoute? = nil) {

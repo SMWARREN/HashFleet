@@ -15,20 +15,22 @@ final class RosterWorkspace {
     var current: LocalReading? { selectedID.flatMap { readings[$0] } }
     var scopeLabel: String { roster.scope == .privateLAN ? "Private network" : "Loopback test" }
 
-    init() throws {
+    static func storage() throws -> (directory: URL, scope: RosterScope) {
         let arguments = CommandLine.arguments
         if let flag = arguments.firstIndex(of: "--roster-fixture") {
             guard let token = arguments.dropFirst(flag + 1).first, let id = UUID(uuidString: token) else {
                 throw RosterError.storage
             }
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("HashFleet-test-" + id.uuidString)
-                .appendingPathComponent("miners.json")
-            roster = try LocalRoster(file: file, scope: .loopbackFixture)
-        } else {
-            guard let folder = ProcessInfo.processInfo.environment["LOCALAPPDATA"], !folder.isEmpty else { throw RosterError.storage }
-            let file = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("HashFleet").appendingPathComponent("miners-v1.json")
-            roster = try LocalRoster(file: file, scope: .privateLAN)
+            return (FileManager.default.temporaryDirectory.appendingPathComponent("HashFleet-test-" + id.uuidString), .loopbackFixture)
         }
+        guard let folder = ProcessInfo.processInfo.environment["LOCALAPPDATA"], !folder.isEmpty else { throw RosterError.storage }
+        return (URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("HashFleet"), .privateLAN)
+    }
+
+    init() throws {
+        let storage = try Self.storage()
+        let filename = storage.scope == .loopbackFixture ? "miners.json" : "miners-v1.json"
+        roster = try LocalRoster(file: storage.directory.appendingPathComponent(filename), scope: storage.scope)
         selectedID = roster.entries.first?.id
     }
 

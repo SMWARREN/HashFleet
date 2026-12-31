@@ -91,7 +91,8 @@ extension MinerDashboard {
     }
 
     func preferences() {
-        start("App settings", "Windows · This session", route: .preferences)
+        start("App settings", displayNotice ?? "Windows · Display preferences", route: .preferences)
+        displayNotice = nil
         add(Text("Dashboard, detail and report columns").fleetFont(.headline, weight: .semibold))
         add(Text("Choose a maximum. Cards stack when the window is narrow or text is enlarged."))
         for (limit, label) in ["Automatic", "One column", "Two columns", "Three columns"].enumerated() {
@@ -114,6 +115,15 @@ extension MinerDashboard {
                 owner.appearance = index
                 owner.preferences()
             }
+        }
+        add(Text("Save the appearance, dashboard view and column limit. Refresh, alerts and calculator inputs stay in this session.")
+            .fleetFont(.caption))
+        action("Save display preferences", "settings.saveDisplay") { $0.saveDisplay() }
+        action("Reset display preferences", "settings.resetDisplay") { owner in
+            owner.preferredColumns = 0
+            owner.essentials = false
+            owner.appearance = 0
+            owner.saveDisplay()
         }
         if let saved {
             add(Text("Refresh all saved miners on Overview").fleetFont(.headline, weight: .semibold))

@@ -178,6 +178,27 @@ try {
     $checks = @(Receive-Job $lab)
     if ($checks.Count -ne 2 -or ($checks -notlike 'GET /api/system/info HTTP*')) { throw 'Expected enrollment and refresh GETs only' }
     'PASS saved refresh, validated thresholds, alert routing, disabling, no writes'
+    Press 'fleet.settings'
+    Press 'appearance.2'
+    Press 'columns.2'
+    Press 'settings.essentials'
+    Press 'refresh.15'
+    Press 'settings.saveDisplay'
+    Expect-Text 'Display preferences saved'
+    Close-Preview
+    Launch
+    Expect-Text 'No verified reading'
+    Press 'fleet.settings'
+    Expect-Text 'Dark * Selected'
+    Expect-Text 'Two columns * Selected'
+    Expect-Text 'Show full dashboard'
+    Expect-Text 'Manual only * Selected'
+    Press 'settings.resetDisplay'
+    Expect-Text 'Automatic * Selected'
+    Expect-Text 'System * Selected'
+    Expect-Text 'Switch to essentials'
+    if (@(Receive-Job $lab).Count) { throw 'Unexpected network activity on relaunch' }
+    'PASS display preferences survive relaunch and reset without saving readings or polling'
 } finally {
     Stop-Job $lab
     Remove-Job $lab
