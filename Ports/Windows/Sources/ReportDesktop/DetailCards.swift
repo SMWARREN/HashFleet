@@ -22,7 +22,9 @@ final class DetailCards {
         guard !detail.conditions.isEmpty else { return nil }
         let box = StackPanel()
         box.spacing = 8
-        box.children.append(style.section("Temperature, power, fans"))
+        let heading = style.section("Temperature, power, fans")
+        AutomationProperties.setAutomationId(heading, "detail.conditions")
+        box.children.append(heading)
         let panel = Grid()
         panel.columnSpacing = 10
         panel.rowSpacing = 8
@@ -30,9 +32,7 @@ final class DetailCards {
         for cell in cells { panel.children.append(cell) }
         place(panel, cells: cells)
         box.children.append(panel)
-        let card = style.card(box)
-        AutomationProperties.setAutomationId(card, "detail.conditions")
-        return card
+        return style.card(box)
     }
 
     private func metric(_ reading: DetailPresentation.Reading, _ style: SidebarStyle) -> StackPanel {
@@ -43,8 +43,8 @@ final class DetailCards {
         number.fontFamily = FontFamily("Consolas")
         fields.children.append(number)
         fields.children.append(style.copyText(reading.unit, size: 12, secondary: true))
-        AutomationProperties.setName(fields, "\(reading.title), \(reading.value)")
-        AutomationProperties.setAutomationId(fields, "detail.reading." + reading.id)
+        AutomationProperties.setName(number, "\(reading.title), \(reading.value)")
+        AutomationProperties.setAutomationId(number, "detail.reading." + reading.id)
         return fields
     }
 
@@ -52,7 +52,9 @@ final class DetailCards {
         guard let trend = detail.trend else { return nil }
         let box = StackPanel()
         box.spacing = 6
-        box.children.append(style.section("Hashrate trend"))
+        let heading = style.section("Hashrate trend")
+        AutomationProperties.setAutomationId(heading, "detail.hashrateTrend")
+        box.children.append(heading)
         box.children.append(style.copyText(trend.summary, secondary: true))
         if let comparison = trend.comparison {
             box.children.append(style.copyText(comparison, size: 12, secondary: true))
@@ -64,9 +66,7 @@ final class DetailCards {
         } else {
             box.children.append(style.copyText("No recorded hashrate in the last 15 minutes."))
         }
-        let card = style.card(box)
-        AutomationProperties.setAutomationId(card, "detail.hashrateTrend")
-        return card
+        return style.card(box)
     }
 
     private func plot(_ trend: DetailPresentation.Trend, _ style: SidebarStyle) -> Canvas {
@@ -87,7 +87,9 @@ final class DetailCards {
     private func activity(_ style: SidebarStyle) -> FrameworkElement {
         let box = StackPanel()
         box.spacing = 6
-        box.children.append(style.section("Mining activity"))
+        let heading = style.section("Mining activity")
+        AutomationProperties.setAutomationId(heading, "detail.activity")
+        box.children.append(heading)
         box.children.append(style.copyText(detail.activity))
         if !detail.hours.isEmpty {
             box.children.append(hours(style))
@@ -95,9 +97,7 @@ final class DetailCards {
             let zero = detail.hours.filter { $0.average == 0 }.count
             box.children.append(style.copyText("\(missing) missing · \(zero) at zero · Oldest first", size: 12, secondary: true))
         }
-        let card = style.card(box)
-        AutomationProperties.setAutomationId(card, "detail.activity")
-        return card
+        return style.card(box)
     }
 
     private func hours(_ style: SidebarStyle) -> Grid {
@@ -127,23 +127,25 @@ final class DetailCards {
         guard !detail.shares.isEmpty else { return nil }
         let box = StackPanel()
         box.spacing = 6
-        box.children.append(style.section("Shares"))
+        let heading = style.section("Shares")
+        AutomationProperties.setAutomationId(heading, "detail.shares")
+        box.children.append(heading)
         for row in detail.shares {
             let value = style.copyText(row.value, bold: true)
             value.fontFamily = FontFamily("Consolas")
             let line = style.row(style.copyText(row.title, secondary: true), trailing: value)
-            AutomationProperties.setAutomationId(line, "detail.share." + row.id)
+            AutomationProperties.setAutomationId(value, "detail.share." + row.id)
             box.children.append(line)
         }
-        let card = style.card(box)
-        AutomationProperties.setAutomationId(card, "detail.shares")
-        return card
+        return style.card(box)
     }
 
     private func pool(_ style: SidebarStyle) -> FrameworkElement {
         let box = StackPanel()
         box.spacing = 6
-        box.children.append(style.section("Pool status"))
+        let heading = style.section("Pool status")
+        AutomationProperties.setAutomationId(heading, "detail.pool")
+        box.children.append(heading)
         box.children.append(style.copyText(detail.pool.title, bold: true))
         let host = style.copyText(detail.pool.host, size: 18, bold: true)
         host.fontFamily = FontFamily("Consolas")
@@ -157,9 +159,7 @@ final class DetailCards {
             number.fontFamily = FontFamily("Consolas")
             box.children.append(style.row(style.copyText(title, secondary: true), trailing: number))
         }
-        let card = style.card(box)
-        AutomationProperties.setAutomationId(card, "detail.pool")
-        return card
+        return style.card(box)
     }
 
     private func place(_ panel: Grid, cells: [StackPanel]) {

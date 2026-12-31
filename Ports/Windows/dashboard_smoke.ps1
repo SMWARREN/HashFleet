@@ -64,4 +64,41 @@ try {
     Press 'dashboard.mode'
     Expect-Text 'Simulated readings'
     'PASS disposable empty roster, no sample leak, cancel and return to demo'
+    Press 'fleet.settings'
+    Press 'appearance.2'
+    Expect-Text 'Dark * Selected'
+    Press 'settings.essentials'
+    Expect-Text 'Show full dashboard'
+    Press 'settings.guide'
+    Expect-Text 'Lesson 1 of'
+    Press 'guide.next'
+    Expect-Text 'Lesson 2 of'
+    Press 'guide.previous'
+    Expect-Text 'Lesson 1 of'
+    Press 'guide.exit'
+    Press 'fleet.settings'
+    Press 'settings.essentials'
+    Press 'settings.overview'
+    Press 'dashboard.card.1'
+    foreach ($id in @('detail.conditions','detail.hashrateTrend','detail.activity','detail.shares','detail.pool')) {
+        [void](Wait-Control $id)
+    }
+    Press 'fleet.activity'
+    if (Find-Control 'alerts.edit') { throw 'Sample alert configuration leaked' }
+    Press 'activity.sample.1'
+    Expect-Text 'Mining activity'
+    Press 'back'
+    'PASS dark appearance, essentials, guided lessons, miner readings and activity history'
+    Press 'fleet.reports'
+    Press 'report.pdf'
+    Expect-Text 'Saved: '
+    $label = $root.FindAll($scope,$all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Saved: *' } | Select-Object -First 1
+    $path = $label.Substring(7)
+    if ([IO.Path]::GetFileName($path) -notmatch '^HashFleet-demo-[0-9a-f-]{36}\.pdf$') { throw 'Unexpected export file' }
+    $pdf = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
+    if (!$pdf.StartsWith('%PDF-1.4') -or !$pdf.TrimEnd().EndsWith('%%EOF') -or $pdf -notmatch 'Miner 3' -or
+        $pdf -notmatch 'DEMO / SIMULATED READINGS' -or $pdf -match 'Workshop|Office|Supra|\.invalid|stratum') {
+        throw 'Unsafe or incomplete PDF'
+    }
+    'PASS private PDF with three demo rows'
 } finally { if (!$p.HasExited) { [void]$p.CloseMainWindow() } }
