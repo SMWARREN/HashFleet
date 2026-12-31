@@ -394,6 +394,7 @@ public final class MainActivity extends Activity {
                 }).show());
         }
         Journal.activityStrip(this, selected);
+        if (metrics != null && !isCPU(selected)) MinerHighlights.add(this, item);
     }
     final class Trend extends View {
         final JSONArray data;

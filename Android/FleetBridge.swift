@@ -19,7 +19,7 @@ private struct Reading: Encodable {
     let trend: [Double]
     let temp, vrTemp, fan, uptime: Double?
     let accepted, rejected, blocks: Int?
-    let best: String?
+    let best, sessionBest: String?
     let firmware, model: String?
 
     init(_ info: MinerInfo, demoName: String? = nil, history: [HashratePoint] = []) {
@@ -36,6 +36,7 @@ private struct Reading: Encodable {
         rejected = nonnegative("sharesRejected")
         blocks = nonnegative("blockFound")
         best = info.bestDiff.isEmpty ? nil : String(info.bestDiff.prefix(32))
+        sessionBest = MiningDifficultyFormat.short(info["bestSessionDiff"]?.doubleValue)
         firmware = info.version.isEmpty ? nil : String(info.version.prefix(60))
         model = info.asicModel.isEmpty ? nil : String(info.asicModel.prefix(40))
         trend = history.map(\.value)
