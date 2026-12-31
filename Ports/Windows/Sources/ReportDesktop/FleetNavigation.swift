@@ -5,7 +5,7 @@ import SwiftUI
 import WinUI
 
 extension MinerDashboard {
-    var sidebarStyle: SidebarStyle { SidebarStyle(dark: page.actualTheme == .dark) }
+    var sidebarStyle: SidebarStyle { SidebarStyle(dark: FleetTheme.dark) }
 
     func makeNavigator(close: WinUI.Button) -> StackPanel {
         let sidebar = StackPanel()
@@ -44,6 +44,8 @@ extension MinerDashboard {
         sidebar.children.append(navigationLink("About Hash Fleet", .about, .about) { $0.about() })
         sidebar.children.append(navigationLink("Support Hash Fleet", .support, .support) { $0.support() })
         sidebar.children.append(style.heading("More tools"))
+        sidebar.children.append(shortcut("Activity & alerts", "fleet.activity", "\u{EA8F}") { $0.activityPage() })
+        if saved == nil { sidebar.children.append(shortcut("Guided demo", "fleet.guide", "\u{E897}") { $0.guide() }) }
         if count > 0 {
             sidebar.children.append(shortcut("Fleet history", "fleet.history", "\u{E9D2}") { $0.history(aggregate: true) })
             sidebar.children.append(shortcut("Solo odds", "fleet.odds", "\u{E8EF}") { $0.odds() })

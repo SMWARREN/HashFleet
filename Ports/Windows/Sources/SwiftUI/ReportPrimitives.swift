@@ -54,13 +54,16 @@ public struct RoundedRectangle {
 public enum FleetTheme {
     case surface, secondary, warning, ink
 
-    var brush: SolidColorBrush {
+    // Single-window UI. The host sets the resolved system or user selection before building each page.
+    public static var dark = false
+
+    public var brush: SolidColorBrush {
         let rgb: UInt32
         switch self {
-        case .ink: rgb = 0x141A20
-        case .surface: rgb = 0xF6F6F7
-        case .secondary: rgb = 0x475569
-        case .warning: rgb = 0x924000
+        case .ink: rgb = Self.dark ? 0xF6F7F8 : 0x141A20
+        case .surface: rgb = Self.dark ? 0x192226 : 0xF6F6F7
+        case .secondary: rgb = Self.dark ? 0xC2C9CC : 0x475569
+        case .warning: rgb = Self.dark ? 0xFFB42C : 0x924000
         }
         return SolidColorBrush(UWP.Color(a: 255, r: UInt8(rgb >> 16), g: UInt8((rgb >> 8) & 255), b: UInt8(rgb & 255)))
     }
@@ -73,7 +76,7 @@ public struct Text: View {
         let block = TextBlock()
         block.text = string
         block.textWrapping = .wrap
-        block.foreground = SolidColorBrush(UWP.Color(a: 255, r: 20, g: 26, b: 32))
+        block.foreground = FleetTheme.ink.brush
         body = Element(block)
     }
 }

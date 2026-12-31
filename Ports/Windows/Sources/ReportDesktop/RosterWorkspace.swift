@@ -6,6 +6,9 @@ import ReportCore
 final class RosterWorkspace {
     var roster: LocalRoster
     var selectedID: UUID?
+    var watch = FleetWatch()
+    var refreshSeconds = 0
+    var refreshSummary: String?
     var readings: [UUID: LocalReading] = [:]
     var histories: [UUID: SimulatorHistory] = [:]
     var selection: LocalRoster.Entry? { roster.entries.first { $0.id == selectedID } }
@@ -29,14 +32,17 @@ final class RosterWorkspace {
         selectedID = roster.entries.first?.id
     }
 
-    func record(_ reading: LocalReading, for entry: LocalRoster.Entry) {
+    func record(_ reading: LocalReading, for entry: LocalRoster.Entry, select: Bool = true) {
+        watch.record(entry.id, info: reading.info, at: reading.observedAt)
         readings[entry.id] = reading
         histories[entry.id, default: SimulatorHistory()].record(reading.info, observedAt: reading.observedAt)
-        selectedID = entry.id
+        if select { selectedID = entry.id }
     }
 
     func remove(_ entry: LocalRoster.Entry) throws {
         try roster.remove(entry.id)
+        watch.forget(entry.id)
+        refreshSummary = nil
         readings[entry.id] = nil
         histories[entry.id] = nil
         selectedID = roster.entries.first?.id

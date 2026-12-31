@@ -6,6 +6,8 @@ import WinUI
 enum DesktopRoute: String {
     case dashboard = "fleet.overview"
     case miner = "fleet.miner"
+    case activity = "fleet.activity"
+    case guide = "fleet.guide"
     case history = "fleet.history"
     case energy = "fleet.energy"
     case odds = "fleet.odds"
@@ -99,7 +101,7 @@ final class DesktopWorkspace {
         AutomationProperties.setAutomationId(toggle, visible ? "" : "workspace.toggle")
         AutomationProperties.setAutomationId(close, compact ? "workspace.close" : visible ? "workspace.toggle" : "")
         owner.sidebarStyle.tool(close, compact ? "\u{E711}" : "\u{E90C}", title: compact ? "Back to content" : "Hide sidebar")
-        let style = owner.destination == .dashboard ? owner.sidebarStyle : SidebarStyle(dark: false)
+        let style = owner.sidebarStyle
         style.tool(toggle, compact ? "\u{E700}" : "\u{E90C}", title: compact ? "Fleet menu" : "Show sidebar")
     }
 }

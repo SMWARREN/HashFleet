@@ -26,7 +26,7 @@ extension MinerDashboard {
     }
 
     func showRoster(_ workspace: RosterWorkspace, message: String?) {
-        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Manual refresh", route: .miner)
+        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Refresh this miner or open Overview for all", route: .miner)
         guard let entry = workspace.selection, let index = workspace.roster.entries.firstIndex(where: { $0.id == entry.id }) else {
             add(Text("No saved miners").fleetFont(.headline, weight: .semibold))
             add(Text("Add a miner by address. Nothing is scanned or refreshed in the background."))
@@ -154,7 +154,10 @@ extension MinerDashboard {
                     if entry == nil { self.search = "" }
                     self.overview(entry == nil ? "Saved on this PC." : "Hardware identity verified.")
                 } catch {
-                    if let entry { workspace.readings[entry.id] = nil }
+                    if let entry {
+                        workspace.readings[entry.id] = nil
+                        workspace.watch.record(entry.id, info: nil, at: Date())
+                    }
                     self.overview(Self.localError(error))
                 }
             }

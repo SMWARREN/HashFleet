@@ -28,6 +28,9 @@ final class MinerDashboard {
     var destination: DesktopRoute?
     var workspace: DesktopWorkspace?
     var preferredColumns = 0
+    var refreshJob: Task<Void, Never>?
+    var appearance = 0
+    var essentials = false
     var dashboardWindow = "1m"
     var hideSidebar = false
     private let missing = CommandLine.arguments.contains("--missing")
@@ -38,21 +41,25 @@ final class MinerDashboard {
     }
 
     func start(_ title: String, _ subtitle: String, route: DesktopRoute? = nil) {
+        refreshJob?.cancel()
+        refreshJob = nil
         destination = missing ? nil : route
         workspace = nil
         generation += 1
         navigationControls.removeAll()
         page = StackPanel()
+        if appearance != 0 { page.requestedTheme = appearance == 2 ? .dark : .light }
+        FleetTheme.dark = appearance == 2 || (appearance == 0 && page.actualTheme == .dark)
         page.spacing = 12
         page.margin = .init(left: 20, top: 18, right: 20, bottom: 20)
         let scroll = ScrollViewer()
         scroll.content = page
         scroll.horizontalContentAlignment = .stretch
-        scroll.background = SolidColorBrush(UWP.Color(a: 255, r: 255, g: 255, b: 255))
+        scroll.background = sidebarStyle.brush(sidebarStyle.dark ? 0x060B0E : 0xFFFFFF)
+        scroll.requestedTheme = FleetTheme.dark ? .dark : .light
         AutomationProperties.setAutomationId(scroll, "workspace.detail")
         let heading: FrameworkElement
         if destination == .dashboard {
-            scroll.background = sidebarStyle.brush(sidebarStyle.dark ? 0x060B0E : 0xFFFFFF)
             heading = dashboardHeading(title, subtitle)
         } else {
             heading = Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native
@@ -60,6 +67,7 @@ final class MinerDashboard {
         if destination != nil {
             let shell = DesktopWorkspace(owner: self, content: scroll, heading: heading)
             workspace = shell
+            shell.grid.requestedTheme = scroll.requestedTheme
             window.content = shell.grid
         } else {
             window.content = scroll
@@ -83,8 +91,7 @@ final class MinerDashboard {
         button.horizontalContentAlignment = .left
         button.minHeight = 44
         button.cornerRadius = .init(topLeft: 12, topRight: 12, bottomRight: 12, bottomLeft: 12)
-        let color = primary ? UWP.Color(a: 255, r: 255, g: 182, b: 46) : UWP.Color(a: 255, r: 246, g: 246, b: 248)
-        button.background = SolidColorBrush(color)
+        button.background = primary ? sidebarStyle.brush(sidebarStyle.dark ? 0x774909 : 0xFFB62E) : FleetTheme.surface.brush
         AutomationProperties.setName(button, title)
         AutomationProperties.setAutomationId(button, id)
         let expected = generation
@@ -169,7 +176,7 @@ final class MinerDashboard {
         page.children.append(field)
         let error = TextBlock()
         error.textWrapping = .wrap
-        error.foreground = SolidColorBrush(UWP.Color(a: 255, r: 145, g: 45, b: 10))
+        error.foreground = FleetTheme.warning.brush
         page.children.append(error)
         action("Review cooling change", "review", primary: true) { owner in
             guard let value = Int(field.text), (35...66).contains(value), current.target != value else {

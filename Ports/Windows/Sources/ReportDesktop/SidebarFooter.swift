@@ -19,7 +19,7 @@ extension MinerDashboard {
         } else if let saved {
             let current = saved.roster.entries.filter { saved.readings[$0.id]?.canReview == true }.count
             status = "\(current)/\(saved.roster.entries.count) fresh at capture"
-            refreshTitle = saved.selection.map { "Refresh " + $0.name } ?? "Add miner"
+            refreshTitle = saved.selection.map { destination == .dashboard ? "Refresh all saved miners" : "Refresh " + $0.name } ?? "Add miner"
             dot = current > 0 ? 0x398152 : 0x888B90
         } else {
             status = "Demo fleet"
@@ -55,6 +55,7 @@ extension MinerDashboard {
         if snapshot != nil { return load() }
         if let saved {
             guard let entry = saved.selection else { return editLocal(nil) }
+            if destination == .dashboard { return refreshFleet() }
             return readLocal(address: entry.baseURL.absoluteString, name: entry.name, entry: entry)
         }
         let selection = selected?.id

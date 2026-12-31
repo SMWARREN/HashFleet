@@ -45,7 +45,7 @@ for row in (port / 'inputs.sha256').read_text().splitlines():
     expected, path = row.split('  ')
     source = (root / path).resolve()
     if source not in (cluster_art, root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift',
-                      root / 'App/Design/FleetSidebarIconTile.swift') and source.parent not in (
+                      root / 'App/Features/Tour/FleetGuidedDemoSteps.swift', root / 'App/Design/FleetSidebarIconTile.swift') and source.parent not in (
             root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner',
             root / 'App/Store', root / 'App/Features/Dashboard'):
         raise SystemExit('Not a portable source: ' + path)

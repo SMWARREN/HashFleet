@@ -8,7 +8,7 @@ extension MinerDashboard {
     func dashboard() {
         guard snapshot == nil, selected != nil || saved != nil else { return overview() }
         returnToFleet = true
-        start(saved == nil ? "Demo fleet" : "My miners", saved == nil ? "Simulated readings" : "Last verified readings · Manual refresh", route: .dashboard)
+        start(saved == nil ? "Demo fleet" : "My miners", saved == nil ? "Simulated readings" : "Saved fleet · Verified readings", route: .dashboard)
         let now = Date()
         let rows = dashboardRows()
         guard !rows.isEmpty else {
@@ -17,6 +17,7 @@ extension MinerDashboard {
             return
         }
         page.children.append(hero(rows))
+        if let saved { monitoringRow(saved) }
         let trend: DashboardTrend?
         if let saved {
             let members = saved.roster.entries.map { ($0.id, saved.histories[$0.id] ?? SimulatorHistory()) }
@@ -28,7 +29,7 @@ extension MinerDashboard {
         page.children.append(minersToolbar())
         cards(rows.map(minerPanel))
         let shares = DashboardShare.slices(rows.map { ($0.identity, $0.name, $0.rate) })
-        if shares.count > 1 { page.children.append(distribution(shares)) }
+        if !essentials, shares.count > 1 { page.children.append(distribution(shares)) }
     }
 
     func changeOrder() {
@@ -101,5 +102,33 @@ extension MinerDashboard {
             }
         }
         action("Overview", "settings.overview") { $0.dashboard() }
+        add(Text("Dashboard view").fleetFont(.headline, weight: .semibold))
+        action(essentials ? "Essentials · Show full dashboard" : "Full View · Switch to essentials", "settings.essentials") { owner in
+            owner.essentials.toggle()
+            owner.preferences()
+        }
+        add(Text("Appearance").fleetFont(.headline, weight: .semibold))
+        for (index, title) in ["System", "Light", "Dark"].enumerated() {
+            let current = appearance == index
+            action(current ? title + " · Selected" : title, "appearance.\(index)", primary: current) { owner in
+                owner.appearance = index
+                owner.preferences()
+            }
+        }
+        if let saved {
+            add(Text("Refresh all saved miners on Overview").fleetFont(.headline, weight: .semibold))
+            add(Text("Checks only the saved addresses using HTTP. Leaving Overview pauses checks. Returning to demo turns them off."))
+            for seconds in [0, 15, 30, 60] {
+                let label = seconds == 0 ? "Manual only" : "Every \(seconds) seconds"
+                let current = saved.refreshSeconds == seconds
+                action(current ? label + " · Selected" : label, "refresh.\(seconds)", primary: current) { owner in
+                    saved.refreshSeconds = seconds
+                    owner.preferences()
+                }
+            }
+            action("Activity & alerts", "settings.alerts") { $0.activityPage() }
+        } else {
+            action("Guided demo", "settings.guide") { $0.guide() }
+        }
     }
 }
