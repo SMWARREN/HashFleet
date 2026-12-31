@@ -24,6 +24,11 @@ final class MinerDashboard {
     let demoInputs = EstimateInputs(rate: 0.15, difficulty: 1e14)
     let localInputs = EstimateInputs()
     private(set) var generation = 0
+    var returnToFleet = true
+    var destination: DesktopRoute?
+    var workspace: DesktopWorkspace?
+    var preferredColumns = 0
+    var hideSidebar = false
     private let missing = CommandLine.arguments.contains("--missing")
 
     init(window: Window) {
@@ -31,7 +36,9 @@ final class MinerDashboard {
         if !missing { selected = fleet.miners.first }
     }
 
-    func start(_ title: String, _ subtitle: String) {
+    func start(_ title: String, _ subtitle: String, route: DesktopRoute? = nil) {
+        destination = missing ? nil : route
+        workspace = nil
         generation += 1
         navigationControls.removeAll()
         page = StackPanel()
@@ -41,8 +48,16 @@ final class MinerDashboard {
         scroll.content = page
         scroll.horizontalContentAlignment = .stretch
         scroll.background = SolidColorBrush(UWP.Color(a: 255, r: 255, g: 255, b: 255))
-        window.content = scroll
-        add(Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader))
+        AutomationProperties.setAutomationId(scroll, "workspace.detail")
+        let heading = Text(title).fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native
+        if destination != nil {
+            let shell = DesktopWorkspace(owner: self, content: scroll, heading: heading)
+            workspace = shell
+            window.content = shell.grid
+        } else {
+            window.content = scroll
+            page.children.append(heading)
+        }
         add(Text(subtitle).fleetFont(.subheadline).foregroundStyle(.warning))
     }
 
@@ -84,38 +99,47 @@ final class MinerDashboard {
     }
 
     func overview(_ message: String? = nil) {
+        returnToFleet = false
         if let saved { return showRoster(saved, message: message) }
-        start(name, message ?? (snapshot == nil ? "Offline preview · Read only" : "Local simulator · No hardware"))
-        if selected != nil && snapshot == nil { installNavigator() }
+        start(name, message ?? (snapshot == nil ? "Demo fleet · Sample readings" : "Local simulator · No hardware"), route: .miner)
         let observed = snapshot?.observedAt ?? selected.map { _ in fleet.capturedAt }
         let reportID = snapshot == nil ? (selected?.id ?? 1) : 1
         let miner = reportRow(id: reportID, info: reading, observed: observed,
                               captured: snapshot == nil ? fleet.capturedAt : Date())
-        page.children.append(FleetReportMinerPreview(miner: miner).native)
-        action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
-        if snapshot != nil || selected != nil {
-            action("History & mining activity", "history") { $0.history(aggregate: false) }
-        }
-        if let snapshot {
-            add(Text("Automatic cooling: \(snapshot.target) °C   ·   Pool 0: \(snapshot.pool.rawValue)"))
-            action("Edit automatic cooling", "cooling") { $0.cooling(snapshot) }
-            action("Edit pool slot 0", "pool") { $0.pool(snapshot) }
-            action("Refresh readings", "refresh") { $0.load() }
-            action("Disconnect simulator", "disconnect") { owner in
-                owner.snapshot = nil
-                owner.simulatorHistory = SimulatorHistory()
-                owner.overview()
+        var panels: [FrameworkElement] = [FleetReportMinerPreview(miner: miner).native, detailPanel {
+            action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
+            if snapshot != nil || selected != nil {
+                action("History & mining activity", "history") { $0.history(aggregate: false) }
             }
-        } else {
-            if let selected { showShares(selected) }
-            action("Connect Virtual Gamma", "connect", primary: true) { $0.load() }
-            add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
-                .fleetFont(.caption).foregroundStyle(.secondary))
+            if snapshot == nil, let selected { showShares(selected) }
+        }]
+        if let snapshot {
+            panels.append(detailPanel { simulatorControls(snapshot) })
+        } else if selected != nil {
+            panels.append(detailPanel {
+                add(Text("Virtual miner").fleetFont(.headline, weight: .semibold))
+                action("Connect Virtual Gamma", "connect", primary: true) { $0.load() }
+                add(Text("Start the virtual_settings.py simulator on this machine first. Only 127.0.0.1:18388 is used.")
+                    .fleetFont(.caption).foregroundStyle(.secondary))
+            })
+        }
+        cards(panels, detail: true)
+    }
+
+    private func simulatorControls(_ snapshot: LabSnapshot) {
+        add(Text("Automatic cooling: \(snapshot.target) °C   ·   Pool 0: \(snapshot.pool.rawValue)"))
+        action("Edit automatic cooling", "cooling") { $0.cooling(snapshot) }
+        action("Edit pool slot 0", "pool") { $0.pool(snapshot) }
+        action("Refresh readings", "refresh") { $0.load() }
+        action("Disconnect simulator", "disconnect") { owner in
+            owner.snapshot = nil
+            owner.simulatorHistory = SimulatorHistory()
+            owner.overview()
         }
     }
 
     func diagnostics() {
-        start("Miner diagnostics", name)
+        start("Miner diagnostics", name, route: .miner)
         action("Back to dashboard", "back") { $0.overview() }
         let sections = MinerDiagnosticsView(model: MinerDiagnosticsModel(info: reading))
         page.children.append(sections.readings(controls: &navigationControls))
@@ -165,7 +189,7 @@ final class MinerDashboard {
         action("Cancel", "cancel") { $0.overview("Cancelled. Nothing sent.") }
     }
 
-    private func load(_ change: LabChange? = nil, _ current: LabSnapshot? = nil) {
+    func load(_ change: LabChange? = nil, _ current: LabSnapshot? = nil) {
         start("Virtual Gamma", change == nil ? "Reading settings…" : "Checking device, applying once and verifying…")
         guard let dispatcher = page.dispatcherQueue else { return }
         let expected = generation

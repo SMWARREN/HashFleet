@@ -31,7 +31,7 @@ extension MinerDashboard {
             rows.children.append(Text("No matching miners").fleetFont(.caption).native)
         }
         for entry in visible {
-            let active = workspace.selectedID == entry.id
+            let active = destination == .miner && workspace.selectedID == entry.id
             let title = entry.name + "\n" + entry.baseURL.absoluteString
             let button = control(title, "roster.miner." + entry.id.uuidString, primary: active) { owner in
                 owner.saved?.selectedID = entry.id
@@ -43,8 +43,7 @@ extension MinerDashboard {
     }
 
     func showRoster(_ workspace: RosterWorkspace, message: String?) {
-        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Manual refresh")
-        installNavigator()
+        start(workspace.selection?.name ?? "My miners", message ?? workspace.scopeLabel + " · Manual refresh", route: .miner)
         guard let entry = workspace.selection, let index = workspace.roster.entries.firstIndex(where: { $0.id == entry.id }) else {
             add(Text("No saved miners").fleetFont(.headline, weight: .semibold))
             add(Text("Add a miner by address. Nothing is scanned or refreshed in the background."))
@@ -59,19 +58,27 @@ extension MinerDashboard {
         action("Refresh readings", "roster.refresh", primary: true) {
             $0.readLocal(address: entry.baseURL.absoluteString, name: entry.name, entry: entry)
         }
-        if let reading = workspace.current {
-            page.children.append(FleetReportMinerPreview(miner: capture.miners[index]).native)
-            action("Miner diagnostics", "diagnostics") { $0.diagnostics() }
-            settingsActions(entry, reading: reading)
+        var panels: [FrameworkElement] = []
+        if workspace.current != nil {
+            panels.append(FleetReportMinerPreview(miner: capture.miners[index]).native)
         } else {
             add(Text("No verified reading. Refresh to check this miner.").fleetFont(.subheadline))
         }
-        if workspace.histories[entry.id] != nil {
-            action("History & mining activity", "history") { $0.history(aggregate: false) }
-            add(Text("History is kept only while My miners is open.").fleetFont(.caption).foregroundStyle(.secondary))
+        if workspace.current != nil || workspace.histories[entry.id] != nil {
+            panels.append(detailPanel {
+                if workspace.current != nil { action("Miner diagnostics", "diagnostics") { $0.diagnostics() } }
+                if workspace.histories[entry.id] != nil {
+                    action("History & mining activity", "history") { $0.history(aggregate: false) }
+                    add(Text("History is kept only while My miners is open.").fleetFont(.caption).foregroundStyle(.secondary))
+                }
+            })
         }
-        action("Rename miner", "roster.rename") { $0.editLocal(entry) }
-        action("Remove from fleet", "roster.remove") { $0.confirmRemoval(entry) }
+        panels.append(detailPanel {
+            if let reading = workspace.current { settingsActions(entry, reading: reading) }
+            action("Rename miner", "roster.rename") { $0.editLocal(entry) }
+            action("Remove from fleet", "roster.remove") { $0.confirmRemoval(entry) }
+        })
+        cards(panels, detail: true)
     }
 
     func field(_ label: String, _ id: String, initial: String = "") -> TextBox {

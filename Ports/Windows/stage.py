@@ -39,13 +39,28 @@ inputs = {}
 for row in (port / 'inputs.sha256').read_text().splitlines():
     expected, path = row.split('  ')
     source = (root / path).resolve()
-    if source != root / 'App/Design/MiningDifficultyFormat.swift' and source.parent not in (
+    if source not in (root / 'App/Design/MiningDifficultyFormat.swift', root / 'App/Design/FleetAdaptiveLayout.swift') and source.parent not in (
             root / 'Sources/HashFleetCore', root / 'App/Features/Reports', root / 'App/Features/Miner',
             root / 'App/Store', root / 'App/Features/Dashboard'):
         raise SystemExit('Not a portable source: ' + path)
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
         raise SystemExit('Unreviewed source change: ' + path)
+    if source.name == 'FleetAdaptiveLayout.swift':
+        # Keep complete Mac layout declarations, not the Apple UI/platform probes.
+        # Pin the containing source above and retain each declaration verbatim.
+        members = []
+        for marker in (b'static var sidebarMinimumWidth', b'static var sidebarIdealWidth',
+                       b'static var sidebarMaximumWidth', b'static let macTwoColumnThreshold',
+                       b'static let macThreeColumnThreshold', b'static let macDetailTwoColumnThreshold',
+                       b'static let macDetailThreeColumnThreshold', b'static func macDashboardCardColumns(',
+                       b'static func macDetailColumns(', b'private static func responsiveColumns('):
+            start = data.index(b'\n    ' + marker) + 1
+            end = data.index(b'\n', start) + 1 if marker.startswith(b'static let') else data.index(b'\n    }\n', start) + 7
+            members.append(data[start:end])
+        inputs[Path('Sources/ReportCore/FleetAdaptiveLayout.swift')] = (
+            b'import Foundation\n\nenum FleetLayout {\n' + b''.join(members) + b'}\n')
+        continue
     if source.name == 'MinerDiagnosticsView.swift':
         # The outer screen needs SwiftUI navigation. Compile its two complete private
         # property declarations verbatim in the same file as their Windows accessors.

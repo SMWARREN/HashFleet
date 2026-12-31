@@ -23,8 +23,8 @@ extension MinerDashboard {
         guard let values else { return }
         let scope = aggregate ? (saved == nil ? "Demo fleet" : "My miners") : name
         let count = values.count == 1 ? "1 sample" : "\(values.count) samples"
-        start(metric.rawValue + " trend", "\(scope) · \(values.title) · \(count)")
-        action("Back to dashboard", "back") { $0.overview() }
+        start(metric.rawValue + " trend", "\(scope) · \(values.title) · \(count)", route: aggregate ? .history : .miner)
+        action("Back to dashboard", "back") { $0.backToDashboard() }
         let controls = StackPanel()
         controls.spacing = 6
         for option in TrendMetric.allCases where option != .temperature || !aggregate {

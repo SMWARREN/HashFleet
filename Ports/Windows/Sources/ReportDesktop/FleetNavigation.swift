@@ -7,32 +7,27 @@ import WinUI
 extension MinerDashboard {
     // Navigation shell only. The selected miner and report list are rendered by
     // FleetReportMinerPreview from the unchanged Mac app, not a second card UI.
-    func installNavigator() {
+    func makeNavigator() -> StackPanel {
         let sidebar = StackPanel()
-        sidebar.spacing = 8
-        if let saved {
-            sidebar.children.append(Text("My miners · \(saved.roster.entries.count) saved").fleetFont(.subheadline, weight: .semibold)
-                .accessibilityAddTraits(.isHeader).native)
-            if !saved.roster.entries.isEmpty {
-                let totals = estimate
-                let rate = FleetReportSnapshot.formattedHashrate(totals.hashrate)
-                let power = FleetFormat.measurement(totals.watts, unit: "W", decimals: 1)
-                sidebar.children.append(Text("\(rate) · \(power)").fleetFont(.headline).monospacedDigit().native)
-            }
-            sidebar.children.append(control("Add miner", "roster.add", primary: true) { $0.editLocal(nil) })
-            sidebar.children.append(control("Back to demo", "roster.demo") { owner in
-                owner.saved = nil
-                owner.search = ""
-                owner.order = .original
-                owner.overview()
-            })
+        sidebar.margin = .init(left: 14, top: 16, right: 14, bottom: 20)
+        sidebar.spacing = 6
+        sidebar.children.append(Text("Hash Fleet").fleetFont(.headline, weight: .semibold).accessibilityAddTraits(.isHeader).native)
+        if snapshot != nil {
+            sidebar.children.append(sectionLabel("Simulator only"))
+            sidebar.children.append(control("Virtual Gamma", "lab.overview", primary: true) { $0.overview() })
+            sidebar.children.append(control("Miner diagnostics", "lab.diagnostics") { $0.diagnostics() })
+            sidebar.children.append(control("History & mining activity", "lab.history") { $0.history(aggregate: false) })
+            return sidebar
+        }
+        sidebar.children.append(Text(saved == nil ? "Demo fleet" : "My miners · " + (saved?.scopeLabel ?? ""))
+            .fleetFont(.caption).foregroundStyle(.secondary).native)
+        sidebar.children.append(navigationLink("Overview", .dashboard) { $0.dashboard() })
+        let count = saved?.roster.entries.count ?? fleet.miners.count
+        sidebar.children.append(sectionLabel("Miners (\(count))"))
+        if saved != nil {
+            sidebar.children.append(control("Add miner", "roster.add") { $0.editLocal(nil) })
         } else {
-            sidebar.children.append(Text("Demo fleet · \(fleet.miners.count) miners").fleetFont(.subheadline, weight: .semibold)
-                .accessibilityAddTraits(.isHeader).native)
             sidebar.children.append(control("My miners", "roster.open") { $0.openRoster() })
-            let rate = FleetReportSnapshot.formattedHashrate(fleet.hashrate)
-            let power = FleetFormat.measurement(fleet.watts, unit: "W", decimals: 1)
-            sidebar.children.append(Text("\(rate) · \(power)").fleetFont(.headline).monospacedDigit().native)
         }
         let filter = TextBox()
         filter.placeholderText = "Find a miner"
@@ -60,21 +55,41 @@ extension MinerDashboard {
             self.search = filter.text
             self.refreshList(rows)
         }
-        navigationControls = [sort, rows, filter]
+        navigationControls.append(contentsOf: [sort, rows, filter])
         sidebar.children.append(sort)
         refreshList(rows)
         sidebar.children.append(rows)
-        sidebar.children.append(Divider().native)
-        if saved?.roster.entries.isEmpty != true {
-            sidebar.children.append(control("Fleet history", "fleet.history") { $0.history(aggregate: true) })
-            sidebar.children.append(control("Energy & efficiency", "fleet.energy") { $0.energy() })
-            sidebar.children.append(control("Solo odds", "fleet.odds") { $0.odds() })
-            sidebar.children.append(control("Reports & export", "fleet.reports") { $0.reports() })
+        if count > 0 {
+            sidebar.children.append(sectionLabel("Analytics & Insights"))
+            sidebar.children.append(navigationLink("Fleet history", .history) { $0.history(aggregate: true) })
+            sidebar.children.append(navigationLink("Energy & efficiency", .energy) { $0.energy() })
+            sidebar.children.append(navigationLink("Solo odds", .odds) { $0.odds() })
+            sidebar.children.append(navigationLink("Reports & export", .reports) { $0.reports() })
         }
-        let detail = StackPanel()
-        detail.spacing = 12
-        page.children.append(readingLayout(sidebar, detail, sidebar: true))
-        page = detail
+        sidebar.children.append(sectionLabel("Management"))
+        sidebar.children.append(navigationLink("App settings", .preferences) { $0.preferences() })
+        if saved == nil {
+            sidebar.children.append(control("Connect Virtual Gamma", "fleet.simulator") { $0.load() })
+        } else {
+            sidebar.children.append(control("Back to demo", "roster.demo") { owner in
+                owner.saved = nil
+                owner.search = ""
+                owner.order = .original
+                owner.dashboard()
+            })
+        }
+        return sidebar
+    }
+
+    private func sectionLabel(_ title: String) -> FrameworkElement {
+        Text(title).fleetFont(.caption, weight: .semibold).foregroundStyle(.secondary)
+            .padding(.top, 12).accessibilityAddTraits(.isHeader).native
+    }
+
+    private func navigationLink(_ name: String, _ route: DesktopRoute, _ work: @escaping (MinerDashboard) -> Void) -> WinUI.Button {
+        let button = control(name, route.rawValue, primary: destination == route, work)
+        if destination == route { AutomationProperties.setName(button, name + ", selected") }
+        return button
     }
 
     private func refreshList(_ rows: StackPanel) {
@@ -87,7 +102,7 @@ extension MinerDashboard {
         for miner in visible {
             let rate = FleetReportSnapshot.formattedHashrate(miner.rate)
             let title = "\(miner.name)\n\(rate)"
-            let active = miner.id == selected?.id
+            let active = destination == .miner && miner.id == selected?.id
             let button = control(title, "fleet.miner.\(miner.id)", primary: active) { owner in
                 owner.selected = miner
                 owner.overview()
@@ -119,8 +134,8 @@ extension MinerDashboard {
 
     private func reports(_ outcome: String? = nil) {
         let scope = saved == nil ? "All demo miners" : "My miners · Last reads in this session"
-        start("Reports & export", outcome ?? scope + " · Names, addresses and credentials excluded")
-        action("Back to dashboard", "back") { $0.overview() }
+        start("Reports & export", outcome ?? scope + " · Names, addresses and credentials excluded", route: .reports)
+        action("Back to dashboard", "back") { $0.backToDashboard() }
         let report = saved.map(localReport) ?? FleetReportSnapshot(capturedAt: fleet.capturedAt, isDemo: true, miners: fleet.miners.map {
             reportRow(id: $0.id, info: $0.info, observed: fleet.capturedAt, captured: fleet.capturedAt)
         })
@@ -137,7 +152,7 @@ extension MinerDashboard {
                 owner.reports("Could not save the report. Check access to Documents.")
             }
         }
-        for row in report.miners { page.children.append(FleetReportMinerPreview(miner: row).native) }
+        cards(report.miners.map { FleetReportMinerPreview(miner: $0).native })
     }
 
 }

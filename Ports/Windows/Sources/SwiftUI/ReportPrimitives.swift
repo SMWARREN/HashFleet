@@ -20,6 +20,7 @@ public struct Element: View {
 }
 
 public struct DynamicTypeSize {
+    public init() {}
     public var isAccessibilitySize: Bool { UISettings().textScaleFactor >= 1.5 }
 }
 

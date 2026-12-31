@@ -10,27 +10,30 @@ public func readingLayout(_ first: FrameworkElement, _ second: FrameworkElement,
         child.verticalAlignment = .top
         grid.children.append(child)
     }
-    func update(_ host: Grid) {
-        let wide = host.actualWidth >= (sidebar ? 594 : 340) && !DynamicTypeSize().isAccessibilitySize
-        guard host.columnDefinitions.size != (wide ? 2 : 1) else { return }
-        host.columnDefinitions.clear()
-        host.rowDefinitions.clear()
+    let definitions = grid.columnDefinitions
+    let rows = grid.rowDefinitions
+    func update(_ width: Double) {
+        guard let definitions, let rows else { return }
+        let wide = width >= (sidebar ? 594 : 340) && !DynamicTypeSize().isAccessibilitySize
+        guard definitions.size != (wide ? 2 : 1) else { return }
+        definitions.clear()
+        rows.clear()
         let left = ColumnDefinition()
         if wide && sidebar { left.width = .init(value: 228, gridUnitType: .pixel) }
-        host.columnDefinitions.append(left)
-        if wide { host.columnDefinitions.append(ColumnDefinition()) }
+        definitions.append(left)
+        if wide { definitions.append(ColumnDefinition()) }
         for _ in 0..<(wide ? 1 : 2) {
             let row = RowDefinition()
             row.height = .init(value: 1, gridUnitType: .auto)
-            host.rowDefinitions.append(row)
+            rows.append(row)
         }
         Grid.setColumn(second, wide ? 1 : 0)
         Grid.setRow(second, wide ? 0 : 1)
         if let text = second as? TextBlock { text.textAlignment = wide ? .right : .left }
     }
-    update(grid)
-    grid.sizeChanged.addHandler { [weak grid] _, _ in
-        if let grid { update(grid) }
+    update(0)
+    grid.sizeChanged.addHandler { _, args in
+        if let args { update(Double(args.newSize.width)) }
     }
     return grid
 }

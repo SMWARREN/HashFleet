@@ -17,7 +17,7 @@ final class ReportWindow: SwiftApplication {
         host.title = "Hash Fleet | Miner dashboard"
         window = host
         dashboard = MinerDashboard(window: host)
-        dashboard?.overview()
+        dashboard?.dashboard()
         do { try host.activate() } catch { fatalError("Could not activate report window: \(error)") }
     }
 

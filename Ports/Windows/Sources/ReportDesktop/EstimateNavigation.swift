@@ -46,8 +46,8 @@ extension MinerDashboard {
     }
 
     func energy() {
-        start("Energy & efficiency", estimateScope)
-        action("Back to dashboard", "back") { $0.overview() }
+        start("Energy & efficiency", estimateScope, route: .energy)
+        action("Back to dashboard", "back") { $0.backToDashboard() }
         let totals = estimate
         let readings = [("Power", totals.watts, "W"), ("Efficiency", totals.efficiency, "J/TH"),
                         ("Est. daily energy", totals.dailyEnergy, "kWh/day")]
@@ -71,8 +71,8 @@ extension MinerDashboard {
     }
 
     func odds(days: Int = 30) {
-        start("Solo odds", estimateScope + " · \(days) days")
-        action("Back to dashboard", "back") { $0.overview() }
+        start("Solo odds", estimateScope + " · \(days) days", route: .odds)
+        action("Back to dashboard", "back") { $0.backToDashboard() }
         let totals = estimate
         add(Text("Hashrate: " + FleetReportSnapshot.formattedHashrate(totals.hashrate)).fleetFont(.headline))
         estimateField("Network difficulty (1 to 1e30)", id: "odds.difficulty", value: inputs.difficulty, range: 1...1e30) { owner, value in
