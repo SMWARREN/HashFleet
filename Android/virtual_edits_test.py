@@ -27,6 +27,7 @@ class Phone:
         if not re.fullmatch(r'emulator-\d+', serial):
             raise ValueError('Use an isolated emulator')
         self.command = [adb, '-s', serial, 'shell']
+        self.height = int(self.shell('wm size').split('x')[-1])
         if self.shell('getprop ro.kernel.qemu') != '1' or self.shell('getprop ro.boot.qemu.avd_name') != 'Fleet':
             raise ValueError('Only the Fleet AVD can run this test')
 
@@ -48,6 +49,8 @@ class Phone:
                     if f'Review changes to {ADDRESS}' not in texts or not any(t.startswith(review + '\n') for t in texts):
                         raise AssertionError('Not the exact virtual miner and route')
                 left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                if scroll and (top + bottom) // 2 > self.height - 160:
+                    break  # Bring the control above the Android navigation bar first.
                 self.shell(f'input tap {(left + right) // 2} {(top + bottom) // 2}')
                 time.sleep(0.35)
                 print('PASS', label, flush=True)
